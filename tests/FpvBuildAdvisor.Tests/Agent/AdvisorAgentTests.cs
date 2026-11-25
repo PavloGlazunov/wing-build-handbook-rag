@@ -80,6 +80,24 @@ public class AdvisorAgentTests
     }
 
     [Fact]
+    public async Task Turn_usage_sums_every_round_and_restarts_on_the_next_turn()
+    {
+        var responses = new Queue<BetaMessage>(
+        [
+            Message("tool_use", """[{"type":"tool_use","id":"tu_1","name":"get_component","input":{"id":"matek-f405-wte"}}]"""),
+            Message("end_turn", """[{"type":"text","text":"Done."}]"""),
+            Message("end_turn", """[{"type":"text","text":"Again."}]"""),
+        ]);
+        var agent = Agent(responses, []);
+
+        await agent.AskAsync("q", CancellationToken.None);
+        agent.TurnUsage.Should().Be(new TokenUsage(Input: 20, Output: 10, CacheRead: 0, CacheWrite: 0));
+
+        await agent.AskAsync("q2", CancellationToken.None);
+        agent.TurnUsage.Should().Be(new TokenUsage(Input: 10, Output: 5, CacheRead: 0, CacheWrite: 0));
+    }
+
+    [Fact]
     public async Task Max_tokens_is_flagged_in_the_answer()
     {
         var agent = Agent(new Queue<BetaMessage>([Message("max_tokens", """[{"type":"text","text":"Partial"}]""")]), []);

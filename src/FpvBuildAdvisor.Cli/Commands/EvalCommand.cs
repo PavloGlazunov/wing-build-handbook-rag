@@ -21,9 +21,11 @@ public static class EvalCommand
         var cases = EvalCase.ParseJsonl(await File.ReadAllTextAsync(path, ct));
         var tools = services.GetRequiredService<AdvisorTools>();
         var client = services.GetRequiredService<Lazy<AnthropicClient>>().Value;
-        var agent = AdvisorAgent.Create(client, services.GetRequiredService<ClaudeOptions>(), tools);
+        var options = services.GetRequiredService<ClaudeOptions>();
+        var agent = AdvisorAgent.Create(client, options, tools);
 
         var passed = 0;
+        var totalUsage = new TokenUsage();
         // "ungr" counts citations and pad names the retrieved chunks do not back up; it does not affect pass/fail.
         Console.WriteLine($"{"id",-18} {"pass",-5} {"ungr",-5} missing facts");
         foreach (var (evalCase, index) in cases.Select((c, i) => (c, i + 1)))
@@ -42,6 +44,7 @@ public static class EvalCommand
                 continue;
             }
 
+            totalUsage += agent.TurnUsage;
             var (pass, missing) = EvalScorer.Score(answer, evalCase.ExpectedFacts);
             if (pass) passed++;
             var grounding = agent.LastGrounding;
@@ -58,6 +61,8 @@ public static class EvalCommand
 
         var percent = cases.Count == 0 ? 0 : passed * 100 / cases.Count;
         Console.WriteLine($"\n{passed}/{cases.Count} passed ({percent} %)");
+        var cost = totalUsage.Cost(options.Pricing) is { } dollars ? $", ${dollars:0.00}" : "";
+        Console.WriteLine($"tokens: in {totalUsage.Input} / out {totalUsage.Output} / cache read {totalUsage.CacheRead} / cache write {totalUsage.CacheWrite}{cost}");
         return 0;
     }
 }

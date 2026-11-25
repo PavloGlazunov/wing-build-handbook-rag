@@ -65,7 +65,7 @@ dotnet test
 ```powershell
 dotnet run --project src/FpvBuildAdvisor.Cli -- ingest [--force-catalog] [--vision-all]
 dotnet run --project src/FpvBuildAdvisor.Cli -- search "F405 UART pinout" --component matek-f405-wte --top 5
-dotnet run --project src/FpvBuildAdvisor.Cli -- chat [--debug]      # /reset, /sources, /quit
+dotnet run --project src/FpvBuildAdvisor.Cli -- chat [--debug]      # /reset, /sources, /quit; --debug: tokens, time, cost per turn
 dotnet run --project src/FpvBuildAdvisor.Cli -- eval [eval/questions.jsonl] [--verbose]
 ```
 
@@ -73,6 +73,17 @@ dotnet run --project src/FpvBuildAdvisor.Cli -- eval [eval/questions.jsonl] [--v
 only written when missing (edit it freely; `--force-catalog` regenerates). Vision descriptions are cached in
 `data/.cache/` so a second run costs nothing. `--vision-all` sends every datasheet page (not guides) through
 vision; use it when pinout diagrams carry enough label text to skip the image-only threshold.
+
+Cost in `--debug` and `eval` is printed when prices are configured (US dollars per million tokens, from the
+provider's price list; cache reads count 0.1x and cache writes 1.25x the input price):
+
+```powershell
+dotnet user-secrets set "Claude:Pricing:InputPerMTok" "<price>" --project src/FpvBuildAdvisor.Cli
+dotnet user-secrets set "Claude:Pricing:OutputPerMTok" "<price>" --project src/FpvBuildAdvisor.Cli
+```
+
+When an answer cites a page or names a pad (`TX5`, `UART2`, `4V5`) that no retrieved chunk contains, `chat` prints
+a `⚠ not found in retrieved sources` line and `eval` counts it in the `ungr` column.
 
 ## Example dialogs
 

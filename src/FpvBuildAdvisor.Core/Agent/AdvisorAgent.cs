@@ -31,6 +31,9 @@ public sealed class AdvisorAgent(
     /// <summary>Usage of the last API response (cache_read_input_tokens verifies caching).</summary>
     public BetaUsage? LastUsage { get; private set; }
 
+    /// <summary>Tokens of every API round of the last turn; a turn with tool calls makes several requests.</summary>
+    public TokenUsage TurnUsage { get; private set; }
+
     /// <summary>Citations and pad names in the last answer that no retrieved chunk backs up.</summary>
     public GroundingReport? LastGrounding { get; private set; }
 
@@ -46,6 +49,7 @@ public sealed class AdvisorAgent(
     public async Task<string> AskAsync(string userMessage, CancellationToken ct)
     {
         tools.ResetSources();
+        TurnUsage = default;
         var checkpoint = _history.Count;
         _history.Add(new BetaUserMessageParam { Content = userMessage });
 
@@ -68,6 +72,8 @@ public sealed class AdvisorAgent(
         {
             var response = await send(BuildParams(), ct);
             LastUsage = response.Usage;
+            TurnUsage += new TokenUsage(response.Usage.InputTokens, response.Usage.OutputTokens,
+                response.Usage.CacheReadInputTokens ?? 0, response.Usage.CacheCreationInputTokens ?? 0);
 
             var (assistantBlocks, toolUses, text) = Split(response.Content);
 

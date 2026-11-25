@@ -13,7 +13,8 @@ public static class ChatCommand
         var debug = args.Contains("--debug");
         var tools = services.GetRequiredService<AdvisorTools>();
         var client = services.GetRequiredService<Lazy<AnthropicClient>>().Value;
-        var agent = AdvisorAgent.Create(client, services.GetRequiredService<ClaudeOptions>(), tools, call => Dim($"  ⚙ {call.Name} {Shorten(call.InputJson)}"));
+        var options = services.GetRequiredService<ClaudeOptions>();
+        var agent = AdvisorAgent.Create(client, options, tools, call => Dim($"  ⚙ {call.Name} {Shorten(call.InputJson)}"));
 
         Console.WriteLine("FpvBuildAdvisor chat. /reset clears history, /sources lists retrieved chunks, /quit exits.");
         while (!ct.IsCancellationRequested)
@@ -41,13 +42,20 @@ public static class ChatCommand
 
             try
             {
+                var stopwatch = System.Diagnostics.Stopwatch.StartNew();
                 var answer = await agent.AskAsync(line, ct);
+                stopwatch.Stop();
                 Console.WriteLine();
                 Console.WriteLine(answer);
                 if (agent.LastGrounding is { IsClean: false } grounding)
                     Dim($"  ⚠ not found in retrieved sources: {string.Join(", ", grounding.UnresolvedCitations.Concat(grounding.UnsupportedTokens))}");
-                if (debug && agent.LastUsage is { } u)
-                    Dim($"  usage: in {u.InputTokens} / out {u.OutputTokens} / cache read {u.CacheReadInputTokens} / cache write {u.CacheCreationInputTokens}");
+                if (debug)
+                {
+                    // Whole turn (all tool rounds), not just the last request.
+                    var u = agent.TurnUsage;
+                    var cost = u.Cost(options.Pricing) is { } dollars ? $" / ${dollars:0.000}" : "";
+                    Dim($"  usage: in {u.Input} / out {u.Output} / cache read {u.CacheRead} / cache write {u.CacheWrite} / {stopwatch.Elapsed.TotalSeconds:0.0} s{cost}");
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

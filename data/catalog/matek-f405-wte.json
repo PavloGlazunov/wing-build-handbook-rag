@@ -124,56 +124,56 @@
       {
         "label": "S5",
         "function": "Pwm",
-        "group": "Gourp3",
+        "group": "Group3",
         "voltageV": null,
         "note": "PWM5, TIM2_CH4, DShot"
       },
       {
         "label": "S6",
         "function": "Pwm",
-        "group": "Gourp3",
+        "group": "Group3",
         "voltageV": null,
         "note": "PWM6, TIM2_CH3, DShot"
       },
       {
         "label": "S7",
         "function": "Pwm",
-        "group": "Gourp3",
+        "group": "Group3",
         "voltageV": null,
         "note": "PWM7, TIM2_CH2, DShot"
       },
       {
         "label": "S8",
         "function": "Pwm",
-        "group": "Gourp3",
+        "group": "Group3",
         "voltageV": null,
         "note": "PWM8, TIM2_CH1, DShot"
       },
       {
         "label": "S9",
         "function": "Pwm",
-        "group": "Gourp4",
+        "group": "Group4",
         "voltageV": null,
         "note": "PWM9, TIM12_CH1, no DMA"
       },
       {
         "label": "S10",
         "function": "Pwm",
-        "group": "Gourp5",
+        "group": "Group5",
         "voltageV": null,
         "note": "PWM10, TIM13_CH1, no DMA"
       },
       {
         "label": "S11",
         "function": "Pwm",
-        "group": "Gourp6",
+        "group": "Group6",
         "voltageV": null,
         "note": "PWM11, TIM4_CH1, no DMA"
       },
       {
         "label": "LED",
         "function": "Pwm",
-        "group": "Gourp7",
+        "group": "Group7",
         "voltageV": null,
         "note": "2812 LED / PWM12, TIM3_CH4"
       },

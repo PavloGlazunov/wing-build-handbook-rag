@@ -81,7 +81,7 @@ public static partial class WiringPlanner
             var component = device.Component;
             if (component.PowerInput == PowerInput.BatteryDirect)
             {
-                AddBatteryPower(device, connections);
+                AddBatteryPower(device, connections, warnings);
             }
             else if (BecVoltage(component.PowerInput) is { } volts)
             {
@@ -163,14 +163,19 @@ public static partial class WiringPlanner
         if (rx is not null) connections.Add(new WireConnection(device.Label, rx.Label, pair.Tx.Label, signal, "crossed: device RX to controller TX"));
     }
 
-    private static void AddBatteryPower(Device device, List<WireConnection> connections)
+    private static void AddBatteryPower(Device device, List<WireConnection> connections, List<string> warnings)
     {
         var component = device.Component;
         var pads = component.Pinout?.Pads;
         var note = component is { CellsMin: { } min, CellsMax: { } max } ? $"accepts {min}–{max}S"
             : component is { InputVoltageMinV: { } vmin, InputVoltageMaxV: { } vmax } ? $"accepts {vmin:0.#}–{vmax:0.#} V"
             : "check the supply voltage range in the datasheet";
-        var power = pads?.FirstOrDefault(p => p.Function == PinFunction.Power)?.Label ?? "power (assumed)";
+        // A part that feeds a camera lists a 5 V output pad too; the battery must never go there. The input has a range, so no single voltage.
+        var inputPad = pads?.Where(p => p.Function == PinFunction.Power && !OutputLabel().IsMatch(p.Label))
+            .OrderBy(p => p.VoltageV is null ? 0 : 1).FirstOrDefault();
+        if (inputPad is null && pads?.Any(p => p.Function == PinFunction.Power) == true)
+            warnings.Add($"{device.Label}: its pinout lists only output power pads, so the battery input pad is assumed; check it in the datasheet");
+        var power = inputPad?.Label ?? "power (assumed)";
         var ground = pads?.FirstOrDefault(p => p.Function == PinFunction.Ground)?.Label ?? "GND (assumed)";
         connections.Add(new WireConnection(device.Label, power, BatteryTarget, "Battery voltage", note));
         connections.Add(new WireConnection(device.Label, ground, BatteryTarget, "Ground (battery negative)"));
@@ -214,4 +219,8 @@ public static partial class WiringPlanner
 
     [GeneratedRegex(@"\d+")]
     private static partial Regex Digits();
+
+    /// <summary>Labels such as "5V OUT" or "5V output" mark pads the part supplies rather than draws from.</summary>
+    [GeneratedRegex(@"\bout(put)?\b", RegexOptions.IgnoreCase)]
+    private static partial Regex OutputLabel();
 }

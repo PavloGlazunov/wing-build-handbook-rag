@@ -170,6 +170,32 @@ public class WiringPlannerTests
     }
 
     [Fact]
+    public void Battery_goes_to_the_input_pad_even_when_a_5v_output_pad_is_listed_first()
+    {
+        // A VTX that powers a camera lists its 5 V output; wiring the battery there would destroy the camera.
+        var vtx = new Component { Id = "vtx", Name = "VTX", Type = ComponentType.Vtx, PowerInput = PowerInput.BatteryDirect, CellsMin = 4, CellsMax = 6,
+            Pinout = Verified(Pad("5V OUT", PinFunction.Power, "", 5, "for camera use only"), Pad("DC-IN", PinFunction.Power), Pad("GND", PinFunction.Ground)) };
+
+        var plan = WiringPlanner.Plan([X(Fc(null)), X(vtx)]);
+
+        Find(plan, "VTX", "DC-IN").Target.Should().Be("Battery / PDB");
+        plan.Connections.Should().NotContain(c => c.DevicePin == "5V OUT");
+    }
+
+    [Fact]
+    public void Battery_never_goes_to_an_output_pad_when_that_is_all_the_pinout_lists()
+    {
+        var vtx = new Component { Id = "vtx", Name = "VTX", Type = ComponentType.Vtx, PowerInput = PowerInput.BatteryDirect,
+            Pinout = Verified(Pad("5V output", PinFunction.Power, "", 5), Pad("GND", PinFunction.Ground)) };
+
+        var plan = WiringPlanner.Plan([X(Fc(null)), X(vtx)]);
+
+        plan.Connections.Should().NotContain(c => c.DevicePin == "5V output");
+        Find(plan, "VTX", "power (assumed)").Target.Should().Be("Battery / PDB");
+        plan.Warnings.Should().Contain(w => w.Contains("VTX") && w.Contains("input"));
+    }
+
+    [Fact]
     public void Pads_without_a_printed_group_pair_by_the_number_in_their_label()
     {
         var fc = Fc(Verified(Pad("Tx5", PinFunction.UartTx), Pad("Rx5", PinFunction.UartRx), Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)));

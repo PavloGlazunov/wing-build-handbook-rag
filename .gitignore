@@ -7,3 +7,4 @@ data/.cache/
 data/**/*.pdf
 appsettings.*.local.json
 TestResults/
+demo/

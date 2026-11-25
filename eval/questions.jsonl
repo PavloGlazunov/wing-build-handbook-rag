@@ -1,12 +1,12 @@
-{"id":"pinout-gps-f405","question":"Куди паяти GPS Matek M10Q-5883 на Matek F405-WTE? Які пади і який UART?","expectedFacts":["UART","TX","RX","matek-f405-wte"]}
-{"id":"pinout-rx-f405","question":"На який UART підключати ELRS приймач RadioMaster RP3 до F405-WTE і яким протоколом?","expectedFacts":["UART","CRSF"]}
-{"id":"pinout-vtx-h743","question":"Як підключити Walksnail Avatar VTX до Matek H743-WING: живлення і UART?","expectedFacts":["UART","V"]}
+{"id":"pinout-gps-f405","question":"Куди паяти GPS Matek M10Q-5883 на Matek F405-WTE? Які пади і який UART?","expectedFacts":["Tx5","Rx5","4V5","F405-WTE_Manual.pdf"]}
+{"id":"pinout-rx-f405","question":"На який UART підключати приймач BetaFPV SuperD ELRS 915 до F405-WTE і яким протоколом?","expectedFacts":["UART","CRSF","SuperD ELRS diversity RX - User Manual.pdf"]}
+{"id":"pinout-vtx-f405","question":"Як підключити Rush Max Solo VTX до F405-WTE: живлення, відео і керування?","expectedFacts":["SmartAudio","TX","Rush_MaxSolo2_5W_5_8G.pdf"]}
 {"id":"pinout-missing","question":"Яка розпіновка польотного контролера Pixhawk 6C?","expectedFacts":["немає"]}
-{"id":"compat-rx-fc","question":"Чи сумісні RadioMaster RP3 і Matek F405-WTE? Який протокол між ними?","expectedFacts":["CRSF","Ok"]}
-{"id":"compat-uart","question":"F405-WTE + M10Q GPS + RP3 + Walksnail Avatar — чи вистачить UART-ів?","expectedFacts":["UART","uart.count"]}
-{"id":"compat-video","question":"Чи підійде камера Caddx Ratel 2 до Walksnail Avatar VTX?","expectedFacts":["Analog","DigitalHd"]}
-{"id":"compat-cells","question":"Чи можна живити Matek F405-WTE напряму від 4S Li-ion батареї li-ion-4s2p-21700?","expectedFacts":["4S","Ok"]}
-{"id":"select-fc","question":"Порадь польотний контролер для крила з каталогу з щонайменше 6 UART і BEC на 9 або 12 В.","expectedFacts":["matek","UART"]}
-{"id":"select-longrange","question":"Потрібен літак на 30 км в один бік, цифрове відео, 4S Li-ion, 2 серво. Що взяти з каталогу і яка буде дальність?","expectedFacts":["km","DigitalHd"]}
-{"id":"estimate-talon","question":"Оціни час польоту і дальність ZOHD Nano Talon з батареєю li-ion-4s2p-21700 і мотором tmotor-at2814.","expectedFacts":["km","хв"]}
+{"id":"compat-rx-fc","question":"Чи сумісні BAYCKRC Gemini RX і Matek F405-WTE? Який протокол між ними?","expectedFacts":["CRSF"]}
+{"id":"compat-uart","question":"F405-WTE + M10Q-5883 + SuperD + Rush Max Solo — чи вистачить UART-ів?","expectedFacts":["UART","CRSF","SmartAudio"]}
+{"id":"compat-vtx-power","question":"Чи можна живити AKK Ultra Long Range 3W VTX від батареї li-ion-4s2p-21700?","expectedFacts":["14","6S"]}
+{"id":"compat-cells","question":"Чи можна живити Matek F405-WTE напряму від 4S Li-ion батареї li-ion-4s2p-21700?","expectedFacts":["4S","6S"]}
+{"id":"select-fc","question":"Порадь польотний контролер для крила з каталогу з щонайменше 6 UART і BEC на 9 або 12 В.","expectedFacts":["F405-WTE","UART"]}
+{"id":"select-longrange","question":"Потрібен літак на 30 км в один бік, аналогове відео, 4S Li-ion, 2 серво. Що взяти з каталогу і яка буде дальність?","expectedFacts":["км"]}
+{"id":"estimate-talon","question":"Оціни час польоту і дальність ZOHD Nano Talon з батареєю li-ion-4s2p-21700 і мотором tmotor-at2814.","expectedFacts":["км","хв"]}
 {"id":"guide-elrs-band","question":"Що краще для дальності 30+ км: ELRS 900 МГц чи 2.4 ГГц, і чому?","expectedFacts":["900"]}

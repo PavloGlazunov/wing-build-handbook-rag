@@ -147,6 +147,7 @@ public class AdvisorAgentTests
     {
         public Task EnsureCollectionAsync(CancellationToken ct) => throw new NotSupportedException();
         public Task UpsertAsync(IReadOnlyList<Core.VectorStore.DocChunk> chunks, IReadOnlyList<float[]> vectors, CancellationToken ct) => throw new NotSupportedException();
+        public Task DeleteDocumentAsync(string source, string? componentId, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<Core.VectorStore.SearchHit>> SearchAsync(float[] query, Core.Ingest.DocType? docType, string? componentId, int topK, CancellationToken ct) =>
             throw new IOException("connection refused");
         public Task<ulong> CountAsync(CancellationToken ct) => throw new NotSupportedException();

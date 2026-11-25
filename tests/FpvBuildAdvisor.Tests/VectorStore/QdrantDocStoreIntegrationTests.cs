@@ -33,6 +33,26 @@ public class QdrantDocStoreIntegrationTests
     }
 
     [SkippableFact]
+    public async Task DeleteDocument_removes_only_that_source_and_component()
+    {
+        Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
+        var store = new QdrantDocStore(Options($"t_del_{Guid.NewGuid():N}"));
+        await store.EnsureCollectionAsync(CancellationToken.None);
+        var chunks = new List<DocChunk>
+        {
+            Chunk(0, DocType.Datasheet, "fc"), Chunk(1, DocType.Datasheet, "fc"),
+            Chunk(0, DocType.Datasheet, "gps"), Chunk(0, DocType.Guide, null),
+        };
+        await store.UpsertAsync(chunks, chunks.Select(_ => Vec(8, 1f)).ToList(), CancellationToken.None);
+
+        await store.DeleteDocumentAsync("sheet.pdf", "fc", CancellationToken.None);
+        (await store.CountAsync(CancellationToken.None)).Should().Be(2);
+
+        await store.DeleteDocumentAsync("sheet.pdf", null, CancellationToken.None);
+        (await store.CountAsync(CancellationToken.None)).Should().Be(1);
+    }
+
+    [SkippableFact]
     public async Task Search_filters_by_docType_and_componentId()
     {
         Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");

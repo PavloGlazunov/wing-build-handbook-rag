@@ -87,6 +87,23 @@ public class IngestPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task Reingesting_a_shorter_document_removes_its_stale_chunks()
+    {
+        var paragraph = new string('x', 3000);
+        Write("guides/setup.md", string.Join("\n\n", paragraph, paragraph, paragraph));
+        Write("guides/other.md", "Other guide");
+        await Pipeline().RunAsync(Options(_root), CancellationToken.None);
+        _store.Points.Values.Count(p => p.Chunk.Source == "setup.md").Should().BeGreaterThan(1);
+
+        Write("guides/setup.md", "Short now");
+        await Pipeline().RunAsync(Options(_root), CancellationToken.None);
+
+        _store.Points.Values.Where(p => p.Chunk.Source == "setup.md").Should().ContainSingle()
+            .Which.Chunk.Text.Should().Contain("Short now");
+        _store.Points.Values.Should().ContainSingle(p => p.Chunk.Source == "other.md");
+    }
+
+    [Fact]
     public async Task Vision_all_describes_datasheet_pages_but_not_guide_pages()
     {
         var text = string.Join(" ", Enumerable.Repeat("UART pad description", 10));

@@ -74,11 +74,12 @@ public sealed class IngestPipeline(
                 componentId))
             .ToList();
 
-        if (docChunks.Count > 0)
-        {
-            var vectors = await embedder.EmbedDocumentsAsync(docChunks.Select(c => c.Text).ToList(), ct);
-            await store.UpsertAsync(docChunks, vectors, ct);
-        }
+        // Embed first so a failed embedding call leaves the previous version of the document searchable.
+        var vectors = docChunks.Count > 0
+            ? await embedder.EmbedDocumentsAsync(docChunks.Select(c => c.Text).ToList(), ct)
+            : [];
+        await store.DeleteDocumentAsync(source, componentId, ct);
+        await store.UpsertAsync(docChunks, vectors, ct);
 
         _log.LogInformation("Ingested {Source}: {Chunks} chunks, {Vision} vision pages", source, docChunks.Count, diagramPages.Count);
         return (docChunks.Count, diagramPages.Count, string.Join("\n\n", pages.Select(p => p.Text)));

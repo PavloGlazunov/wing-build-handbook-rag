@@ -21,6 +21,13 @@ public sealed class FakeDocStore : IDocStore
         return Task.CompletedTask;
     }
 
+    public Task DeleteDocumentAsync(string source, string? componentId, CancellationToken ct)
+    {
+        foreach (var id in Points.Where(p => p.Value.Chunk.Source == source && p.Value.Chunk.ComponentId == componentId).Select(p => p.Key).ToList())
+            Points.Remove(id);
+        return Task.CompletedTask;
+    }
+
     public Task<IReadOnlyList<SearchHit>> SearchAsync(float[] query, DocType? docType, string? componentId, int topK, CancellationToken ct)
     {
         IReadOnlyList<SearchHit> hits = Points.Values

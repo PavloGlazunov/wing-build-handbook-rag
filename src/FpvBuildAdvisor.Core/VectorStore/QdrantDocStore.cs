@@ -27,6 +27,7 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
             new VectorParams { Size = (ulong)options.VectorSize, Distance = Distance.Cosine }, cancellationToken: ct);
         await _client.CreatePayloadIndexAsync(options.Collection, DocTypeKey, PayloadSchemaType.Keyword, cancellationToken: ct);
         await _client.CreatePayloadIndexAsync(options.Collection, ComponentIdKey, PayloadSchemaType.Keyword, cancellationToken: ct);
+        await _client.CreatePayloadIndexAsync(options.Collection, SourceKey, PayloadSchemaType.Keyword, cancellationToken: ct);
     }
 
     public async Task UpsertAsync(IReadOnlyList<DocChunk> chunks, IReadOnlyList<float[]> vectors, CancellationToken ct)
@@ -47,6 +48,13 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
         }).ToList();
 
         await _client.UpsertAsync(options.Collection, points, cancellationToken: ct);
+    }
+
+    public async Task DeleteDocumentAsync(string source, string? componentId, CancellationToken ct)
+    {
+        Filter filter = Conditions.MatchKeyword(SourceKey, source);
+        filter &= componentId is { } cid ? Conditions.MatchKeyword(ComponentIdKey, cid) : Conditions.IsNull(ComponentIdKey);
+        await _client.DeleteAsync(options.Collection, filter, cancellationToken: ct);
     }
 
     public async Task<IReadOnlyList<SearchHit>> SearchAsync(float[] query, DocType? docType, string? componentId, int topK, CancellationToken ct)

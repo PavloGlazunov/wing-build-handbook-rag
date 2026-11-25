@@ -57,7 +57,7 @@ public static class ToolSchemas
             "cite them as [source p.N].",
             Obj(new JsonObject
             {
-                ["query"] = Str("Natural-language search query"),
+                ["query"] = Str("Search query, preferably in English with datasheet terms (e.g. \"GPS UART pads wiring\")"),
                 ["docType"] = Nullable(new JsonObject
                 {
                     ["type"] = "string",

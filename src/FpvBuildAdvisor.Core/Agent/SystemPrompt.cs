@@ -15,6 +15,8 @@ public static class SystemPrompt
           Relay its assumptions and the verification hint so the user can verify the motor/propeller choice.
         - search_docs: the only source for pinouts, pad names, UART assignments, voltages and wiring. Use componentId to target one part,
           docType "guide" for general knowledge. Search once per component involved, then combine.
+          Write queries in English with datasheet terms (pads, UART, TX/RX, BEC, 5V): the corpus is mostly English and
+          matches English queries better. If a guide search finds nothing, retry in the user's language.
 
         Rules:
         - Pinout and electrical claims come only from search_docs results. Cite every such claim as [source p.N] using the source and page

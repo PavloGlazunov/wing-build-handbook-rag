@@ -6,3 +6,15 @@ namespace FpvBuildAdvisor.Core.VectorStore;
 public sealed record DocChunk(string Text, string Source, int? Page, int ChunkIndex, DocType DocType, string? ComponentId);
 
 public sealed record SearchHit(DocChunk Chunk, float Score);
+
+public enum SearchMode
+{
+    /// <summary>Embedding similarity only.</summary>
+    Dense,
+    /// <summary>Embedding similarity and exact-term (sparse) matching, fused with reciprocal rank fusion.</summary>
+    Hybrid,
+}
+
+/// <summary>A search request. <see cref="Text"/> is the raw query; hybrid mode matches its terms against the chunks.</summary>
+public sealed record SearchQuery(
+    float[] Dense, string Text, DocType? DocType, string? ComponentId, int TopK, SearchMode Mode = SearchMode.Dense);

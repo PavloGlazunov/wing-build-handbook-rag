@@ -128,7 +128,7 @@ public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbe
         var topK = Math.Clamp(Arg.Int(input, "topK") ?? DefaultTopK, 1, MaxTopK);
 
         var vector = await embedder.EmbedQueryAsync(query, ct);
-        var hits = await docStore.SearchAsync(vector, docType, componentId, topK, ct);
+        var hits = await docStore.SearchAsync(new SearchQuery(vector, query, docType, componentId, topK), ct);
         _sources.AddRange(hits.Select(h => new SourceRef(h.Chunk.Source, h.Chunk.Page, h.Chunk.ComponentId)));
         _retrieved.AddRange(hits.Select(h => h.Chunk));
 

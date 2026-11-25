@@ -14,10 +14,10 @@ if (command is null or "--help" or "-h")
         FpvBuildAdvisor
 
           ingest [--force-catalog] [--vision-all]   index data/ into Qdrant, extract catalog JSON
-          search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5]
+          search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid]
           chat                                      interactive advisor
           eval                                      run eval/questions.jsonl
-          eval-retrieval [--top 5] [--no-diagrams]  recall@k and MRR of search on eval/retrieval.jsonl (no Claude calls)
+          eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams]  recall@k and MRR of search on eval/retrieval.jsonl (no Claude calls)
 
         Configuration: src/FpvBuildAdvisor.Cli/appsettings.json, user secrets, environment variables.
         Secrets: user secret Anthropic:ApiKey (or ANTHROPIC_API_KEY env var); GCP via `gcloud auth application-default login`.

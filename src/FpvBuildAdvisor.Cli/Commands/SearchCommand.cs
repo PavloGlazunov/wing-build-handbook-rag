@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace FpvBuildAdvisor.Cli.Commands;
 
-/// <summary>Debug retrieval: search "query" [--type datasheet|guide|diagram] [--component id] [--top N]</summary>
+/// <summary>Debug retrieval: search "query" [--type datasheet|guide|diagram] [--component id] [--top N] [--mode dense|hybrid]</summary>
 public static class SearchCommand
 {
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, CancellationToken ct)
@@ -14,16 +14,17 @@ public static class SearchCommand
         var query = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--"));
         if (query is null)
         {
-            Console.Error.WriteLine("usage: search \"<query>\" [--type datasheet|guide|diagram] [--component <id>] [--top 5]");
+            Console.Error.WriteLine("usage: search \"<query>\" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid]");
             return 2;
         }
 
         DocType? docType = Option(args, "--type") is { } t ? Enum.Parse<DocType>(t, ignoreCase: true) : null;
         var componentId = Option(args, "--component");
         var topK = int.TryParse(Option(args, "--top"), out var n) ? n : 5;
+        var mode = Option(args, "--mode") is { } m ? Enum.Parse<SearchMode>(m, ignoreCase: true) : SearchMode.Dense;
 
         var vector = await services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>().EmbedQueryAsync(query, ct);
-        var hits = await services.GetRequiredService<IDocStore>().SearchAsync(vector, docType, componentId, topK, ct);
+        var hits = await services.GetRequiredService<IDocStore>().SearchAsync(new SearchQuery(vector, query, docType, componentId, topK, mode), ct);
 
         foreach (var hit in hits)
         {

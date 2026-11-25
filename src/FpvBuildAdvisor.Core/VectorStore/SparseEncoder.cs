@@ -1,10 +1,10 @@
 namespace FpvBuildAdvisor.Core.VectorStore;
 
 /// <summary>A sparse vector: ascending term indices with their weights.</summary>
-public sealed record SparseVector(uint[] Indices, float[] Values)
+public sealed record SparseTerms(uint[] Indices, float[] Values)
 {
     // Records compare arrays by reference; compare by content so equal texts encode to equal vectors.
-    public bool Equals(SparseVector? other) =>
+    public bool Equals(SparseTerms? other) =>
         other is not null && Indices.AsSpan().SequenceEqual(other.Indices) && Values.AsSpan().SequenceEqual(other.Values);
 
     public override int GetHashCode() => HashCode.Combine(Indices.Length, Indices.FirstOrDefault(), Values.FirstOrDefault());
@@ -17,7 +17,7 @@ public sealed record SparseVector(uint[] Indices, float[] Values)
 /// </summary>
 public static class SparseEncoder
 {
-    public static SparseVector Encode(string text)
+    public static SparseTerms Encode(string text)
     {
         var weights = new SortedDictionary<uint, float>();
         foreach (var term in Terms(text))
@@ -25,7 +25,7 @@ public static class SparseEncoder
             var index = Hash(term);
             weights[index] = weights.GetValueOrDefault(index) + 1f;
         }
-        return new SparseVector([.. weights.Keys], [.. weights.Values]);
+        return new SparseTerms([.. weights.Keys], [.. weights.Values]);
     }
 
     private static IEnumerable<string> Terms(string text)

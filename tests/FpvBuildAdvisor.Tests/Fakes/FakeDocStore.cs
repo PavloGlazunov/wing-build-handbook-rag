@@ -28,12 +28,12 @@ public sealed class FakeDocStore : IDocStore
         return Task.CompletedTask;
     }
 
-    public Task<IReadOnlyList<SearchHit>> SearchAsync(float[] query, DocType? docType, string? componentId, int topK, CancellationToken ct)
+    public Task<IReadOnlyList<SearchHit>> SearchAsync(SearchQuery query, CancellationToken ct)
     {
         IReadOnlyList<SearchHit> hits = Points.Values
-            .Where(p => docType is null || p.Chunk.DocType == docType)
-            .Where(p => componentId is null || p.Chunk.ComponentId == componentId)
-            .Take(topK)
+            .Where(p => query.DocType is null || p.Chunk.DocType == query.DocType)
+            .Where(p => query.ComponentId is null || p.Chunk.ComponentId == query.ComponentId)
+            .Take(query.TopK)
             .Select(p => new SearchHit(p.Chunk, 1f))
             .ToList();
         return Task.FromResult(hits);

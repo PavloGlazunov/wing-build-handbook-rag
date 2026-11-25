@@ -9,6 +9,12 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
     private const string TextKey = "text", SourceKey = "source", PageKey = "page", ChunkIndexKey = "chunkIndex",
         DocTypeKey = "docType", ComponentIdKey = "componentId";
 
+    /// <summary>Named vectors: embeddings under "dense", term weights under "sparse" (IDF applied by Qdrant).</summary>
+    private const string DenseVector = "dense", SparseVectorName = "sparse";
+
+    /// <summary>Each side of a hybrid query fetches this many times topK candidates before fusion.</summary>
+    private const int PrefetchFactor = 4, MinPrefetch = 20;
+
     private readonly QdrantClient _client = new(options.Host, options.Port);
 
     public async Task EnsureCollectionAsync(CancellationToken ct)
@@ -16,7 +22,11 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
         if (await _client.CollectionExistsAsync(options.Collection, ct))
         {
             var info = await _client.GetCollectionInfoAsync(options.Collection, ct);
-            var existing = (int)info.Config.Params.VectorsConfig.Params.Size;
+            var vectors = info.Config.Params.VectorsConfig;
+            if (vectors.ConfigCase != VectorsConfig.ConfigOneofCase.ParamsMap || !vectors.ParamsMap.Map.ContainsKey(DenseVector))
+                throw new InvalidOperationException(
+                    $"Collection '{options.Collection}' uses the old single-vector layout. Use a new collection name (Qdrant:Collection) and re-ingest; vision descriptions come from the cache.");
+            var existing = (int)vectors.ParamsMap.Map[DenseVector].Size;
             if (existing != options.VectorSize)
                 throw new InvalidOperationException(
                     $"Collection '{options.Collection}' has vector size {existing} but configured size is {options.VectorSize}. Drop the collection or change the embedding model.");
@@ -24,7 +34,9 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
         }
 
         await _client.CreateCollectionAsync(options.Collection,
-            new VectorParams { Size = (ulong)options.VectorSize, Distance = Distance.Cosine }, cancellationToken: ct);
+            vectorsConfig: new VectorParamsMap { Map = { [DenseVector] = new VectorParams { Size = (ulong)options.VectorSize, Distance = Distance.Cosine } } },
+            sparseVectorsConfig: new SparseVectorConfig { Map = { [SparseVectorName] = new SparseVectorParams { Modifier = Modifier.Idf } } },
+            cancellationToken: ct);
         await _client.CreatePayloadIndexAsync(options.Collection, DocTypeKey, PayloadSchemaType.Keyword, cancellationToken: ct);
         await _client.CreatePayloadIndexAsync(options.Collection, ComponentIdKey, PayloadSchemaType.Keyword, cancellationToken: ct);
         await _client.CreatePayloadIndexAsync(options.Collection, SourceKey, PayloadSchemaType.Keyword, cancellationToken: ct);
@@ -37,7 +49,16 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
 
         var points = chunks.Zip(vectors, (chunk, vector) =>
         {
-            var point = new PointStruct { Id = PointId(chunk), Vectors = vector };
+            var sparse = SparseEncoder.Encode(chunk.Text);
+            var point = new PointStruct
+            {
+                Id = PointId(chunk),
+                Vectors = new Dictionary<string, Vector>
+                {
+                    [DenseVector] = vector,
+                    [SparseVectorName] = new Vector { Data = { sparse.Values }, Indices = new SparseIndices { Data = { sparse.Indices } } },
+                },
+            };
             point.Payload[TextKey] = chunk.Text;
             point.Payload[SourceKey] = chunk.Source;
             point.Payload[PageKey] = chunk.Page is { } p ? p : new Value { NullValue = NullValue.NullValue };
@@ -57,17 +78,33 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
         await _client.DeleteAsync(options.Collection, filter, cancellationToken: ct);
     }
 
-    public async Task<IReadOnlyList<SearchHit>> SearchAsync(float[] query, DocType? docType, string? componentId, int topK, CancellationToken ct)
+    public async Task<IReadOnlyList<SearchHit>> SearchAsync(SearchQuery query, CancellationToken ct)
     {
         Filter? filter = null;
-        if (docType is { } dt) filter = Conditions.MatchKeyword(DocTypeKey, DocTypeName(dt));
-        if (componentId is { } cid)
+        if (query.DocType is { } dt) filter = Conditions.MatchKeyword(DocTypeKey, DocTypeName(dt));
+        if (query.ComponentId is { } cid)
         {
             Filter byComponent = Conditions.MatchKeyword(ComponentIdKey, cid);
             filter = filter is null ? byComponent : filter & byComponent;
         }
 
-        var points = await _client.QueryAsync(options.Collection, query: query, filter: filter, limit: (ulong)topK, cancellationToken: ct);
+        var sparse = SparseEncoder.Encode(query.Text);
+        IReadOnlyList<ScoredPoint> points;
+        if (query.Mode == SearchMode.Hybrid && sparse.Indices.Length > 0)
+        {
+            // Both rankings are filtered, then fused by rank (RRF), so neither score scale has to match the other.
+            var candidates = (ulong)Math.Max(query.TopK * PrefetchFactor, MinPrefetch);
+            var prefetch = new List<PrefetchQuery>
+            {
+                new() { Query = query.Dense, Using = DenseVector, Filter = filter, Limit = candidates },
+                new() { Query = new VectorInput { Sparse = new Qdrant.Client.Grpc.SparseVector { Values = { sparse.Values }, Indices = { sparse.Indices } } }, Using = SparseVectorName, Filter = filter, Limit = candidates },
+            };
+            points = await _client.QueryAsync(options.Collection, prefetch: prefetch, query: Fusion.Rrf, limit: (ulong)query.TopK, cancellationToken: ct);
+        }
+        else
+        {
+            points = await _client.QueryAsync(options.Collection, query: query.Dense, usingVector: DenseVector, filter: filter, limit: (ulong)query.TopK, cancellationToken: ct);
+        }
         return points.Select(p => new SearchHit(ToChunk(p.Payload), p.Score)).ToList();
     }
 

@@ -64,11 +64,63 @@ public class QdrantDocStoreIntegrationTests
         };
         await store.UpsertAsync(chunks, chunks.Select(_ => Vec(8, 1f)).ToList(), CancellationToken.None);
 
-        var guides = await store.SearchAsync(Vec(8, 1f), DocType.Guide, null, 10, CancellationToken.None);
-        var fcA = await store.SearchAsync(Vec(8, 1f), null, "fc-a", 10, CancellationToken.None);
+        var guides = await store.SearchAsync(new SearchQuery(Vec(8, 1f), "x", DocType.Guide, null, 10), CancellationToken.None);
+        var fcA = await store.SearchAsync(new SearchQuery(Vec(8, 1f), "x", null, "fc-a", 10), CancellationToken.None);
 
         guides.Should().ContainSingle().Which.Chunk.DocType.Should().Be(DocType.Guide);
         fcA.Should().ContainSingle().Which.Chunk.ComponentId.Should().Be("fc-a");
+    }
+
+    [SkippableFact]
+    public async Task Hybrid_search_puts_the_exact_term_match_first_when_dense_vectors_tie()
+    {
+        Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
+        var store = new QdrantDocStore(Options($"t_hybrid_{Guid.NewGuid():N}"));
+        await store.EnsureCollectionAsync(CancellationToken.None);
+        var chunks = new List<DocChunk>
+        {
+            new("servo outputs S1 S2 PWM", "sheet.pdf", 1, 0, DocType.Datasheet, "fc"),
+            new("GPS pads TX5 RX5 4V5", "sheet.pdf", 2, 1, DocType.Datasheet, "fc"),
+            new("battery sense Vbat Curr", "sheet.pdf", 3, 2, DocType.Datasheet, "fc"),
+        };
+        // Identical dense vectors: only the sparse (term) side can tell the chunks apart.
+        await store.UpsertAsync(chunks, chunks.Select(_ => Vec(8, 1f)).ToList(), CancellationToken.None);
+
+        var hits = await store.SearchAsync(new SearchQuery(Vec(8, 1f), "TX5", null, null, 3, SearchMode.Hybrid), CancellationToken.None);
+
+        hits.First().Chunk.Page.Should().Be(2);
+    }
+
+    [SkippableFact]
+    public async Task Hybrid_search_still_applies_the_filters()
+    {
+        Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
+        var store = new QdrantDocStore(Options($"t_hybfilter_{Guid.NewGuid():N}"));
+        await store.EnsureCollectionAsync(CancellationToken.None);
+        var chunks = new List<DocChunk>
+        {
+            new("GPS pads TX5 RX5", "a.pdf", 1, 0, DocType.Datasheet, "fc-a"),
+            new("GPS pads TX5 RX5", "b.pdf", 1, 0, DocType.Datasheet, "fc-b"),
+        };
+        await store.UpsertAsync(chunks, chunks.Select(_ => Vec(8, 1f)).ToList(), CancellationToken.None);
+
+        var hits = await store.SearchAsync(new SearchQuery(Vec(8, 1f), "TX5", null, "fc-b", 5, SearchMode.Hybrid), CancellationToken.None);
+
+        hits.Should().ContainSingle().Which.Chunk.ComponentId.Should().Be("fc-b");
+    }
+
+    [SkippableFact]
+    public async Task EnsureCollection_rejects_a_collection_with_the_old_unnamed_vector_layout()
+    {
+        Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
+        var name = $"t_old_{Guid.NewGuid():N}";
+        using var http = new HttpClient();
+        (await http.PutAsync($"http://localhost:6333/collections/{name}",
+            new StringContent("""{"vectors":{"size":8,"distance":"Cosine"}}""", System.Text.Encoding.UTF8, "application/json"))).EnsureSuccessStatusCode();
+
+        var act = () => new QdrantDocStore(Options(name)).EnsureCollectionAsync(CancellationToken.None);
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("*re-ingest*");
     }
 
     [SkippableFact]

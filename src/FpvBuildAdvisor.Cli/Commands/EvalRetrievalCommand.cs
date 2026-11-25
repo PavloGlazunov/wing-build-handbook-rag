@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace FpvBuildAdvisor.Cli.Commands;
 
 /// <summary>
-/// eval-retrieval [path/to/retrieval.jsonl] [--top 5] [--no-diagrams] — measures how well search finds the labelled
+/// eval-retrieval [path/to/retrieval.jsonl] [--top 5] [--mode dense|hybrid] [--no-diagrams] — measures how well search finds the labelled
 /// pages. Embeddings only: Claude is not called. --no-diagrams drops diagram chunks from the ranking, to show what
 /// the vision transcriptions add.
 /// </summary>
@@ -28,6 +28,7 @@ public static class EvalRetrievalCommand
 
         var k = int.TryParse(Option(args, "--top"), out var n) ? n : 5;
         var noDiagrams = args.Contains("--no-diagrams");
+        var mode = Option(args, "--mode") is { } m ? Enum.Parse<SearchMode>(m, ignoreCase: true) : SearchMode.Dense;
         var cases = RetrievalCase.ParseJsonl(await File.ReadAllTextAsync(path, ct));
         var embedder = services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>();
         var store = services.GetRequiredService<IDocStore>();
@@ -36,7 +37,7 @@ public static class EvalRetrievalCommand
         {
             var vector = await embedder.EmbedQueryAsync(c.Query, token);
             DocType? docType = c.DocType is { } t ? Enum.Parse<DocType>(t, ignoreCase: true) : null;
-            var hits = await store.SearchAsync(vector, docType, c.ComponentId, noDiagrams ? k * OverfetchFactor : k, token);
+            var hits = await store.SearchAsync(new SearchQuery(vector, c.Query, docType, c.ComponentId, noDiagrams ? k * OverfetchFactor : k, mode), token);
             return hits
                 .Where(h => !noDiagrams || h.Chunk.DocType != DocType.Diagram)
                 .Take(k)
@@ -46,7 +47,7 @@ public static class EvalRetrievalCommand
 
         var summary = await RetrievalEvaluator.RunAsync(cases, Search, k, ct);
 
-        Console.WriteLine($"retrieval eval: top {k}{(noDiagrams ? ", diagrams excluded" : "")}");
+        Console.WriteLine($"retrieval eval: {mode.ToString().ToLowerInvariant()}, top {k}{(noDiagrams ? ", diagrams excluded" : "")}");
         Console.WriteLine($"{"id",-22} {"lang",-5} {"recall",-7} {"rr",-5} first hit");
         foreach (var r in summary.Results)
         {

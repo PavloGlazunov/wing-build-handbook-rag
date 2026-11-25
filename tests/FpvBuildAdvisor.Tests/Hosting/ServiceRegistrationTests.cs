@@ -1,0 +1,72 @@
+using FluentAssertions;
+using FpvBuildAdvisor.Core;
+using FpvBuildAdvisor.Core.Agent;
+using FpvBuildAdvisor.Core.Catalog;
+using FpvBuildAdvisor.Core.Claude;
+using FpvBuildAdvisor.Core.Ingest;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace FpvBuildAdvisor.Tests.Hosting;
+
+public class ServiceRegistrationTests
+{
+    private static ServiceProvider Build(Dictionary<string, string?>? settings = null)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(settings ?? new() { ["Data:Root"] = Path.GetTempPath(), ["Gcp:ProjectId"] = "test-project" }).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddFpvBuildAdvisor(config);
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = false });
+    }
+
+    [Fact]
+    public void Options_are_bound_from_configuration()
+    {
+        using var provider = Build(new()
+        {
+            ["Data:Root"] = Path.GetTempPath(), ["Gcp:ProjectId"] = "test-project", ["Claude:Model"] = "test-model", ["Qdrant:Collection"] = "test-collection",
+        });
+
+        provider.GetRequiredService<ClaudeOptions>().Model.Should().Be("test-model");
+        provider.GetRequiredService<FpvBuildAdvisor.Core.VectorStore.QdrantOptions>().Collection.Should().Be("test-collection");
+    }
+
+    [Fact]
+    public void Relative_data_root_is_resolved_against_the_current_directory_and_its_parents()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var data = Directory.CreateDirectory(Path.Combine(root.FullName, "data"));
+            var nested = Directory.CreateDirectory(Path.Combine(root.FullName, "a", "b"));
+            var previous = Directory.GetCurrentDirectory();
+            Directory.SetCurrentDirectory(nested.FullName);
+            try { ServiceCollectionExtensions.ResolveDataRoot("data").Should().Be(data.FullName); }
+            finally { Directory.SetCurrentDirectory(previous); }
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void Each_scope_gets_its_own_advisor_tools_but_shares_the_catalog()
+    {
+        using var provider = Build();
+
+        using var first = provider.CreateScope();
+        using var second = provider.CreateScope();
+
+        first.ServiceProvider.GetRequiredService<AdvisorTools>().Should().NotBeSameAs(second.ServiceProvider.GetRequiredService<AdvisorTools>());
+        first.ServiceProvider.GetRequiredService<AdvisorTools>().Should().BeSameAs(first.ServiceProvider.GetRequiredService<AdvisorTools>());
+        first.ServiceProvider.GetRequiredService<CatalogStore>().Should().BeSameAs(second.ServiceProvider.GetRequiredService<CatalogStore>());
+    }
+
+    [Fact]
+    public void The_pipelines_can_be_resolved_without_an_anthropic_key()
+    {
+        using var provider = Build();
+
+        provider.GetRequiredService<IngestPipeline>().Should().NotBeNull();
+        provider.GetRequiredService<Lazy<Anthropic.AnthropicClient>>().IsValueCreated.Should().BeFalse();
+    }
+}

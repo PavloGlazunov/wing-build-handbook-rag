@@ -1,5 +1,6 @@
 ﻿using FpvBuildAdvisor.Cli;
 using FpvBuildAdvisor.Cli.Commands;
+using Microsoft.Extensions.DependencyInjection;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 Console.InputEncoding = System.Text.Encoding.UTF8;
@@ -26,7 +27,9 @@ if (command is null or "--help" or "-h")
     return 0;
 }
 
-var services = Composition.Build(args);
+// One scope for the whole run: AdvisorTools keeps per-conversation state and is scoped.
+using var scope = Composition.Build(args).CreateScope();
+var services = scope.ServiceProvider;
 try
 {
     return command switch

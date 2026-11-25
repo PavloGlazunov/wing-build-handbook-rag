@@ -1,0 +1,13 @@
+{
+  "id": "betafpv-elrs-900-rx",
+  "name": "BetaFPV ELRS 900 RX",
+  "manufacturer": "BetaFPV",
+  "type": "Receiver",
+  "weightGrams": 1.5,
+  "powerInput": "Bec5V",
+  "currentDrawA": 0.1,
+  "needsUart": true,
+  "protocols": ["CRSF", "ELRS"],
+  "frequencyBand": "Band900MHz",
+  "videoSystem": "None"
+}

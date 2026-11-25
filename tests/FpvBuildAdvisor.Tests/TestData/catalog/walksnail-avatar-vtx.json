@@ -1,0 +1,15 @@
+{
+  "id": "walksnail-avatar-vtx",
+  "name": "Walksnail Avatar HD VTX",
+  "manufacturer": "Caddx",
+  "type": "Vtx",
+  "weightGrams": 32,
+  "powerInput": "BatteryDirect",
+  "cellsMin": 2,
+  "cellsMax": 6,
+  "needsUart": true,
+  "protocols": ["MSP"],
+  "frequencyBand": "Band5_8GHz",
+  "outputPowerMw": 1200,
+  "videoSystem": "DigitalHd"
+}

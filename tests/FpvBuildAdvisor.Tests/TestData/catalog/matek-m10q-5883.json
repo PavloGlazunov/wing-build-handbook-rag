@@ -1,0 +1,14 @@
+{
+  "id": "matek-m10q-5883",
+  "name": "Matek M10Q-5883 GPS",
+  "manufacturer": "Matek",
+  "type": "Gps",
+  "weightGrams": 9,
+  "powerInput": "Bec5V",
+  "currentDrawA": 0.05,
+  "needsUart": true,
+  "protocols": ["UBLOX", "NMEA"],
+  "videoSystem": "None",
+  "features": ["Compass QMC5883"],
+  "notes": null
+}

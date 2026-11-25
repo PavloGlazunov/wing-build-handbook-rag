@@ -22,11 +22,24 @@ public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbe
     public const int MaxTopK = 50;
 
     private readonly List<SourceRef> _sources = [];
+    private readonly List<DocChunk> _retrieved = [];
 
     /// <summary>Chunks returned by search_docs since the last <see cref="ResetSources"/>; the CLI shows them on /sources.</summary>
     public IReadOnlyList<SourceRef> LastSources => _sources;
 
     public void ResetSources() => _sources.Clear();
+
+    /// <summary>
+    /// Every chunk search_docs returned since the conversation started. Kept across turns because a follow-up
+    /// answer may cite a chunk retrieved earlier; <see cref="GroundingCheck"/> verifies answers against it.
+    /// </summary>
+    public IReadOnlyList<DocChunk> RetrievedChunks => _retrieved;
+
+    public void ResetConversation()
+    {
+        _sources.Clear();
+        _retrieved.Clear();
+    }
 
     public async Task<string> DispatchAsync(string toolName, JsonElement input, CancellationToken ct)
     {
@@ -117,6 +130,7 @@ public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbe
         var vector = await embedder.EmbedQueryAsync(query, ct);
         var hits = await docStore.SearchAsync(vector, docType, componentId, topK, ct);
         _sources.AddRange(hits.Select(h => new SourceRef(h.Chunk.Source, h.Chunk.Page, h.Chunk.ComponentId)));
+        _retrieved.AddRange(hits.Select(h => h.Chunk));
 
         var results = hits.Select(h => new
         {

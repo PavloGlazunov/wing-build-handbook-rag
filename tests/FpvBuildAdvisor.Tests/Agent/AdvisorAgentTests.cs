@@ -143,6 +143,65 @@ public class AdvisorAgentTests
         result.GetProperty("content").GetString().Should().Contain("connection refused");
     }
 
+    private static async Task<AdvisorAgent> AgentWithGpsChunk(Queue<BetaMessage> responses)
+    {
+        var store = new FakeDocStore();
+        await store.UpsertAsync(
+            [new Core.VectorStore.DocChunk("GPS pads: TX5 RX5 4V5", "F405-WTE_Manual.pdf", 3, 0, Core.Ingest.DocType.Diagram, "matek-f405-wte")],
+            [[1f]], CancellationToken.None);
+        var tools = new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), store, new FakeEmbeddingGenerator());
+        return new AdvisorAgent(tools, new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()));
+    }
+
+    private const string SearchGps = """[{"type":"tool_use","id":"tu_1","name":"search_docs","input":{"query":"GPS pads"}}]""";
+    private const string CitedAnswer = """[{"type":"text","text":"GPS на TX5/RX5 [F405 p.3]."}]""";
+
+    [Fact]
+    public async Task Answer_citing_a_retrieved_chunk_is_grounded()
+    {
+        var agent = await AgentWithGpsChunk(new Queue<BetaMessage>([Message("tool_use", SearchGps), Message("end_turn", CitedAnswer)]));
+
+        await agent.AskAsync("куди GPS?", CancellationToken.None);
+
+        agent.LastGrounding!.IsClean.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Answer_citing_nothing_retrieved_is_flagged()
+    {
+        var agent = await AgentWithGpsChunk(new Queue<BetaMessage>([Message("end_turn", CitedAnswer)]));
+
+        await agent.AskAsync("куди GPS?", CancellationToken.None);
+
+        agent.LastGrounding!.UnresolvedCitations.Should().Equal("[F405 p.3]");
+        agent.LastGrounding.UnsupportedTokens.Should().Equal("TX5", "RX5");
+    }
+
+    [Fact]
+    public async Task Chunk_retrieved_in_an_earlier_turn_still_grounds_a_later_answer()
+    {
+        var agent = await AgentWithGpsChunk(new Queue<BetaMessage>(
+            [Message("tool_use", SearchGps), Message("end_turn", CitedAnswer), Message("end_turn", CitedAnswer)]));
+
+        await agent.AskAsync("куди GPS?", CancellationToken.None);
+        await agent.AskAsync("повтори", CancellationToken.None);
+
+        agent.LastGrounding!.IsClean.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Reset_forgets_retrieved_chunks()
+    {
+        var agent = await AgentWithGpsChunk(new Queue<BetaMessage>(
+            [Message("tool_use", SearchGps), Message("end_turn", CitedAnswer), Message("end_turn", CitedAnswer)]));
+
+        await agent.AskAsync("куди GPS?", CancellationToken.None);
+        agent.Reset();
+        await agent.AskAsync("повтори", CancellationToken.None);
+
+        agent.LastGrounding!.IsClean.Should().BeFalse();
+    }
+
     private sealed class ThrowingDocStore : Core.VectorStore.IDocStore
     {
         public Task EnsureCollectionAsync(CancellationToken ct) => throw new NotSupportedException();

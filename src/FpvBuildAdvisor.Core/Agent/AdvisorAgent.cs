@@ -31,9 +31,17 @@ public sealed class AdvisorAgent(
     /// <summary>Usage of the last API response (cache_read_input_tokens verifies caching).</summary>
     public BetaUsage? LastUsage { get; private set; }
 
+    /// <summary>Citations and pad names in the last answer that no retrieved chunk backs up.</summary>
+    public GroundingReport? LastGrounding { get; private set; }
+
     public int HistoryLength => _history.Count;
 
-    public void Reset() => _history.Clear();
+    public void Reset()
+    {
+        _history.Clear();
+        tools.ResetConversation();
+        LastGrounding = null;
+    }
 
     public async Task<string> AskAsync(string userMessage, CancellationToken ct)
     {
@@ -43,7 +51,9 @@ public sealed class AdvisorAgent(
 
         try
         {
-            return await RunTurnAsync(checkpoint, ct);
+            var answer = await RunTurnAsync(checkpoint, ct);
+            LastGrounding = GroundingCheck.Check(answer, tools.RetrievedChunks);
+            return answer;
         }
         catch
         {

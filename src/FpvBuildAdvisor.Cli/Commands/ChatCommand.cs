@@ -44,6 +44,8 @@ public static class ChatCommand
                 var answer = await agent.AskAsync(line, ct);
                 Console.WriteLine();
                 Console.WriteLine(answer);
+                if (agent.LastGrounding is { IsClean: false } grounding)
+                    Dim($"  ⚠ not found in retrieved sources: {string.Join(", ", grounding.UnresolvedCitations.Concat(grounding.UnsupportedTokens))}");
                 if (debug && agent.LastUsage is { } u)
                     Dim($"  usage: in {u.InputTokens} / out {u.OutputTokens} / cache read {u.CacheReadInputTokens} / cache write {u.CacheCreationInputTokens}");
             }

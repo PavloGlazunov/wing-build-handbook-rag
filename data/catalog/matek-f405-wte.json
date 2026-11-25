@@ -245,14 +245,16 @@
         "function": "UartTx",
         "group": "UART5",
         "voltageV": null,
-        "note": ""
+        "note": "ArduPilot default GPS1 (SERIAL3); the manual wires its GPS example here",
+        "suggestedFor": "Gps"
       },
       {
         "label": "Rx5",
         "function": "UartRx",
         "group": "UART5",
         "voltageV": null,
-        "note": ""
+        "note": "ArduPilot default GPS1 (SERIAL3); the manual wires its GPS example here",
+        "suggestedFor": "Gps"
       },
       {
         "label": "Tx6",

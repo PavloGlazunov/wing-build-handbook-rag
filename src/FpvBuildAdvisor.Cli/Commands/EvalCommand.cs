@@ -24,10 +24,12 @@ public static class EvalCommand
         var agent = AdvisorAgent.Create(client, services.GetRequiredService<ClaudeOptions>(), tools);
 
         var passed = 0;
-        Console.WriteLine($"{"id",-14} {"pass",-5} missing facts");
-        foreach (var evalCase in cases)
+        Console.WriteLine($"{"id",-18} {"pass",-5} missing facts");
+        foreach (var (evalCase, index) in cases.Select((c, i) => (c, i + 1)))
         {
             agent.Reset();
+            // Overwritten by the result line; a case takes 30–60 s, so show which one is running.
+            Console.Write($"{evalCase.Id,-18} running {index}/{cases.Count}…\r");
             string answer;
             try
             {
@@ -35,13 +37,13 @@ public static class EvalCommand
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                Console.WriteLine($"{evalCase.Id,-14} {"ERR",-5} {e.Message}");
+                Console.WriteLine($"{evalCase.Id,-18} {"ERR",-5} {e.Message}");
                 continue;
             }
 
             var (pass, missing) = EvalScorer.Score(answer, evalCase.ExpectedFacts);
             if (pass) passed++;
-            Console.WriteLine($"{evalCase.Id,-14} {(pass ? "ok" : "FAIL"),-5} {string.Join(", ", missing)}");
+            Console.WriteLine($"{evalCase.Id,-18} {(pass ? "ok" : "FAIL"),-5} {string.Join(", ", missing),-12}");
             if (args.Contains("--verbose"))
             {
                 Console.WriteLine("  Q: " + evalCase.Question);

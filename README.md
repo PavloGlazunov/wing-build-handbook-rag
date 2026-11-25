@@ -135,7 +135,7 @@ Pads are data in the catalog: each component file may carry a `pinout` of pads (
 
 The planner is deterministic (`Core/Wiring/WiringPlanner.cs`): the UART choice is a suggestion (any UART works once its
 function is set in the ports tab), single-wire data pins such as SmartAudio use the TX pad, and parts sharing a power pad
-are flagged for a current check. Servo, ESC-signal and video wiring is not planned. Parts without a pinout get assumed
+are flagged for a current check. I2C devices (a compass) share the controller's first I2C pad pair. Servo, ESC-signal and video wiring is not planned. Parts without a pinout get assumed
 labels and a warning.
 
 ## Mission presets and estimator

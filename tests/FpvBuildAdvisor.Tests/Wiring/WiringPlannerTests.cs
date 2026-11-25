@@ -218,6 +218,50 @@ public class WiringPlannerTests
         Find(plan, "GPS", "TX").Target.Should().Be("Rx2");
     }
 
+    private static Component GpsWithCompass() => new()
+    {
+        Id = "gps", Name = "GPS", Type = ComponentType.Gps, PowerInput = PowerInput.Bec5V, NeedsUart = true,
+        Pinout = Verified([.. GpsPads, Pad("DA", PinFunction.I2cSda, "I2C", note: "Compass"), Pad("CL", PinFunction.I2cScl, "I2C", note: "Compass")]),
+    };
+
+    [Fact]
+    public void A_compass_on_i2c_is_wired_to_the_flight_controller_i2c_pads()
+    {
+        var fc = Fc(null, Pad("DA", PinFunction.I2cSda, "I2C1"), Pad("CL", PinFunction.I2cScl, "I2C1"));
+
+        var plan = WiringPlanner.Plan([X(fc), X(GpsWithCompass())]);
+
+        var sda = Find(plan, "GPS", "DA");
+        sda.Target.Should().Be("DA");
+        sda.Signal.Should().Be("I2C data");
+        Find(plan, "GPS", "CL").Target.Should().Be("CL");
+        Find(plan, "GPS", "CL").Signal.Should().Be("I2C clock");
+        plan.Warnings.Should().NotContain(w => w.Contains("I2C"));
+    }
+
+    [Fact]
+    public void An_i2c_device_on_a_controller_without_i2c_pads_is_not_wired_and_the_plan_says_so()
+    {
+        var plan = WiringPlanner.Plan([X(Fc(null)), X(GpsWithCompass())]);
+
+        plan.Connections.Should().NotContain(c => c.Signal.StartsWith("I2C"));
+        plan.Warnings.Should().Contain(w => w.Contains("GPS") && w.Contains("I2C"));
+    }
+
+    [Fact]
+    public void Two_i2c_devices_share_the_one_bus_without_a_warning()
+    {
+        var fc = Fc(null, Pad("DA", PinFunction.I2cSda, "I2C1"), Pad("CL", PinFunction.I2cScl, "I2C1"));
+        var baro = new Component { Id = "baro", Name = "Baro", Type = ComponentType.Other, PowerInput = PowerInput.None,
+            Pinout = Verified(Pad("SDA", PinFunction.I2cSda), Pad("SCL", PinFunction.I2cScl)) };
+
+        var plan = WiringPlanner.Plan([X(fc), X(GpsWithCompass()), X(baro)]);
+
+        Find(plan, "Baro", "SDA").Target.Should().Be("DA");
+        Find(plan, "GPS", "DA").Target.Should().Be("DA");
+        plan.Warnings.Should().NotContain(w => w.Contains("I2C"));
+    }
+
     [Fact]
     public void Two_units_of_a_part_are_numbered_and_each_gets_its_own_uart()
     {

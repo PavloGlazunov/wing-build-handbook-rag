@@ -10,7 +10,7 @@ namespace FpvBuildAdvisor.Core.Wiring;
 /// of UART number, receiver first and GPS second; a device's TX goes to the controller's RX pad and the other way round.
 /// Power goes to a controller pad of the matching voltage, battery-powered parts to the battery or PDB. Any UART works in
 /// iNav and ArduPlane once its function is set in the ports tab, so the UART choice is a suggestion, not a requirement.
-/// Servo, ESC-signal and video wiring is not planned.
+/// Servo, ESC-signal and video wiring is not planned. I2C devices share the controller's first I2C pad pair.
 /// </summary>
 public static partial class WiringPlanner
 {
@@ -73,10 +73,13 @@ public static partial class WiringPlanner
         var padCursor = new Dictionary<double, int>();
         var deviceCount = new Dictionary<double, (int Devices, int Pads)>();
         var groundMissingWarned = false;
+        var fcSda = fcPads.FirstOrDefault(p => p.Function == PinFunction.I2cSda);
+        var fcScl = fcPads.FirstOrDefault(p => p.Function == PinFunction.I2cScl);
 
         foreach (var device in devices)
         {
             if (pairByDevice.TryGetValue(device, out var pair)) AddUart(device, pair, connections, warnings);
+            AddI2c(device, fcSda, fcScl, fc.Name, connections, warnings);
 
             var component = device.Component;
             if (component.PowerInput == PowerInput.BatteryDirect)
@@ -161,6 +164,22 @@ public static partial class WiringPlanner
         }
         if (tx is not null) connections.Add(new WireConnection(device.Label, tx.Label, pair.Rx.Label, signal, "crossed: device TX to controller RX"));
         if (rx is not null) connections.Add(new WireConnection(device.Label, rx.Label, pair.Tx.Label, signal, "crossed: device RX to controller TX"));
+    }
+
+    /// <summary>I2C is one shared bus, so every device (a compass, a barometer) goes to the same controller SDA and SCL pads.</summary>
+    private static void AddI2c(Device device, PinoutPad? fcSda, PinoutPad? fcScl, string fcName, List<WireConnection> connections, List<string> warnings)
+    {
+        var pads = device.Component.Pinout?.Pads;
+        var sda = pads?.FirstOrDefault(p => p.Function == PinFunction.I2cSda);
+        var scl = pads?.FirstOrDefault(p => p.Function == PinFunction.I2cScl);
+        if (sda is null || scl is null) return;
+        if (fcSda is null || fcScl is null)
+        {
+            warnings.Add($"{device.Label} has an I2C bus (e.g. a compass) but the {fcName} pinout lists no I2C pads, so it is not wired");
+            return;
+        }
+        connections.Add(new WireConnection(device.Label, sda.Label, fcSda.Label, "I2C data", sda.Note));
+        connections.Add(new WireConnection(device.Label, scl.Label, fcScl.Label, "I2C clock", scl.Note));
     }
 
     private static void AddBatteryPower(Device device, List<WireConnection> connections, List<string> warnings)

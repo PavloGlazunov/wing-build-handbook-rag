@@ -26,6 +26,8 @@ public class RepoWiringTests
         Target("SuperD", "RX").Should().Be("Tx1");
         Target("M10Q", "TX").Should().Be("Rx2");
         Target("M10Q", "RX").Should().Be("Tx2");
+        Target("M10Q", "DA").Should().Be("DA");
+        Target("M10Q", "CL").Should().Be("CL");
         Target("AKK", "Smart audio").Should().Be("Tx3");
         Target("AKK", "14-28V input").Should().Be("Battery / PDB");
         plan.Unassigned.Should().BeEmpty();

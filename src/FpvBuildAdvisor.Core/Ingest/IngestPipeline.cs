@@ -90,10 +90,13 @@ public sealed class IngestPipeline(
         var diagramPages = new HashSet<int>();
         if (!doc.Path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return (doc.Pages, diagramPages);
 
+        // --vision-all targets datasheets: their pinout diagrams carry enough label text to pass the
+        // text threshold yet read as noise. Guides are prose, so vision there only costs money.
+        var forceVision = visionAll && doc.DocType == DocType.Datasheet;
         var pages = new List<PageText>(doc.Pages.Count);
         foreach (var page in doc.Pages)
         {
-            if (page.Page is { } number && (visionAll || DiagramDescriber.IsDiagramPage(page.Text)))
+            if (page.Page is { } number && (forceVision || DiagramDescriber.IsDiagramPage(page.Text)))
             {
                 var described = await describer.DescribeAsync(doc.Path, number, ct);
                 pages.Add(page with { Text = described });

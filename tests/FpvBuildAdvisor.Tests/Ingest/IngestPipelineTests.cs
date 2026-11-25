@@ -87,6 +87,21 @@ public class IngestPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task Vision_all_describes_datasheet_pages_but_not_guide_pages()
+    {
+        var text = string.Join(" ", Enumerable.Repeat("UART pad description", 10));
+        WritePdf("datasheets/fc/sheet.pdf", text, text);
+        WritePdf("guides/setup.pdf", text, text, text);
+
+        var summary = await Pipeline().RunAsync(new IngestOptions(_root, ForceCatalog: false, VisionAll: true), CancellationToken.None);
+
+        _visionCalls.Should().Be(2);
+        summary.VisionPages.Should().Be(2);
+        _store.Points.Values.Select(p => p.Chunk).Where(c => c.Source == "setup.pdf")
+            .Should().OnlyContain(c => c.DocType == DocType.Guide);
+    }
+
+    [Fact]
     public async Task Fully_blank_pdf_routes_every_page_to_vision_and_reports()
     {
         WritePdf("datasheets/fc/blank.pdf", "", "", "");

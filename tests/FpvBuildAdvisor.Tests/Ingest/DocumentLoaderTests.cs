@@ -44,6 +44,24 @@ public class DocumentLoaderTests : IDisposable
         doc.Pages[1].Text.Should().Contain("Beta");
     }
 
+    [Fact]
+    public void Load_pdf_separates_diagram_labels_with_whitespace()
+    {
+        var path = Path.Combine(_dir, "pinout.pdf");
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var page = builder.AddPage(PageSize.A4);
+        page.AddText("UART1", 10, new PdfPoint(50, 700), font);
+        page.AddText("TX1", 10, new PdfPoint(300, 700), font);
+        page.AddText("GPS", 10, new PdfPoint(50, 500), font);
+        File.WriteAllBytes(path, builder.Build());
+
+        var text = DocumentLoader.Load(path, DocType.Datasheet, "fc").Pages[0].Text;
+
+        text.Should().MatchRegex(@"UART1\s+TX1");
+        text.Should().MatchRegex(@"TX1\s+GPS");
+    }
+
     [Theory]
     [InlineData("Matek F405 WTE", "matek-f405-wte")]
     [InlineData("M10Q_5883", "m10q-5883")]

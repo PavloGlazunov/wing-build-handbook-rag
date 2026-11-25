@@ -1,4 +1,5 @@
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace FpvBuildAdvisor.Core.Ingest;
 
@@ -14,7 +15,9 @@ public static class DocumentLoader
 
     private static List<PageText> LoadPdf(string path)
     {
+        // page.Text concatenates glyphs with no separators, which glues diagram labels together
+        // ("UART1TX1"). The content-order extractor inserts spaces and line breaks from glyph positions.
         using var pdf = PdfDocument.Open(path);
-        return pdf.GetPages().Select(p => new PageText(p.Number, p.Text)).ToList();
+        return pdf.GetPages().Select(p => new PageText(p.Number, ContentOrderTextExtractor.GetText(p))).ToList();
     }
 }

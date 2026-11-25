@@ -69,7 +69,8 @@ dotnet run --project src/FpvBuildAdvisor.Cli -- eval [eval/questions.jsonl] [--v
 
 `ingest` is idempotent: chunk ids are derived from component, file and chunk index, and catalog JSON is
 only written when missing (edit it freely; `--force-catalog` regenerates). Vision descriptions are cached in
-`data/.cache/` so a second run costs nothing.
+`data/.cache/` so a second run costs nothing. `--vision-all` sends every datasheet page (not guides) through
+vision; use it when pinout diagrams carry enough label text to skip the image-only threshold.
 
 ## Example dialogs
 

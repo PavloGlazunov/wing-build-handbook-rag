@@ -38,7 +38,7 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 - [Podman](https://podman.io/) for the local Qdrant container
 - A Google Cloud project with the Vertex AI API enabled and the
   [gcloud CLI](https://cloud.google.com/sdk/docs/install); run `gcloud auth application-default login`
-- An Anthropic API key in the `ANTHROPIC_API_KEY` environment variable
+- An Anthropic API key, in user secrets (`Anthropic:ApiKey`) or the `ANTHROPIC_API_KEY` environment variable
 
 ## Setup
 
@@ -48,7 +48,9 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 
 # 2. Configuration (never commit secrets)
 dotnet user-secrets set "Gcp:ProjectId" "<your-gcp-project>" --project src/FpvBuildAdvisor.Cli
-$env:ANTHROPIC_API_KEY = "sk-ant-..."
+dotnet user-secrets set "Anthropic:ApiKey" "sk-ant-..." --project src/FpvBuildAdvisor.Cli
+#    ANTHROPIC_API_KEY, when set, takes precedence. Prefer user secrets if you also run Claude Code:
+#    a global ANTHROPIC_API_KEY makes Claude Code use that key instead of your subscription login.
 
 # 3. Corpus: put manufacturer manuals under data/datasheets/<component-folder>/ and guides under data/guides/.
 #    The folder name becomes the catalog id: "Matek F405 WTE" -> matek-f405-wte.

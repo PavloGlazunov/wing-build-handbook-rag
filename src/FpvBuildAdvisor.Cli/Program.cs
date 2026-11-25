@@ -19,7 +19,7 @@ if (command is null or "--help" or "-h")
           eval                                      run eval/questions.jsonl
 
         Configuration: src/FpvBuildAdvisor.Cli/appsettings.json, user secrets, environment variables.
-        Secrets: ANTHROPIC_API_KEY env var; GCP via `gcloud auth application-default login`.
+        Secrets: user secret Anthropic:ApiKey (or ANTHROPIC_API_KEY env var); GCP via `gcloud auth application-default login`.
         """);
     return 0;
 }

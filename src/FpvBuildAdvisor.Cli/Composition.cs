@@ -46,8 +46,8 @@ public static class Composition
         services.AddSingleton<IDocStore>(sp => new QdrantDocStore(sp.GetRequiredService<QdrantOptions>()));
         services.AddSingleton(new TextChunker());
 
-        // Claude is created on first use so md-only ingest and search work without ANTHROPIC_API_KEY.
-        services.AddSingleton(new Lazy<AnthropicClient>(ClaudeClientFactory.Create));
+        // Claude is created on first use so md-only ingest and search work without an API key.
+        services.AddSingleton(new Lazy<AnthropicClient>(() => ClaudeClientFactory.Create(config[ClaudeClientFactory.ConfigurationKey])));
         services.AddSingleton(sp =>
         {
             var client = sp.GetRequiredService<Lazy<AnthropicClient>>();

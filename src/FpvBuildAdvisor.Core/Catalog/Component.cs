@@ -54,5 +54,5 @@ public sealed class Component
     public string? Notes { get; init; }
     public string? SourceFile { get; init; }
 
-    public bool HasProtocol(string protocol) => Protocols.Any(p => string.Equals(p, protocol, StringComparison.OrdinalIgnoreCase));
+    public bool HasProtocol(string protocol) => Protocols.Any(p => ProtocolNames.Same(p, protocol));
 }

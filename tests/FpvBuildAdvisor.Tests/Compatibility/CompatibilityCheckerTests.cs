@@ -103,6 +103,21 @@ public class CompatibilityCheckerTests
     public void Protocol_rx_fc_unknown_when_rx_lists_none() =>
         Rule(CompatibilityChecker.Check([Fc().X(), Rx([]).X()]), "protocol.rx-fc").Severity.Should().Be(Severity.Unknown);
 
+    [Theory]
+    [InlineData("UBX", "UBLOX")]
+    [InlineData("u-blox", "UBLOX")]
+    [InlineData("Crossfire", "CRSF")]
+    [InlineData("S.BUS", "SBUS")]
+    [InlineData("Smart Audio", "SmartAudio")]
+    [InlineData("ExpressLRS", "ELRS")]
+    public void Protocol_synonyms_match_canonical_names(string synonym, string canonical) =>
+        new Component { Id = "x", Name = "X", Type = ComponentType.Other, Protocols = [synonym] }
+            .HasProtocol(canonical).Should().BeTrue();
+
+    [Fact]
+    public void Protocol_gps_fc_ok_with_synonym() =>
+        Rule(CompatibilityChecker.Check([Fc(protocols: ["UBLOX"]).X(), Gps(["UBX", "NMEA"]).X()]), "protocol.gps-fc").Severity.Should().Be(Severity.Ok);
+
     [Fact]
     public void Protocol_gps_fc_ok_and_fail()
     {

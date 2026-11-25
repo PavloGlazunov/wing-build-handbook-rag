@@ -19,15 +19,15 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 | PDF / Markdown ingest, paragraph-aware chunking with overlap | `Core/Ingest` |
 | Vision ingest of image-only datasheet pages (pinout diagrams) with a file cache | `Ingest/DiagramDescriber.cs` |
 | Embeddings via Vertex AI REST with Application Default Credentials | `Core/Embeddings` |
-| Vector store with payload filters and deterministic ids (idempotent re-ingest) | `Core/VectorStore` (Qdrant) |
+| Vector store with payload filters, deterministic ids (idempotent re-ingest), dense + sparse hybrid search with RRF | `Core/VectorStore` (Qdrant) |
 | Structured outputs: datasheet text -> typed catalog JSON | `Catalog/SpecExtractor.cs` |
 | Deterministic compatibility rules and an aerodynamic build estimator | `Core/Compatibility` |
 | Agentic RAG: Claude tool loop over five strict-schema tools, prompt caching, server-side fallbacks | `Core/Agent` |
-| Eval harness with language-neutral expected facts | `Core/Eval`, `eval/questions.jsonl` |
+| Eval harness with language-neutral expected facts; retrieval eval (recall@k, MRR) | `Core/Eval`, `eval/questions.jsonl`, `eval/retrieval.jsonl` |
 
 ```
   data/datasheets/<id>/*.pdf|md ─┐
-  data/guides/*.pdf|md ──────────┼─► ingest ──► chunks ──► Vertex embeddings ──► Qdrant (fpv_docs)
+  data/guides/*.pdf|md ──────────┼─► ingest ──► chunks ──► Vertex embeddings ──► Qdrant (fpv_docs_v2)
                                  │     └─► diagram pages ──► Claude vision ──► text chunks
                                  │     └─► datasheets ──► Claude structured output ──► data/catalog/<id>.json
                                  └──────────────────────────────────────────────────────────────────────
@@ -66,7 +66,8 @@ dotnet test
 
 ```powershell
 dotnet run --project src/FpvBuildAdvisor.Cli -- ingest [--force-catalog] [--vision-all]
-dotnet run --project src/FpvBuildAdvisor.Cli -- search "F405 UART pinout" --component matek-f405-wte --top 5
+dotnet run --project src/FpvBuildAdvisor.Cli -- search "F405 UART pinout" --component matek-f405-wte --top 5 [--mode dense|hybrid]
+dotnet run --project src/FpvBuildAdvisor.Cli -- eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams]   # no Claude calls
 dotnet run --project src/FpvBuildAdvisor.Cli -- chat [--debug]      # /reset, /sources, /quit; --debug: tokens, time, cost per turn
 dotnet run --project src/FpvBuildAdvisor.Cli -- eval [eval/questions.jsonl] [--verbose]
 ```
@@ -116,6 +117,28 @@ pads and UART with `[manual.pdf p.3]`-style citations. If the part is not ingest
 `estimate_build` uses first-order aerodynamics (wing loading -> stall speed, preset thrust/weight and W/kg,
 battery energy -> endurance and range). Coefficients and formulas are documented for users in
 [`data/guides/mission-presets.md`](data/guides/mission-presets.md), which is also part of the RAG corpus.
+
+## Retrieval quality
+
+`eval-retrieval` scores search on [`eval/retrieval.jsonl`](eval/retrieval.jsonl): 10 questions, each in English and
+Ukrainian, with the relevant PDF pages labelled from page content. Embeddings only, no Claude calls, so a run costs
+cents. Corpus: 9 documents, 216 chunks, top 5.
+
+| Mode | recall@5 en | uk | all | MRR en | uk | all |
+|---|---|---|---|---|---|---|
+| dense (default) | 0.95 | 0.90 | 0.93 | 0.85 | 0.80 | 0.83 |
+| hybrid (dense + sparse, RRF) | 0.95 | 0.95 | 0.95 | 0.88 | 0.63 | 0.76 |
+| dense, diagrams excluded | 0.20 | 0.20 | 0.20 | 0.20 | 0.20 | 0.20 |
+| hybrid, diagrams excluded | 0.20 | 0.20 | 0.20 | 0.20 | 0.10 | 0.15 |
+
+- **Vision chunks carry the datasheet answers.** Without them only the 4 guide cases (0.20) are found; every
+  pinout question needs the transcribed diagram pages.
+- **Hybrid does not win, so `search_docs` stays dense.** Exact terms rescued three pad-name queries on the F405
+  (recall 0.50 to 1.00) but two others got worse, and Ukrainian queries lose rank: their words do not occur in
+  the English corpus, so the sparse side only adds noise to the fusion. Hybrid is available with `--mode hybrid` on
+  `search` and `eval-retrieval`.
+- **The set is small.** One case moves MRR by 0.05, so differences of about 0.03 are noise. Queries use the
+  component filter, which the agent also passes, so numbers are higher than for an unfiltered search.
 
 ## Known limitations
 

@@ -19,7 +19,9 @@ public static class EvalRetrievalCommand
 
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, CancellationToken ct)
     {
-        var path = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--")) ?? Path.Combine("eval", "retrieval.jsonl");
+        // The value after --top / --mode is not the file path.
+        var path = args.Skip(1).Where((a, i) => !a.StartsWith("--") && (i == 0 || args[i] is not ("--top" or "--mode")))
+                       .FirstOrDefault() ?? Path.Combine("eval", "retrieval.jsonl");
         if (!File.Exists(path))
         {
             Console.Error.WriteLine($"retrieval eval file not found: {path}");

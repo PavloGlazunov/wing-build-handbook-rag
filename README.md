@@ -121,6 +121,59 @@ pads and UART with `[manual.pdf p.3]`-style citations. If the part is not ingest
 `plan_wiring` assigns the controller's UART pad pairs (receiver first, GPS second), crosses TX and RX, picks power
 pads by voltage and returns a table plus a Mermaid diagram. See [Wiring plans](#wiring-plans).
 
+## Demo
+
+A real answer, shortened: `eval --only wiring-board` on the verified catalog pinouts, no edits to the text below. The
+question and the answer are in Ukrainian, the language the advisor is used in. Grounding check: 0 unresolved citations,
+0 unsupported pad names.
+
+> Склади план проводки: Matek F405-WTE, GPS matek-m10-q-5883, приймач betafpv-superd-elrs-diversity-receiver-915mhz і VTX akk-ultra-long-range-5-8-g-3-w-80-ch. Куди паяти кожен дріт?
+
+**Коротко:** цей набір сумісний. Приймач іде на UART1, GPS на UART2, керування VTX (SmartAudio) на Tx3. VTX живиться прямо від батареї. Приймач і GPS беруть 5 В з контролера.
+
+| Device | Device pin | Target | Signal | Note |
+|---|---|---|---|---|
+| SuperD ELRS Diversity Receiver | TX | Rx1 | UART1 data | crossed: device TX to controller RX |
+| SuperD ELRS Diversity Receiver | RX | Tx1 | UART1 data | crossed: device RX to controller TX |
+| SuperD ELRS Diversity Receiver | 5V | 5V | 5 V power |  |
+| SuperD ELRS Diversity Receiver | GND | G | Ground |  |
+| Matek M10Q-5883 GPS | TX | Rx2 | UART2 data | crossed: device TX to controller RX |
+| Matek M10Q-5883 GPS | RX | Tx2 | UART2 data | crossed: device RX to controller TX |
+| Matek M10Q-5883 GPS | 5V | 5V | 5 V power |  |
+| Matek M10Q-5883 GPS | G | G | Ground |  |
+| AKK 3W 5.8G VTX | Smart audio | Tx3 | UART3 data | single-wire control line: uses only the TX pad of the UART |
+| AKK 3W 5.8G VTX | 14-28V input | Battery / PDB | Battery voltage | accepts 4-6S |
+| AKK 3W 5.8G VTX | GND | Battery / PDB | Ground (battery negative) |  |
+
+```mermaid
+flowchart LR
+  fc["Matek Flight Controller F405-WTE"]
+  battery["Battery / PDB"]
+  d0["SuperD ELRS Diversity Receiver"]
+  d1["Matek M10Q-5883 GPS"]
+  d2["AKK 3W 5.8G VTX"]
+  d0 -- "TX -> Rx1 (UART1 data)" --> fc
+  d0 -- "RX -> Tx1 (UART1 data)" --> fc
+  d0 -- "5V -> 5V (5 V power)" --> fc
+  d1 -- "TX -> Rx2 (UART2 data)" --> fc
+  d1 -- "RX -> Tx2 (UART2 data)" --> fc
+  d1 -- "5V -> 5V (5 V power)" --> fc
+  d2 -- "Smart audio -> Tx3 (UART3 data)" --> fc
+  d2 -- "14-28V input -> Battery / PDB (Battery voltage)" --> battery
+```
+
+The table and diagram come from `plan_wiring`; the text after them comes from `search_docs` and carries citations:
+
+> - **Компас GPS (I2C):** провід CL GPS іде на I2C_SCL контролера, DA на I2C_SDA [Matek M10Q-5883 GPS Module with Compass.pdf p.3]. На F405-WTE це пади **CL** і **DA** [F405-WTE_Manual.pdf p.3, p.4].
+> - **Відео:** провід «Video in» з VTX паяйте на пад **VTX** контролера [F405-WTE_Manual.pdf p.2]. Камеру паяйте на **C1** або **C2** [F405-WTE_Manual.pdf p.2].
+> - **Зауваження щодо VTX:** у каталозі вказано 4-6S. Інструкція AKK дає вхід 14-28 В і радить батарею щонайменше 6S [akk_ultra_long_range_3w_49g_low_band_vtx_manual.pdf p.1]. На 4S під навантаженням напруга може впасти нижче 14 В, тому краще літати на 6S.
+
+The plan itself did not mention the compass when this answer was recorded; the model filled the gap from the datasheet and
+cited it. The planner now wires the compass to the I2C pads too.
+
+Cost of that answer on `claude-opus-5-5`: about $0.2 (a wiring answer is long; see `--debug` in `chat` for your own numbers).
+<!-- A terminal recording (GIF) of `chat` goes here. -->
+
 ## Wiring plans
 
 Pads are data in the catalog: each component file may carry a `pinout` of pads (label, function, group, voltage, note) and a

@@ -48,7 +48,7 @@
                                 <ul class="tools">
                                     @foreach (var call in entry.ToolCalls)
                                     {
-                                        <li><b>@call.Name</b> <code>@Shorten(call.InputJson)</code></li>
+                                        <li><b>@call.Name</b> <code>@Shorten(call.CompactInput)</code></li>
                                     }
                                 </ul>
                             </details>
@@ -77,7 +77,7 @@
                 <span class="dots">Working</span>
                 @foreach (var call in Session.PendingToolCalls)
                 {
-                    <div class="tool">⚙ <b>@call.Name</b> <code>@Shorten(call.InputJson)</code></div>
+                    <div class="tool">⚙ <b>@call.Name</b> <code>@Shorten(call.CompactInput)</code></div>
                 }
             </div>
         }

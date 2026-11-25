@@ -14,7 +14,7 @@ public static class ChatCommand
         var tools = services.GetRequiredService<AdvisorTools>();
         var client = services.GetRequiredService<Lazy<AnthropicClient>>().Value;
         var options = services.GetRequiredService<ClaudeOptions>();
-        var agent = AdvisorAgent.Create(client, options, tools, call => Dim($"  ⚙ {call.Name} {Shorten(call.InputJson)}"));
+        var agent = AdvisorAgent.Create(client, options, tools, call => Dim($"  ⚙ {call.Name} {Shorten(call.CompactInput)}"));
 
         Console.WriteLine("FpvBuildAdvisor chat. /reset clears history, /sources lists retrieved chunks, /quit exits.");
         while (!ct.IsCancellationRequested)

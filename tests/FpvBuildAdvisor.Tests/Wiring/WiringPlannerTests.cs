@@ -238,4 +238,18 @@ public class WiringPlannerTests
         first.Connections.Should().Equal(second.Connections);
         first.Warnings.Should().Equal(second.Warnings);
     }
+
+    [Fact]
+    public void An_onboard_chip_uart_is_not_offered_to_peripherals()
+    {
+        // The F405-WTE lists ETx/ERx for its ESP8285 Wi-Fi chip: pads that look like a UART pair but are not header pins.
+        var fc = Fc(Verified([.. Uart(1), Pad("ETx", PinFunction.UartTx, "ESP8285"), Pad("ERx", PinFunction.UartRx, "ESP8285"),
+            Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)]));
+
+        var plan = WiringPlanner.Plan([X(fc), X(Rx()), X(Gps())]);
+
+        plan.Connections.Should().NotContain(c => c.Target == "ETx" || c.Target == "ERx");
+        plan.Unassigned.Should().ContainSingle(u => u.Device == "GPS" && u.Reason.Contains("UART"));
+        plan.Warnings.Should().Contain(w => w.Contains("only 1 UART pad pair"));
+    }
 }

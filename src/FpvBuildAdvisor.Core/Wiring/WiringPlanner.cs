@@ -177,14 +177,14 @@ public static partial class WiringPlanner
     }
 
     /// <summary>
-    /// TX/RX pad pairs of the flight controller, ordered by UART number. A pad belongs to the group the datasheet names;
+    /// TX/RX pad pairs of the flight controller's UARTs, ordered by UART number. A pad belongs to the group the datasheet names;
     /// when there is none, to the number in its label (Tx5 and Rx5 form UART5).
     /// </summary>
     private static List<UartPair> UartPairs(IReadOnlyList<PinoutPad> pads) =>
         pads.Where(p => p.Function is PinFunction.UartTx or PinFunction.UartRx)
             .GroupBy(GroupKey)
             .Select(g => (Key: g.Key, Tx: g.FirstOrDefault(p => p.Function == PinFunction.UartTx), Rx: g.FirstOrDefault(p => p.Function == PinFunction.UartRx)))
-            .Where(g => g.Tx is not null && g.Rx is not null)
+            .Where(g => g.Tx is not null && g.Rx is not null && UartGroup().IsMatch(g.Key))
             .Select(g =>
             {
                 var number = Digits().Match(g.Key) is { Success: true } m ? int.Parse(m.Value, CultureInfo.InvariantCulture) : (int?)null;
@@ -204,6 +204,13 @@ public static partial class WiringPlanner
     {
         PowerInput.Bec5V => 5, PowerInput.Bec6V => 6, PowerInput.Bec9V => 9, PowerInput.Bec12V => 12, _ => null,
     };
+
+    /// <summary>
+    /// A TX/RX pair is a header UART when its group says so (UART5, USART1, SERIAL2) or was derived from a label number.
+    /// Pairs of an onboard chip, such as the ESP8285 on the F405-WTE, are not offered to peripherals.
+    /// </summary>
+    [GeneratedRegex(@"^(UART|USART|SOFTSERIAL|SERIAL)\d*$|^\d+$")]
+    private static partial Regex UartGroup();
 
     [GeneratedRegex(@"\d+")]
     private static partial Regex Digits();

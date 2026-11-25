@@ -7,7 +7,7 @@ namespace FpvBuildAdvisor.Core.Agent;
 public sealed record ToolDefinition(string Name, string Description, string InputSchemaJson);
 
 /// <summary>
-/// Strict JSON schemas for the five advisor tools. Every property is required; optional arguments are
+/// Strict JSON schemas for the six advisor tools. Every property is required; optional arguments are
 /// nullable so the model always sends the full shape.
 /// </summary>
 public static class ToolSchemas
@@ -16,6 +16,7 @@ public static class ToolSchemas
     public const string GetComponent = "get_component";
     public const string CheckCompatibility = "check_compatibility";
     public const string EstimateBuild = "estimate_build";
+    public const string PlanWiring = "plan_wiring";
     public const string SearchDocs = "search_docs";
 
     public static readonly IReadOnlyList<ToolDefinition> All =
@@ -55,6 +56,12 @@ public static class ToolSchemas
                 ["windKmh"] = Nullable(Num("Steady wind in km/h for the out-and-back radius, headwind outbound; default 0")),
                 ["controlTxPowerMw"] = Nullable(Num("Radio transmitter output power in mW for the control link; default 250")),
             })),
+        new(PlanWiring,
+            "Plan how to wire a parts list to the flight controller: which UART pad pair each UART peripheral takes (TX and RX crossed), " +
+            "which pad powers each part, and which parts connect to the battery or PDB. Pads come from the pinouts in the component catalog, " +
+            "not from documents; the result says when a pinout is not verified or missing. Servo, ESC-signal and video wiring is not planned. " +
+            "Show the returned markdown table and warnings verbatim, then the mermaid diagram.",
+            Obj(new JsonObject { ["parts"] = Parts() })),
         new(SearchDocs,
             "Semantic search over ingested datasheets, pinout diagrams and guides. Use componentId to restrict to one part's " +
             "documents and docType 'guide' for general knowledge. Every pinout or electrical claim must come from these results; " +

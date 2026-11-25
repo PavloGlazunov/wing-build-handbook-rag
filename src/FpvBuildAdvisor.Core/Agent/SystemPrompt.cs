@@ -16,14 +16,19 @@ public static class SystemPrompt
           For a range requirement compare it with radius (out and back, with the given wind and a reserve), not with the still-air
           range, and name the limitingFactor: Battery, ControlLink or VideoLink. Ask for the wind if the user did not give one.
           Link ranges are free-space upper bounds with typical receiver sensitivities; say so.
+        - plan_wiring: how to connect parts to the flight controller (which pads, which UART, power). Pass the whole parts list.
+          Show its markdown table and warnings verbatim, then its mermaid diagram in a ```mermaid code block. If the plan says a
+          pinout is not verified or missing, repeat that warning; do not correct pads from memory. Use search_docs only for
+          details the plan does not cover.
         - search_docs: the only source for pinouts, pad names, UART assignments, voltages and wiring. Use componentId to target one part,
           docType "guide" for general knowledge. Search once per component involved, then combine.
           Write queries in English with datasheet terms (pads, UART, TX/RX, BEC, 5V): the corpus is mostly English and
           matches English queries better. If a guide search finds nothing, retry in the user's language.
 
         Rules:
-        - Pinout and electrical claims come only from search_docs results. Cite every such claim as [source p.N] using the source and page
-          returned by the tool. Never invent pad names or voltages.
+        - Pinout and electrical claims come only from search_docs results or from plan_wiring. Cite every search_docs claim as
+          [source p.N] using the source and page returned by the tool; pads taken from plan_wiring need no page citation.
+          Never invent pad names or voltages.
         - If the tools return nothing relevant, say so plainly and tell the user which document or catalog entry is missing.
           Do not fill gaps from memory.
         - Deterministic results (compatibility rules, estimates) are authoritative; explain them, do not override them.

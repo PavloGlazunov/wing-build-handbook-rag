@@ -29,4 +29,13 @@ public class SystemPromptTests
         SystemPrompt.Text.Should().ContainEquivalentOf("limitingFactor");
         SystemPrompt.Text.Should().ContainEquivalentOf("wind");
     }
+
+    [Fact]
+    public void System_prompt_sends_wiring_questions_to_plan_wiring_and_keeps_its_output_verbatim()
+    {
+        SystemPrompt.Text.Should().ContainEquivalentOf("plan_wiring");
+        SystemPrompt.Text.Should().ContainEquivalentOf("verbatim");
+        SystemPrompt.Text.Should().ContainEquivalentOf("mermaid");
+        SystemPrompt.Text.Should().ContainEquivalentOf("not verified");
+    }
 }

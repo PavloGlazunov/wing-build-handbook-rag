@@ -5,6 +5,7 @@ using FpvBuildAdvisor.Core.Catalog;
 using FpvBuildAdvisor.Core.Compatibility;
 using FpvBuildAdvisor.Core.Embeddings;
 using FpvBuildAdvisor.Core.Ingest;
+using FpvBuildAdvisor.Core.Wiring;
 using FpvBuildAdvisor.Core.VectorStore;
 using Microsoft.Extensions.AI;
 
@@ -23,6 +24,7 @@ public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbe
 
     private readonly List<SourceRef> _sources = [];
     private readonly List<DocChunk> _retrieved = [];
+    private readonly List<string> _toolTexts = [];
 
     /// <summary>Chunks returned by search_docs since the last <see cref="ResetSources"/>; the CLI shows them on /sources.</summary>
     public IReadOnlyList<SourceRef> LastSources => _sources;
@@ -35,10 +37,14 @@ public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbe
     /// </summary>
     public IReadOnlyList<DocChunk> RetrievedChunks => _retrieved;
 
+    /// <summary>Text of deterministic tool results that name pads (the wiring plan); answers may repeat it, so the grounding check accepts it.</summary>
+    public IReadOnlyList<string> ToolTexts => _toolTexts;
+
     public void ResetConversation()
     {
         _sources.Clear();
         _retrieved.Clear();
+        _toolTexts.Clear();
     }
 
     public async Task<string> DispatchAsync(string toolName, JsonElement input, CancellationToken ct)
@@ -51,6 +57,7 @@ public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbe
                 ToolSchemas.GetComponent => GetComponent(input),
                 ToolSchemas.CheckCompatibility => CheckCompatibility(input),
                 ToolSchemas.EstimateBuild => EstimateBuild(input),
+                ToolSchemas.PlanWiring => PlanWiring(input),
                 ToolSchemas.SearchDocs => await SearchDocsAsync(input, ct),
                 _ => new { error = $"unknown tool '{toolName}'" },
             };
@@ -120,6 +127,15 @@ public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbe
             windKmh: Arg.Double(input, "windKmh") ?? 0,
             controlTxPowerMw: Arg.Double(input, "controlTxPowerMw"));
         return unknownIds.Count == 0 ? estimate : new { estimate, unknownIds };
+    }
+
+    private object PlanWiring(JsonElement input)
+    {
+        var (parts, unknownIds) = ResolveParts(input);
+        var plan = WiringPlanner.Plan(parts);
+        var markdown = plan.ToMarkdown();
+        _toolTexts.Add(markdown);
+        return new { markdown, mermaid = plan.ToMermaid(), unknownIds };
     }
 
     private async Task<object> SearchDocsAsync(JsonElement input, CancellationToken ct)

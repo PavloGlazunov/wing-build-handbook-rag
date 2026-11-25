@@ -56,7 +56,7 @@ public sealed class AdvisorAgent(
         try
         {
             var answer = await RunTurnAsync(checkpoint, ct);
-            LastGrounding = GroundingCheck.Check(answer, tools.RetrievedChunks);
+            LastGrounding = GroundingCheck.Check(answer, tools.RetrievedChunks, tools.ToolTexts);
             return answer;
         }
         catch

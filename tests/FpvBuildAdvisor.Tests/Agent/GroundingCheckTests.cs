@@ -82,4 +82,20 @@ public class GroundingCheckTests
 
         report.UnsupportedTokens.Should().Equal("UART7");
     }
+
+    [Fact]
+    public void Pad_names_are_also_supported_by_text_a_tool_returned()
+    {
+        var report = GroundingCheck.Check("GPS TX goes to Rx5 on UART5.", [], otherSources: ["| GPS | TX | Rx5 | UART5 data |"]);
+
+        report.UnsupportedTokens.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Tool_text_does_not_make_a_citation_resolve()
+    {
+        var report = GroundingCheck.Check("See [F405 p.3].", [], otherSources: ["F405 page 3 TX5"]);
+
+        report.UnresolvedCitations.Should().Equal("[F405 p.3]");
+    }
 }

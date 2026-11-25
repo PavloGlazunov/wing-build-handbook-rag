@@ -12,12 +12,12 @@ public sealed record GroundingReport(IReadOnlyList<string> UnresolvedCitations, 
 /// <summary>
 /// Deterministic check of an answer against the chunks search_docs returned in the conversation: every
 /// <c>[source p.N]</c> citation must point at a retrieved page, and every pad-like name (TX5, UART2, 4V5) must
-/// occur in retrieved text. It catches invented citations and pad names; it cannot tell whether a correctly
+/// occur in retrieved text or in text a tool such as plan_wiring returned. It catches invented citations and pad names; it cannot tell whether a correctly
 /// cited page really says what the answer claims.
 /// </summary>
 public static partial class GroundingCheck
 {
-    public static GroundingReport Check(string answer, IReadOnlyList<DocChunk> retrieved)
+    public static GroundingReport Check(string answer, IReadOnlyList<DocChunk> retrieved, IReadOnlyList<string>? otherSources = null)
     {
         var unresolved = Citation().Matches(answer)
             .Where(m => !IsRetrieved(m.Groups["label"].Value, int.Parse(m.Groups["page"].Value), retrieved))
@@ -28,7 +28,7 @@ public static partial class GroundingCheck
         var unsupported = PadName().Matches(answer)
             .Select(m => m.Value)
             .DistinctBy(t => t.ToUpperInvariant())
-            .Where(t => !IsInRetrievedText(t, retrieved))
+            .Where(t => !IsInRetrievedText(t, retrieved, otherSources ?? []))
             .ToList();
 
         return new GroundingReport(unresolved, unsupported);
@@ -46,14 +46,15 @@ public static partial class GroundingCheck
         });
     }
 
-    private static bool IsInRetrievedText(string token, IReadOnlyList<DocChunk> retrieved)
+    private static bool IsInRetrievedText(string token, IReadOnlyList<DocChunk> retrieved, IReadOnlyList<string> otherSources)
     {
         // A datasheet that labels pads TX5/RX5 supports "UART5" even when it never spells the word out.
         var uart = UartNumber().Match(token);
         string[] accepted = uart.Success
             ? [token, "TX" + uart.Groups[1].Value, "RX" + uart.Groups[1].Value]
             : [token];
-        return retrieved.Any(c => accepted.Any(a => c.Text.Contains(a, StringComparison.OrdinalIgnoreCase)));
+        return retrieved.Select(c => c.Text).Concat(otherSources)
+            .Any(text => accepted.Any(a => text.Contains(a, StringComparison.OrdinalIgnoreCase)));
     }
 
     private static string Alphanumeric(string text) =>

@@ -32,7 +32,7 @@ public class AdvisorToolsTests
     [Fact]
     public void All_schemas_are_strict_objects_with_every_property_required()
     {
-        ToolSchemas.All.Select(t => t.Name).Should().BeEquivalentTo("find_components", "get_component", "check_compatibility", "estimate_build", "search_docs");
+        ToolSchemas.All.Select(t => t.Name).Should().BeEquivalentTo("find_components", "get_component", "check_compatibility", "estimate_build", "plan_wiring", "search_docs");
 
         foreach (var tool in ToolSchemas.All)
         {

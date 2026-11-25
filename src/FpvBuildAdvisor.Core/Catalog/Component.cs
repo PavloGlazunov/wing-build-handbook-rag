@@ -56,6 +56,9 @@ public sealed class Component
     public double? Cd0 { get; init; }
     public MissionPreset? MissionPreset { get; init; }
 
+    /// <summary>Pads and pins for wiring plans; null until extracted or written by hand.</summary>
+    public Pinout? Pinout { get; init; }
+
     public IReadOnlyList<string> Features { get; init; } = [];
     public string? Notes { get; init; }
     public string? SourceFile { get; init; }

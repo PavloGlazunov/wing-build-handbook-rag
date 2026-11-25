@@ -17,4 +17,8 @@
     <UserSecretsId>ccf534d4-7a05-46e8-8b85-79bf3a8df0b4</UserSecretsId>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

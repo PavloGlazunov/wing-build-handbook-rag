@@ -17,6 +17,7 @@ if (command is null or "--help" or "-h")
           search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5]
           chat                                      interactive advisor
           eval                                      run eval/questions.jsonl
+          eval-retrieval [--top 5] [--no-diagrams]  recall@k and MRR of search on eval/retrieval.jsonl (no Claude calls)
 
         Configuration: src/FpvBuildAdvisor.Cli/appsettings.json, user secrets, environment variables.
         Secrets: user secret Anthropic:ApiKey (or ANTHROPIC_API_KEY env var); GCP via `gcloud auth application-default login`.
@@ -33,6 +34,7 @@ try
         "search" => await SearchCommand.RunAsync(services, args, cts.Token),
         "chat" => await ChatCommand.RunAsync(services, args, cts.Token),
         "eval" => await EvalCommand.RunAsync(services, args, cts.Token),
+        "eval-retrieval" => await EvalRetrievalCommand.RunAsync(services, args, cts.Token),
         _ => Unknown(command),
     };
 }

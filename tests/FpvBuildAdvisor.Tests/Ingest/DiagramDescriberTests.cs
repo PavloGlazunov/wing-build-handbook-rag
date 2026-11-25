@@ -16,6 +16,18 @@ public class DiagramDescriberTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
+    [SkippableFact]
+    public void Cache_key_ignores_the_case_of_the_drive_letter()
+    {
+        // Shells report the same file as "c:\repo" or "C:\repo"; the cache must not miss (and re-bill) because of that.
+        Skip.IfNot(OperatingSystem.IsWindows(), "drive letters exist on Windows only");
+        var full = Path.GetFullPath(_pdf);
+        var lower = char.ToLowerInvariant(full[0]) + full[1..];
+        var upper = char.ToUpperInvariant(full[0]) + full[1..];
+
+        DiagramDescriber.CacheKey(lower, 1).Should().Be(DiagramDescriber.CacheKey(upper, 1));
+    }
+
     [Fact]
     public async Task Returns_cached_description_without_calling_describe()
     {

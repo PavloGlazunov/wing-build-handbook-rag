@@ -35,6 +35,8 @@ public sealed class DiagramDescriber(string cacheDir, Func<byte[], CancellationT
     public static string CacheKey(string pdfPath, int page)
     {
         var full = Path.GetFullPath(pdfPath);
+        // "c:\x" and "C:\x" are the same file but hash differently; shells disagree on the drive letter's case.
+        if (full.Length > 1 && full[1] == ':') full = char.ToUpperInvariant(full[0]) + full[1..];
         var length = new FileInfo(full).Length;
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{full}|{page}|{length}")));
     }

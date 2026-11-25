@@ -118,7 +118,7 @@ pads and UART with `[manual.pdf p.3]`-style citations. If the part is not ingest
 
 > Збери проводку: F405-WTE, M10Q GPS, SuperD приймач.
 
-`plan_wiring` assigns the controller's UART pad pairs (receiver first, GPS second), crosses TX and RX, picks power
+`plan_wiring` assigns the controller's UART pad pairs (receiver first, then the pair the controller suggests for GPS, then the rest in UART order), crosses TX and RX, picks power
 pads by voltage and returns a table plus a Mermaid diagram. See [Wiring plans](#wiring-plans).
 
 ## Web UI
@@ -181,8 +181,9 @@ The table and diagram come from `plan_wiring`; the text after them comes from `s
 > - **Відео:** провід «Video in» з VTX паяйте на пад **VTX** контролера [F405-WTE_Manual.pdf p.2]. Камеру паяйте на **C1** або **C2** [F405-WTE_Manual.pdf p.2].
 > - **Зауваження щодо VTX:** у каталозі вказано 4-6S. Інструкція AKK дає вхід 14-28 В і радить батарею щонайменше 6S [akk_ultra_long_range_3w_49g_low_band_vtx_manual.pdf p.1]. На 4S під навантаженням напруга може впасти нижче 14 В, тому краще літати на 6S.
 
-The plan itself did not mention the compass when this answer was recorded; the model filled the gap from the datasheet and
-cited it. The planner now wires the compass to the I2C pads too.
+The planner has changed since this answer was recorded. It did not mention the compass then (the model filled the gap from
+the datasheet and cited it); it now wires the compass to the I2C pads and puts the GPS on UART5, the pair the F405-WTE
+manual uses for GPS, instead of the lowest free UART.
 
 Cost of that answer on `claude-opus-5-5`: about $0.2 (a wiring answer is long; see `--debug` in `chat` for your own numbers).
 <!-- A terminal recording (GIF) of `chat` goes here. -->
@@ -201,7 +202,7 @@ Pads are data in the catalog: each component file may carry a `pinout` of pads (
 
 The planner is deterministic (`Core/Wiring/WiringPlanner.cs`): the UART choice is a suggestion (any UART works once its
 function is set in the ports tab), single-wire data pins such as SmartAudio use the TX pad, and parts sharing a power pad
-are flagged for a current check. I2C devices (a compass) share the controller's first I2C pad pair. Servo, ESC-signal and video wiring is not planned. Parts without a pinout get assumed
+are flagged for a current check. I2C devices (a compass) share the controller's first I2C pad pair. A pad can carry `suggestedFor` (a component type, set by hand): a GPS takes the UART pair the pinout suggests for GPS, other parts take the lowest free pair. Servo, ESC-signal and video wiring is not planned. Parts without a pinout get assumed
 labels and a warning.
 
 ## Mission presets and estimator

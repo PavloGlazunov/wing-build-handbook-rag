@@ -77,4 +77,26 @@ public class DiagramDescriberTests : IDisposable
 
     [Fact]
     public void Min_text_threshold_is_50() => DiagramDescriber.MinTextChars.Should().Be(50);
+
+    [Fact]
+    public void TryGetCached_returns_the_cached_text_and_null_when_the_page_was_never_described()
+    {
+        var cacheDir = Path.Combine(_dir, "cache");
+        Directory.CreateDirectory(cacheDir);
+        File.WriteAllText(Path.Combine(cacheDir, DiagramDescriber.CacheKey(_pdf, 1) + ".md"), "cached pinout");
+        var describer = new DiagramDescriber(cacheDir, (_, _) => throw new InvalidOperationException("vision must not be called"));
+
+        describer.TryGetCached(_pdf, 1).Should().Be("cached pinout");
+        describer.TryGetCached(_pdf, 2).Should().BeNull();
+    }
+
+    [Fact]
+    public void TryGetCached_does_not_create_the_cache_folder()
+    {
+        var cacheDir = Path.Combine(_dir, "never-created");
+
+        new DiagramDescriber(cacheDir, (_, _) => Task.FromResult("")).TryGetCached(_pdf, 1);
+
+        Directory.Exists(cacheDir).Should().BeFalse();
+    }
 }

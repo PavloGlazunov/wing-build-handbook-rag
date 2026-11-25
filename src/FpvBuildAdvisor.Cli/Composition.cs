@@ -61,6 +61,17 @@ public static class Composition
             var options = sp.GetRequiredService<ClaudeOptions>();
             return new SpecExtractor((system, user, schema, ct) => SpecExtractor.ClaudeCompleter(client.Value, options)(system, user, schema, ct));
         });
+        services.AddSingleton<IPinoutExtractor>(sp =>
+        {
+            var client = sp.GetRequiredService<Lazy<AnthropicClient>>();
+            var options = sp.GetRequiredService<ClaudeOptions>();
+            return new PinoutExtractor((system, user, ct) => PinoutExtractor.ClaudeCompleter(client.Value, options)(system, user, ct));
+        });
+        services.AddSingleton(sp => new PinoutPipeline(
+            sp.GetRequiredService<DataLayout>(),
+            sp.GetRequiredService<DiagramDescriber>(),
+            sp.GetRequiredService<IPinoutExtractor>(),
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger<PinoutPipeline>()));
         services.AddSingleton(sp => CatalogStore.Load(sp.GetRequiredService<DataLayout>().CatalogDir));
         services.AddSingleton(sp => new AdvisorTools(
             sp.GetRequiredService<CatalogStore>(),

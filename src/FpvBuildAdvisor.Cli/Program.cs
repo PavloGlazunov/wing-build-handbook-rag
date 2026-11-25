@@ -14,6 +14,7 @@ if (command is null or "--help" or "-h")
         FpvBuildAdvisor
 
           ingest [--force-catalog] [--vision-all]   index data/ into Qdrant, extract catalog JSON
+          extract-pinouts [--component <id>] [--force]  add pads to catalog files from the cached datasheet transcriptions
           search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid]
           chat                                      interactive advisor
           eval                                      run eval/questions.jsonl
@@ -31,6 +32,7 @@ try
     return command switch
     {
         "ingest" => await IngestCommand.RunAsync(services, args, cts.Token),
+        "extract-pinouts" => await ExtractPinoutsCommand.RunAsync(services, args, cts.Token),
         "search" => await SearchCommand.RunAsync(services, args, cts.Token),
         "chat" => await ChatCommand.RunAsync(services, args, cts.Token),
         "eval" => await EvalCommand.RunAsync(services, args, cts.Token),

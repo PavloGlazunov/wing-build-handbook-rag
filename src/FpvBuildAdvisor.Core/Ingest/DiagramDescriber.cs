@@ -32,6 +32,13 @@ public sealed class DiagramDescriber(string cacheDir, Func<byte[], CancellationT
         return text;
     }
 
+    /// <summary>The cached description of a page, or null when it was never described. Never calls the vision model.</summary>
+    public string? TryGetCached(string pdfPath, int page)
+    {
+        var cacheFile = Path.Combine(cacheDir, CacheKey(pdfPath, page) + ".md");
+        return File.Exists(cacheFile) ? File.ReadAllText(cacheFile) : null;
+    }
+
     public static string CacheKey(string pdfPath, int page)
     {
         var full = Path.GetFullPath(pdfPath);

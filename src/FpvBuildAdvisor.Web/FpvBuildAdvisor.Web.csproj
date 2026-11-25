@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <!-- Same id as the CLI: the Anthropic key and the Gcp project id come from the same user secrets. -->
+    <UserSecretsId>ccf534d4-7a05-46e8-8b85-79bf3a8df0b4</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FpvBuildAdvisor.Core\FpvBuildAdvisor.Core.csproj" />
+  </ItemGroup>
+
+</Project>

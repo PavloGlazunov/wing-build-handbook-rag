@@ -1,0 +1,160 @@
+@page "/"
+@implements IDisposable
+@inject ChatSession Session
+@inject IJSRuntime Js
+
+<PageTitle>FpvBuildAdvisor</PageTitle>
+
+<main class="chat">
+    <header>
+        <h1>FpvBuildAdvisor</h1>
+        <button type="button" class="ghost" @onclick="Session.Reset" disabled="@Session.Busy">New chat</button>
+    </header>
+
+    <section class="log" aria-live="polite">
+        @if (entries.Count == 0 && !Session.Busy)
+        {
+            <div class="empty">
+                <p>Ask about fixed-wing FPV builds: selection, compatibility, pinouts and wiring.</p>
+                @foreach (var example in Examples)
+                {
+                    <button type="button" class="example" @onclick="() => Send(example)">@example</button>
+                }
+            </div>
+        }
+
+        @foreach (var entry in entries)
+        {
+            @switch (entry.Role)
+            {
+                case ChatRole.User:
+                    <div class="msg user">@entry.Text</div>
+                    break;
+                case ChatRole.Error:
+                    <div class="msg error" role="alert">@entry.Text</div>
+                    break;
+                default:
+                    <article class="msg assistant">
+                        <div class="answer">@((MarkupString)AnswerHtml.FromMarkdown(entry.Text))</div>
+
+                        @if (entry.Grounding is { IsClean: false } grounding)
+                        {
+                            <p class="warn">⚠ Not found in the retrieved sources: @string.Join(", ", grounding.UnresolvedCitations.Concat(grounding.UnsupportedTokens))</p>
+                        }
+                        @if (entry.ToolCalls.Count > 0)
+                        {
+                            <details>
+                                <summary>Tool calls (@entry.ToolCalls.Count)</summary>
+                                <ul class="tools">
+                                    @foreach (var call in entry.ToolCalls)
+                                    {
+                                        <li><b>@call.Name</b> <code>@Shorten(call.InputJson)</code></li>
+                                    }
+                                </ul>
+                            </details>
+                        }
+                        @if (entry.Sources.Count > 0)
+                        {
+                            <details>
+                                <summary>Sources (@entry.Sources.Count)</summary>
+                                <ul class="tools">
+                                    @foreach (var source in entry.Sources)
+                                    {
+                                        <li>@SourceLabel(source)</li>
+                                    }
+                                </ul>
+                            </details>
+                        }
+                        <p class="usage">@Usage(entry)</p>
+                    </article>
+                    break;
+            }
+        }
+
+        @if (Session.Busy)
+        {
+            <div class="msg assistant pending">
+                <span class="dots">Working</span>
+                @foreach (var call in Session.PendingToolCalls)
+                {
+                    <div class="tool">⚙ <b>@call.Name</b> <code>@Shorten(call.InputJson)</code></div>
+                }
+            </div>
+        }
+    </section>
+
+    <form class="composer" @onsubmit="() => Send(draft)">
+        <input type="text" @bind="draft" @bind:event="oninput" placeholder="Where do I solder the GPS on the F405-WTE?"
+               autocomplete="off" disabled="@Session.Busy" aria-label="Question" />
+        <button type="submit" disabled="@(Session.Busy || string.IsNullOrWhiteSpace(draft))">Send</button>
+    </form>
+</main>
+
+@code {
+    private static readonly string[] Examples =
+    [
+        "Куди паяти GPS на F405-WTE?",
+        "Збери проводку: F405-WTE, M10Q GPS, SuperD приймач, AKK VTX.",
+        "Оціни час польоту і дальність ZOHD Nano Talon з li-ion-4s2p-21700 і tmotor-at2814.",
+    ];
+
+    private readonly CancellationTokenSource cts = new();
+    private string draft = "";
+    private IReadOnlyList<ChatEntry> entries = [];
+
+    protected override void OnInitialized()
+    {
+        entries = Session.Entries;
+        Session.Changed += OnChanged;
+    }
+
+    private void OnChanged()
+    {
+        // Raised from the turn's task, not from the circuit's dispatcher.
+        _ = InvokeAsync(() =>
+        {
+            entries = Session.Entries;
+            StateHasChanged();
+        });
+    }
+
+    private async Task Send(string text)
+    {
+        if (Session.Busy || string.IsNullOrWhiteSpace(text)) return;
+        draft = "";
+        try
+        {
+            await Session.AskAsync(text, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // The circuit went away mid-turn.
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Mermaid blocks arrive as code blocks inside the answer HTML; the script turns new ones into diagrams.
+        try { await Js.InvokeVoidAsync("fpvChat.afterRender"); }
+        catch (JSDisconnectedException) { }
+    }
+
+    private static string Shorten(string json) => json.Length <= 140 ? json : json[..140] + "…";
+
+    private static string SourceLabel(SourceRef source) =>
+        $"{source.Source}{(source.Page is { } page ? $" p.{page}" : "")}{(source.ComponentId is { } component ? $" [{component}]" : "")}";
+
+    private static string Usage(ChatEntry entry)
+    {
+        var u = entry.Usage;
+        var cost = entry.Cost is { } dollars ? $" · ${dollars:0.000}" : "";
+        return $"in {u.Input} · out {u.Output} · cache read {u.CacheRead} · cache write {u.CacheWrite} · {entry.Elapsed.TotalSeconds:0.0} s{cost}";
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= OnChanged;
+        cts.Cancel();
+        cts.Dispose();
+    }
+}

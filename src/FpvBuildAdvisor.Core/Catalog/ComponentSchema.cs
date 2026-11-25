@@ -7,6 +7,9 @@ namespace FpvBuildAdvisor.Core.Catalog;
 /// JSON Schema for <see cref="Component"/> used with Claude structured outputs. Built in code so enum
 /// names and property names cannot drift from the C# model. Every property is required; optional
 /// values are expressed as anyOf [type, null].
+/// Covers only the fields datasheets carry (FC, GPS, RX, VTX, ESC, camera, servo). Battery, motor and
+/// airframe fields stay out: those entries are hand-written, and the API caps a schema at 16
+/// union-typed parameters.
 /// </summary>
 public static class ComponentSchema
 {
@@ -46,23 +49,9 @@ public static class ComponentSchema
                 ["required"] = new JsonArray("voltage", "maxCurrentA"),
                 ["additionalProperties"] = false,
             }, "Regulated output rails the part provides"),
-            ["capacityMah"] = Nullable(Int()),
-            ["chemistry"] = Nullable(EnumOf<Chemistry>()),
-            ["nominalCellV"] = Nullable(Num()),
-            ["kv"] = Nullable(Int()),
-            ["maxCurrentA"] = Nullable(Num()),
-            ["maxThrustG"] = Nullable(Num("Maximum static thrust in grams")),
-            ["propDiameterIn"] = Nullable(Num()),
-            ["propPitchIn"] = Nullable(Num()),
-            ["wingspanMm"] = Nullable(Num()),
-            ["wingAreaDm2"] = Nullable(Num()),
-            ["liftCoefficientCl"] = Nullable(Num()),
-            ["maxTakeoffWeightG"] = Nullable(Num()),
-            ["emptyWeightG"] = Nullable(Num()),
-            ["missionPreset"] = Nullable(EnumOf<MissionPreset>()),
+            ["maxCurrentA"] = Nullable(Num("Maximum continuous current in amps (ESC, motor)")),
             ["features"] = ArrayOf(Str(), "Notable features, short phrases"),
             ["notes"] = Nullable(Str("Anything important that does not fit the fields")),
-            ["sourceFile"] = Nullable(Str()),
         };
 
         return new JsonObject

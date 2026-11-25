@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FpvBuildAdvisor.Cli/FpvBuildAdvisor.Cli.csproj" />
+    <Project Path="src/FpvBuildAdvisor.Core/FpvBuildAdvisor.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FpvBuildAdvisor.Tests/FpvBuildAdvisor.Tests.csproj" />
+  </Folder>
+</Solution>

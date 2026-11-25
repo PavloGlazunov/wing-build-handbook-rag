@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+.superpowers/
+data/.cache/
+data/**/*.pdf
+appsettings.*.local.json
+TestResults/

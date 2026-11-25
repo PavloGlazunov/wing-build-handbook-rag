@@ -1,0 +1,141 @@
+using FpvBuildAdvisor.Core.Embeddings;
+using FpvBuildAdvisor.Core.VectorStore;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace FpvBuildAdvisor.Core.Ingest;
+
+/// <summary>
+/// data/ → chunks → embeddings → vector store, plus catalog JSON extraction for datasheet folders.
+/// Idempotent: point ids are deterministic and catalog files are only written when missing (or forced).
+/// One failing document is logged and counted; the rest of the run continues.
+/// </summary>
+public sealed class IngestPipeline(
+    DataLayout layout,
+    TextChunker chunker,
+    DiagramDescriber describer,
+    IEmbeddingGenerator<string, Embedding<float>> embedder,
+    IDocStore store,
+    ISpecExtractor? specExtractor = null,
+    ILogger? logger = null)
+{
+    /// <summary>Datasheet text handed to the spec extractor is cut here to bound cost.</summary>
+    public const int MaxExtractionChars = 30_000;
+
+    private readonly ILogger _log = logger ?? NullLogger.Instance;
+
+    public async Task<IngestSummary> RunAsync(IngestOptions options, CancellationToken ct)
+    {
+        await store.EnsureCollectionAsync(ct);
+
+        int documents = 0, chunks = 0, visionPages = 0, failed = 0;
+        // Resolved (vision-described) text per component, reused for catalog extraction.
+        var componentText = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (path, docType, componentId) in layout.EnumerateDocuments())
+        {
+            ct.ThrowIfCancellationRequested();
+            documents++;
+            try
+            {
+                var (chunkCount, vision, text) = await IngestDocumentAsync(path, docType, componentId, options.VisionAll, ct);
+                chunks += chunkCount;
+                visionPages += vision;
+                if (componentId is not null)
+                {
+                    if (!componentText.TryGetValue(componentId, out var list)) componentText[componentId] = list = [];
+                    list.Add(text);
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                failed++;
+                _log.LogError(e, "Failed to ingest {Path}", path);
+            }
+        }
+
+        var catalogWritten = specExtractor is null ? 0 : await ExtractCatalogAsync(componentText, options.ForceCatalog, ct);
+        return new IngestSummary(documents, chunks, visionPages, catalogWritten, failed);
+    }
+
+    private async Task<(int Chunks, int VisionPages, string Text)> IngestDocumentAsync(
+        string path, DocType docType, string? componentId, bool visionAll, CancellationToken ct)
+    {
+        var doc = DocumentLoader.Load(path, docType, componentId);
+        var (pages, diagramPages) = await ResolveDiagramPagesAsync(doc, visionAll, ct);
+
+        var source = Path.GetFileName(path);
+        var docChunks = chunker.Chunk(pages)
+            .Where(c => !string.IsNullOrWhiteSpace(c.Text))
+            .Select(c => new DocChunk(
+                c.Text, source, c.Page, c.Index,
+                c.Page is { } p && diagramPages.Contains(p) ? DocType.Diagram : docType,
+                componentId))
+            .ToList();
+
+        if (docChunks.Count > 0)
+        {
+            var vectors = await embedder.EmbedDocumentsAsync(docChunks.Select(c => c.Text).ToList(), ct);
+            await store.UpsertAsync(docChunks, vectors, ct);
+        }
+
+        _log.LogInformation("Ingested {Source}: {Chunks} chunks, {Vision} vision pages", source, docChunks.Count, diagramPages.Count);
+        return (docChunks.Count, diagramPages.Count, string.Join("\n\n", pages.Select(p => p.Text)));
+    }
+
+    private async Task<(IReadOnlyList<PageText> Pages, HashSet<int> DiagramPages)> ResolveDiagramPagesAsync(
+        LoadedDocument doc, bool visionAll, CancellationToken ct)
+    {
+        var diagramPages = new HashSet<int>();
+        if (!doc.Path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return (doc.Pages, diagramPages);
+
+        var pages = new List<PageText>(doc.Pages.Count);
+        foreach (var page in doc.Pages)
+        {
+            if (page.Page is { } number && (visionAll || DiagramDescriber.IsDiagramPage(page.Text)))
+            {
+                var described = await describer.DescribeAsync(doc.Path, number, ct);
+                pages.Add(page with { Text = described });
+                diagramPages.Add(number);
+            }
+            else
+            {
+                pages.Add(page);
+            }
+        }
+        return (pages, diagramPages);
+    }
+
+    private async Task<int> ExtractCatalogAsync(Dictionary<string, List<string>> componentText, bool force, CancellationToken ct)
+    {
+        Directory.CreateDirectory(layout.CatalogDir);
+        var written = 0;
+        foreach (var (componentId, texts) in componentText)
+        {
+            var target = Path.Combine(layout.CatalogDir, componentId + ".json");
+            if (File.Exists(target) && !force) continue;
+
+            var text = string.Join("\n\n", texts).Trim();
+            if (text.Length == 0)
+            {
+                _log.LogWarning("No text for {ComponentId}; catalog extraction skipped", componentId);
+                continue;
+            }
+            if (text.Length > MaxExtractionChars) text = text[..MaxExtractionChars];
+
+            try
+            {
+                var json = await specExtractor!.ExtractJsonAsync(componentId, text, ct);
+                await File.WriteAllTextAsync(target, json, ct);
+                written++;
+                _log.LogInformation("Catalog written: {Target}", target);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _log.LogError(e, "Catalog extraction failed for {ComponentId}", componentId);
+            }
+        }
+        return written;
+    }
+}

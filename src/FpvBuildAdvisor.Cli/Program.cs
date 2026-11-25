@@ -1,1 +1,56 @@
-﻿Console.WriteLine("Hello, World!");
+﻿using FpvBuildAdvisor.Cli;
+using FpvBuildAdvisor.Cli.Commands;
+
+Console.OutputEncoding = System.Text.Encoding.UTF8;
+Console.InputEncoding = System.Text.Encoding.UTF8;
+
+using var cts = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+
+var command = args.FirstOrDefault();
+if (command is null or "--help" or "-h")
+{
+    Console.WriteLine("""
+        FpvBuildAdvisor
+
+          ingest [--force-catalog] [--vision-all]   index data/ into Qdrant, extract catalog JSON
+          search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5]
+          chat                                      interactive advisor
+          eval                                      run eval/questions.jsonl
+
+        Configuration: src/FpvBuildAdvisor.Cli/appsettings.json, user secrets, environment variables.
+        Secrets: ANTHROPIC_API_KEY env var; GCP via `gcloud auth application-default login`.
+        """);
+    return 0;
+}
+
+var services = Composition.Build(args);
+try
+{
+    return command switch
+    {
+        "ingest" => await IngestCommand.RunAsync(services, args, cts.Token),
+        "search" => await SearchCommand.RunAsync(services, args, cts.Token),
+        "chat" => await ChatCommand.RunAsync(services, args, cts.Token),
+        "eval" => await EvalCommand.RunAsync(services, args, cts.Token),
+        _ => Unknown(command),
+    };
+}
+catch (OperationCanceledException)
+{
+    Console.Error.WriteLine("cancelled");
+    return 130;
+}
+catch (Exception e) when (e is InvalidOperationException or InvalidDataException or HttpRequestException or Grpc.Core.RpcException)
+{
+    // Configuration and connectivity problems (missing API key, bad catalog file, Vertex/Qdrant unreachable)
+    // are reported without a stack trace.
+    Console.Error.WriteLine($"error: {e.GetType().Name}: {e.Message}");
+    return 1;
+}
+
+static int Unknown(string command)
+{
+    Console.Error.WriteLine($"unknown command '{command}'; run without arguments for usage");
+    return 2;
+}

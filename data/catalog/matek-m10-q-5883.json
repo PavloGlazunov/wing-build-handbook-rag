@@ -50,5 +50,59 @@
     "Dimensions 20x20x12.4mm"
   ],
   "notes": "Operating temperature -20~80\u00B0C. Requires INAV 5.0.0, Betaflight 4.3.0, ArduPilot 4.3 or newer. No built-in flash; settings revert to defaults when supercapacitor discharges. Compass orientation: INAV/Betaflight 270\u00B0 CW when compass arrow points forward (90\u00B0 if backward); ArduPilot rotation None. Keep compass 10 cm away from power lines/motors/iron. Includes JST-GH-6P 20cm cable.",
-  "sourceFile": null
+  "sourceFile": null,
+  "pinout": {
+    "verified": true,
+    "pads": [
+      {
+        "label": "5V",
+        "function": "Power",
+        "group": "",
+        "voltageV": null,
+        "note": "input 4~9V"
+      },
+      {
+        "label": "RX",
+        "function": "UartRx",
+        "group": "UART",
+        "voltageV": null,
+        "note": "GNSS SAM-M10Q-00B; to FC UART_TX"
+      },
+      {
+        "label": "TX",
+        "function": "UartTx",
+        "group": "UART",
+        "voltageV": null,
+        "note": "GNSS SAM-M10Q-00B; to FC UART_RX"
+      },
+      {
+        "label": "CL",
+        "function": "I2cScl",
+        "group": "I2C",
+        "voltageV": null,
+        "note": "Compass QMC5883L"
+      },
+      {
+        "label": "DA",
+        "function": "I2cSda",
+        "group": "I2C",
+        "voltageV": null,
+        "note": "Compass QMC5883L"
+      },
+      {
+        "label": "G",
+        "function": "Ground",
+        "group": "",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "RST",
+        "function": "Other",
+        "group": "",
+        "voltageV": null,
+        "note": "short to ground for at least 100 ms for cold start; recovery only"
+      }
+    ]
+  }
 }

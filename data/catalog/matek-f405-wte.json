@@ -89,5 +89,346 @@
     "ArduPilot and INAV support"
   ],
   "notes": "Size 44x29x12.7mm, 25mm mounting holes (\u03A62mm). Weight 22g with USB extender. 5V BEC 2A cont., max 3A. Vx BEC default 5V, options 6V or 7.2V, 8A cont. max 10A. 4V5 rail 4.4~4.8V max 800mA, also supplied via USB. ArduPilot target: MatekF405-TE; INAV target: MATEKF405TE_SD. Do not connect ESC BEC output to Vx pad. PPM not supported by INAV 4.1 or newer.",
-  "sourceFile": null
+  "sourceFile": null,
+  "pinout": {
+    "verified": true,
+    "pads": [
+      {
+        "label": "S1",
+        "function": "Pwm",
+        "group": "Group1",
+        "voltageV": null,
+        "note": "PWM1, TIM8_CH4, DShot"
+      },
+      {
+        "label": "S2",
+        "function": "Pwm",
+        "group": "Group1",
+        "voltageV": null,
+        "note": "PWM2, TIM8_CH3, DShot"
+      },
+      {
+        "label": "S3",
+        "function": "Pwm",
+        "group": "Group2",
+        "voltageV": null,
+        "note": "PWM3, TIM1_CH3N, DShot"
+      },
+      {
+        "label": "S4",
+        "function": "Pwm",
+        "group": "Group2",
+        "voltageV": null,
+        "note": "PWM4, TIM1_CH1, DShot"
+      },
+      {
+        "label": "S5",
+        "function": "Pwm",
+        "group": "Gourp3",
+        "voltageV": null,
+        "note": "PWM5, TIM2_CH4, DShot"
+      },
+      {
+        "label": "S6",
+        "function": "Pwm",
+        "group": "Gourp3",
+        "voltageV": null,
+        "note": "PWM6, TIM2_CH3, DShot"
+      },
+      {
+        "label": "S7",
+        "function": "Pwm",
+        "group": "Gourp3",
+        "voltageV": null,
+        "note": "PWM7, TIM2_CH2, DShot"
+      },
+      {
+        "label": "S8",
+        "function": "Pwm",
+        "group": "Gourp3",
+        "voltageV": null,
+        "note": "PWM8, TIM2_CH1, DShot"
+      },
+      {
+        "label": "S9",
+        "function": "Pwm",
+        "group": "Gourp4",
+        "voltageV": null,
+        "note": "PWM9, TIM12_CH1, no DMA"
+      },
+      {
+        "label": "S10",
+        "function": "Pwm",
+        "group": "Gourp5",
+        "voltageV": null,
+        "note": "PWM10, TIM13_CH1, no DMA"
+      },
+      {
+        "label": "S11",
+        "function": "Pwm",
+        "group": "Gourp6",
+        "voltageV": null,
+        "note": "PWM11, TIM4_CH1, no DMA"
+      },
+      {
+        "label": "LED",
+        "function": "Pwm",
+        "group": "Gourp7",
+        "voltageV": null,
+        "note": "2812 LED / PWM12, TIM3_CH4"
+      },
+      {
+        "label": "Tx1",
+        "function": "UartTx",
+        "group": "UART1",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "Rx1",
+        "function": "UartRx",
+        "group": "UART1",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "Tx2",
+        "function": "UartTx",
+        "group": "UART2",
+        "voltageV": null,
+        "note": "softserial1_tx alternative in INAV"
+      },
+      {
+        "label": "Rx2",
+        "function": "UartRx",
+        "group": "UART2",
+        "voltageV": null,
+        "note": "Serial_RX by default"
+      },
+      {
+        "label": "Sbus",
+        "function": "UartRx",
+        "group": "UART2",
+        "voltageV": null,
+        "note": "UART2_RX \u002B inverter for SBUS receiver"
+      },
+      {
+        "label": "Tx3",
+        "function": "UartTx",
+        "group": "UART3",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "Rx3",
+        "function": "UartRx",
+        "group": "UART3",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "Tx4",
+        "function": "UartTx",
+        "group": "UART4",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "Rx4",
+        "function": "UartRx",
+        "group": "UART4",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "Tx5",
+        "function": "UartTx",
+        "group": "UART5",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "Rx5",
+        "function": "UartRx",
+        "group": "UART5",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "Tx6",
+        "function": "UartTx",
+        "group": "UART6",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "Rx6",
+        "function": "UartRx",
+        "group": "UART6",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "ETx",
+        "function": "UartTx",
+        "group": "ESP8285",
+        "voltageV": null,
+        "note": "ESP8285 UART_Tx"
+      },
+      {
+        "label": "ERx",
+        "function": "UartRx",
+        "group": "ESP8285",
+        "voltageV": null,
+        "note": "ESP8285 UART_Rx"
+      },
+      {
+        "label": "DA",
+        "function": "I2cSda",
+        "group": "I2C1",
+        "voltageV": null,
+        "note": "for compass/digital airspeed"
+      },
+      {
+        "label": "CL",
+        "function": "I2cScl",
+        "group": "I2C1",
+        "voltageV": null,
+        "note": "for compass/digital airspeed"
+      },
+      {
+        "label": "Airs",
+        "function": "Other",
+        "group": "",
+        "voltageV": null,
+        "note": "Analog airspeed ADC 0~3.3V, no divider"
+      },
+      {
+        "label": "Rssi",
+        "function": "Other",
+        "group": "",
+        "voltageV": null,
+        "note": "Analog RSSI ADC 0~3.3V"
+      },
+      {
+        "label": "Curr",
+        "function": "Other",
+        "group": "",
+        "voltageV": null,
+        "note": "Current signal 0~3.3V"
+      },
+      {
+        "label": "Vbat",
+        "function": "Other",
+        "group": "",
+        "voltageV": null,
+        "note": "Battery voltage sense, 1K:20K divider, 0~30V"
+      },
+      {
+        "label": "C1",
+        "function": "Video",
+        "group": "",
+        "voltageV": null,
+        "note": "Camera-1 video IN (default)"
+      },
+      {
+        "label": "C2",
+        "function": "Video",
+        "group": "",
+        "voltageV": null,
+        "note": "Camera-2 video IN"
+      },
+      {
+        "label": "VTx",
+        "function": "Video",
+        "group": "",
+        "voltageV": null,
+        "note": "Video OUT for VTX"
+      },
+      {
+        "label": "9V",
+        "function": "Power",
+        "group": "",
+        "voltageV": 9,
+        "note": "increases to 12V if 12V jumper bridged"
+      },
+      {
+        "label": "9Vsw",
+        "function": "Power",
+        "group": "",
+        "voltageV": 9,
+        "note": "switchable, max 2A, default ON"
+      },
+      {
+        "label": "5V",
+        "function": "Power",
+        "group": "",
+        "voltageV": 5,
+        "note": "BEC 5V 2A cont, not supplied by USB"
+      },
+      {
+        "label": "4V5",
+        "function": "Power",
+        "group": "",
+        "voltageV": null,
+        "note": "4.4~4.8V, max 800mA, also supplied via USB"
+      },
+      {
+        "label": "Vx",
+        "function": "Power",
+        "group": "",
+        "voltageV": null,
+        "note": "Servo BEC 5V/6V/7.2V, default 5V, 8A cont"
+      },
+      {
+        "label": "3v3",
+        "function": "Power",
+        "group": "",
+        "voltageV": 3.3,
+        "note": ""
+      },
+      {
+        "label": "G",
+        "function": "Ground",
+        "group": "",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "C",
+        "function": "Other",
+        "group": "",
+        "voltageV": null,
+        "note": "SWCLK"
+      },
+      {
+        "label": "D",
+        "function": "Other",
+        "group": "",
+        "voltageV": null,
+        "note": "SWDIO"
+      },
+      {
+        "label": "BAT\u002B",
+        "function": "Power",
+        "group": "",
+        "voltageV": null,
+        "note": "Battery \u002B 6.8V-30V, 2-6S"
+      },
+      {
+        "label": "ESC\u002B",
+        "function": "Power",
+        "group": "",
+        "voltageV": null,
+        "note": "ESC power"
+      },
+      {
+        "label": "\u2212",
+        "function": "Ground",
+        "group": "",
+        "voltageV": null,
+        "note": "Battery \u0026 ESC negative"
+      }
+    ]
+  }
 }

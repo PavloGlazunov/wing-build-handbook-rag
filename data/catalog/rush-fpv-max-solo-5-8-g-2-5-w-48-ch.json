@@ -50,5 +50,101 @@
     "5V camera output"
   ],
   "notes": "5V output is for camera use only; do not connect to power input or battery. Install antenna before powering on or the amplifier may burn out. Without SmartAudio connected, VTX starts at lowest power level. Connect SmartAudio DATA to a free FC UART-TX. Do not block the cooling fan airflow duct.",
-  "sourceFile": null
+  "sourceFile": null,
+  "pinout": {
+    "verified": true,
+    "pads": [
+      {
+        "label": "DC-IN",
+        "function": "Power",
+        "group": "FC OSD",
+        "voltageV": null,
+        "note": "Input DC 7-36V (6S LiPo)"
+      },
+      {
+        "label": "GND",
+        "function": "Ground",
+        "group": "FC OSD",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "DATA",
+        "function": "Data",
+        "group": "FC OSD",
+        "voltageV": null,
+        "note": "SmartAudio; connect to FC free UART-TX"
+      },
+      {
+        "label": "VIDEO IN",
+        "function": "Video",
+        "group": "FC OSD",
+        "voltageV": null,
+        "note": "CVBS PAL/NTSC"
+      },
+      {
+        "label": "DC-IN",
+        "function": "Power",
+        "group": "CAMERA ONLY",
+        "voltageV": null,
+        "note": "Input DC 7-36V (6S LiPo)"
+      },
+      {
+        "label": "GND",
+        "function": "Ground",
+        "group": "CAMERA ONLY",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "5V OUT",
+        "function": "Power",
+        "group": "CAMERA ONLY",
+        "voltageV": 5,
+        "note": "Max 500mA; for camera use only, do not connect to power input or battery"
+      },
+      {
+        "label": "GND",
+        "function": "Ground",
+        "group": "CAMERA ONLY",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "VIDEO IN",
+        "function": "Video",
+        "group": "CAMERA ONLY",
+        "voltageV": null,
+        "note": "CVBS PAL/NTSC"
+      },
+      {
+        "label": "AUDIO",
+        "function": "Other",
+        "group": "AGC Microphone module",
+        "voltageV": null,
+        "note": "Audio in, mono"
+      },
+      {
+        "label": "5V",
+        "function": "Power",
+        "group": "AGC Microphone module",
+        "voltageV": 5,
+        "note": ""
+      },
+      {
+        "label": "GND",
+        "function": "Ground",
+        "group": "AGC Microphone module",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "MMCX ANTENNA",
+        "function": "Other",
+        "group": "",
+        "voltageV": null,
+        "note": "MMCX 50\u03A9; install antenna before powering on"
+      }
+    ]
+  }
 }

@@ -54,5 +54,52 @@
     "5V camera output"
   ],
   "notes": "Suggest at least 6S battery. Dimensions 36x36 mm, 30.5x30.5 mm mounting holes. Weight excludes antenna. No microphone support. Kit: 1x VTX, 1x cable, 1x pigtail.",
-  "sourceFile": null
+  "sourceFile": null,
+  "pinout": {
+    "verified": true,
+    "pads": [
+      {
+        "label": "14-28V input",
+        "function": "Power",
+        "group": "",
+        "voltageV": null,
+        "note": "Power input, 14\u201328V; suggest at least 6S battery"
+      },
+      {
+        "label": "GND",
+        "function": "Ground",
+        "group": "",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "Smart audio",
+        "function": "Data",
+        "group": "",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "5V output",
+        "function": "Power",
+        "group": "",
+        "voltageV": 5,
+        "note": "5V camera supply, under 500mA max"
+      },
+      {
+        "label": "GND",
+        "function": "Ground",
+        "group": "",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "Video in",
+        "function": "Video",
+        "group": "",
+        "voltageV": null,
+        "note": "Video signal input"
+      }
+    ]
+  }
 }

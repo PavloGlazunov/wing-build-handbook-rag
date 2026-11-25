@@ -49,5 +49,38 @@
     "Size 22mm x 14mm"
   ],
   "notes": "Telemetry power 17dBm. Frequency 915MHz/868MHz. Pads: RX, TX, 5V, GND. Supports only Crossfire (CRSF) serial signal to FC. Weight is receiver only.",
-  "sourceFile": null
+  "sourceFile": null,
+  "pinout": {
+    "verified": true,
+    "pads": [
+      {
+        "label": "RX",
+        "function": "UartRx",
+        "group": "",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "TX",
+        "function": "UartTx",
+        "group": "",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "5V",
+        "function": "Power",
+        "group": "",
+        "voltageV": 5,
+        "note": ""
+      },
+      {
+        "label": "GND",
+        "function": "Ground",
+        "group": "",
+        "voltageV": null,
+        "note": ""
+      }
+    ]
+  }
 }

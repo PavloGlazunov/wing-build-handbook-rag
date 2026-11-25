@@ -49,5 +49,45 @@
     "Size 27mm x 16mm"
   ],
   "notes": "Operates on both 900MHz and 2.4GHz bands; supports five modes (900MHz diversity, 900MHz Gemini, 2.4GHz diversity, 2.4GHz Gemini, 900/2400 dual-band Gemini). Does not support FLRC or 2.4GHz D/F modes. Dual-band Gemini requires LR1121 dual-core TX. Firmware 3.4.0. Weight 1.8g receiver only. Default antennas 120mm and 80mm.",
-  "sourceFile": null
+  "sourceFile": null,
+  "pinout": {
+    "verified": true,
+    "pads": [
+      {
+        "label": "RX",
+        "function": "UartRx",
+        "group": "",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "TX",
+        "function": "UartTx",
+        "group": "",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "5V",
+        "function": "Power",
+        "group": "",
+        "voltageV": 5,
+        "note": ""
+      },
+      {
+        "label": "GND",
+        "function": "Ground",
+        "group": "",
+        "voltageV": null,
+        "note": ""
+      },
+      {
+        "label": "BOOT",
+        "function": "Other",
+        "group": "",
+        "voltageV": null,
+        "note": "boot button"
+      }
+    ]
+  }
 }

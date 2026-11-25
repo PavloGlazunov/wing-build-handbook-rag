@@ -22,7 +22,8 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 | Vector store with payload filters, deterministic ids (idempotent re-ingest), dense + sparse hybrid search with RRF | `Core/VectorStore` (Qdrant) |
 | Structured outputs: datasheet text -> typed catalog JSON | `Catalog/SpecExtractor.cs` |
 | Deterministic compatibility rules and an aerodynamic build estimator | `Core/Compatibility` |
-| Agentic RAG: Claude tool loop over five strict-schema tools, prompt caching, server-side fallbacks | `Core/Agent` |
+| Wiring planner: pinouts extracted from datasheets, UART and power assignment, markdown and Mermaid output | `Core/Wiring`, `Catalog/PinoutExtractor.cs` |
+| Agentic RAG: Claude tool loop over six strict-schema tools, prompt caching, server-side fallbacks | `Core/Agent` |
 | Eval harness with language-neutral expected facts; retrieval eval (recall@k, MRR) | `Core/Eval`, `eval/questions.jsonl`, `eval/retrieval.jsonl` |
 
 ```
@@ -31,7 +32,7 @@ deterministic engineering checks, so the LLM explains and cites while code decid
                                  │     └─► diagram pages ──► Claude vision ──► text chunks
                                  │     └─► datasheets ──► Claude structured output ──► data/catalog/<id>.json
                                  └──────────────────────────────────────────────────────────────────────
-  chat ─► Claude tool loop: find_components | get_component | check_compatibility | estimate_build | search_docs
+  chat ─► Claude tool loop: find_components | get_component | check_compatibility | estimate_build | plan_wiring | search_docs
 ```
 
 ## Prerequisites
@@ -66,6 +67,7 @@ dotnet test
 
 ```powershell
 dotnet run --project src/FpvBuildAdvisor.Cli -- ingest [--force-catalog] [--vision-all]
+dotnet run --project src/FpvBuildAdvisor.Cli -- extract-pinouts [--component <id>] [--force]   # one Claude call per component without a pinout
 dotnet run --project src/FpvBuildAdvisor.Cli -- search "F405 UART pinout" --component matek-f405-wte --top 5 [--mode dense|hybrid]
 dotnet run --project src/FpvBuildAdvisor.Cli -- eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams]   # no Claude calls
 dotnet run --project src/FpvBuildAdvisor.Cli -- chat [--debug]      # /reset, /sources, /quit; --debug: tokens, time, cost per turn
@@ -111,6 +113,30 @@ agent explains the Fail/Unknown ones and what field in the catalog is missing wh
 
 `search_docs` restricted to `matek-f405-wte` returns datasheet and diagram chunks; the answer names the
 pads and UART with `[manual.pdf p.3]`-style citations. If the part is not ingested, the agent says so.
+
+**Wiring plan**
+
+> Збери проводку: F405-WTE, M10Q GPS, SuperD приймач.
+
+`plan_wiring` assigns the controller's UART pad pairs (receiver first, GPS second), crosses TX and RX, picks power
+pads by voltage and returns a table plus a Mermaid diagram. See [Wiring plans](#wiring-plans).
+
+## Wiring plans
+
+Pads are data in the catalog: each component file may carry a `pinout` of pads (label, function, group, voltage, note) and a
+`verified` flag. The steps:
+
+1. `ingest --vision-all` transcribes the datasheet pages (cached).
+2. `extract-pinouts` reads those transcriptions and writes a `pinout` into each catalog file that has none (one Claude
+   call per component, no vision calls). A pinout that already exists is kept; `--force` replaces it unless `verified` is true.
+3. **Compare the pads with the datasheet**, fix mistakes in the JSON, then set `"verified": true`. Vision can misread small
+   silkscreen labels, and a wrong pad is a wrong solder joint. Until then every plan says the pinout is not verified.
+4. Ask the advisor, or let `plan_wiring` do it: the plan lists, per part, the pad it connects to and what the wire carries.
+
+The planner is deterministic (`Core/Wiring/WiringPlanner.cs`): the UART choice is a suggestion (any UART works once its
+function is set in the ports tab), single-wire data pins such as SmartAudio use the TX pad, and parts sharing a power pad
+are flagged for a current check. Servo, ESC-signal and video wiring is not planned. Parts without a pinout get assumed
+labels and a warning.
 
 ## Mission presets and estimator
 

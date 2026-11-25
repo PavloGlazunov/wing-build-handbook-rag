@@ -39,6 +39,20 @@ public class AdvisorAgentTests
     }
 
     [Fact]
+    public async Task Request_caches_the_conversation_tail_as_well_as_system_and_tools()
+    {
+        var sent = new List<MessageCreateParams>();
+        var agent = Agent(new Queue<BetaMessage>([Message("end_turn", """[{"type":"text","text":"ok"}]""")]), sent);
+
+        await agent.AskAsync("where?", CancellationToken.None);
+
+        var request = sent.Single();
+        request.CacheControl.Should().NotBeNull("the top-level breakpoint moves to the last message so history is read from cache");
+        request.Tools!.Last().TryPickBetaTool(out var lastTool).Should().BeTrue();
+        lastTool!.CacheControl.Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task Tool_use_round_trips_and_results_go_in_one_user_message()
     {
         var sent = new List<MessageCreateParams>();

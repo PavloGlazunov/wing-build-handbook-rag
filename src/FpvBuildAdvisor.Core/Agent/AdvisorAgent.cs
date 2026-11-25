@@ -10,7 +10,8 @@ public sealed record ToolCall(string Name, string InputJson);
 /// <summary>
 /// Manual Claude tool loop over <see cref="AdvisorTools"/>: send history + tools, execute every tool_use block,
 /// return all tool_results in one user message, repeat until the model stops. The system prompt and the tool list
-/// carry cache_control so the stable prefix is served from the prompt cache. A turn that fails (API error, max_tokens
+/// carry cache_control so the stable prefix is served from the prompt cache, and a top-level cache_control caches
+/// the growing conversation. A turn that fails (API error, max_tokens
 /// mid tool call) is rolled back so the conversation always stays in a state the API accepts.
 /// </summary>
 public sealed class AdvisorAgent(
@@ -105,6 +106,9 @@ public sealed class AdvisorAgent(
         Betas = [ClaudeDefaults.FallbackBeta],
         Fallbacks = new Default(),
         OutputConfig = new BetaOutputConfig { Effort = Effort.Medium },
+        // Top-level breakpoint lands on the last message, so each tool round and each later turn reads the
+        // history already sent from cache instead of paying for it again.
+        CacheControl = new BetaCacheControlEphemeral(),
         System = new List<BetaTextBlockParam>
         {
             new() { Text = SystemPrompt.Text, CacheControl = new BetaCacheControlEphemeral() },

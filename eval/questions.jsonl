@@ -10,3 +10,5 @@
 {"id":"select-longrange","question":"Потрібен літак на 30 км в один бік, аналогове відео, 4S Li-ion, 2 серво. Що взяти з каталогу і яка буде дальність?","expectedFacts":["км"]}
 {"id":"estimate-talon","question":"Оціни час польоту і дальність ZOHD Nano Talon з батареєю li-ion-4s2p-21700 і мотором tmotor-at2814.","expectedFacts":["км","хв"]}
 {"id":"guide-elrs-band","question":"Що краще для дальності 30+ км: ELRS 900 МГц чи 2.4 ГГц, і чому?","expectedFacts":["900"]}
+{"id":"wiring-board","question":"Склади план проводки: Matek F405-WTE, GPS matek-m10-q-5883, приймач betafpv-superd-elrs-diversity-receiver-915mhz і VTX akk-ultra-long-range-5-8-g-3-w-80-ch. Куди паяти кожен дріт?","expectedFacts":["Rx1","Tx1","Rx2","Tx2","Tx3"]}
+{"id":"wiring-gps","question":"На які пади F405-WTE паяти GPS Matek M10Q-5883, якщо приймач ELRS уже зайняв UART1?","expectedFacts":["Rx2","Tx2","5V"]}

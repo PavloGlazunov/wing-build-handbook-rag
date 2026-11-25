@@ -204,4 +204,25 @@ public class BuildEstimatorPhysicsTests
         wind.Should().Throw<ArgumentOutOfRangeException>();
         power.Should().Throw<ArgumentOutOfRangeException>();
     }
+
+    [Fact]
+    public void Worked_example_in_the_mission_presets_guide_matches_the_code()
+    {
+        // data/guides/mission-presets.md: 860 g Nano Talon-like build, 23 dm², 860 mm, 4S Li-ion 8000 mAh, LongRange preset
+        var parts = new[] { Airframe(weight: 500).X(), Battery(weight: 360).X() };
+
+        var calm = BuildEstimator.Estimate(parts);
+        var windy = BuildEstimator.Estimate(parts, windKmh: 20);
+
+        calm.StallSpeedKmh.Should().BeApproximately(27.9, 0.1);
+        calm.CruiseSpeedKmh.Should().BeApproximately(39.0, 0.1);
+        calm.LiftToDrag.Should().BeApproximately(5.12, 0.02);
+        calm.RequiredPowerW.Should().BeApproximately(35.7, 0.2);
+        calm.EnergyWh.Should().BeApproximately(115.2, 0.01);
+        calm.FlightTimeMin.Should().BeApproximately(155, 1);
+        calm.RangeKm.Should().BeApproximately(100.7, 0.5);
+        calm.RadiusKm.Should().BeApproximately(40.3, 0.2);
+        windy.RadiusKm.Should().BeApproximately(29.7, 0.2);
+        calm.Assumptions.Should().Contain(a => a.Contains("optimistic"));
+    }
 }

@@ -114,9 +114,13 @@ pads and UART with `[manual.pdf p.3]`-style citations. If the part is not ingest
 
 ## Mission presets and estimator
 
-`estimate_build` uses first-order aerodynamics (wing loading -> stall speed, preset thrust/weight and W/kg,
-battery energy -> endurance and range). Coefficients and formulas are documented for users in
-[`data/guides/mission-presets.md`](data/guides/mission-presets.md), which is also part of the RAG corpus.
+`estimate_build` is first-order physics: wing loading and stall speed, cruise power from the airframe's drag polar
+(CD0, Oswald efficiency, propulsion efficiency, avionics at their rail voltage; the preset W/kg when the geometry is
+unknown), battery energy and endurance, an out-and-back radius with wind and a 20 % reserve, and control and video
+range from free-space link budgets. The result names the `limitingFactor` (battery, control link or video link) and
+lists every assumption. Formulas and the worked example are in
+[`data/guides/mission-presets.md`](data/guides/mission-presets.md), which is also part of the RAG corpus; a test keeps its
+numbers in step with the code.
 
 ## Retrieval quality
 
@@ -144,7 +148,9 @@ cents. Corpus: 9 documents, 216 chunks, top 5.
 
 - Pinout quality depends on the corpus you collect; image-only pages go through Claude vision, which costs
   tokens on first ingest and can misread tiny labels. Check `/sources` and the cached `.md` when in doubt.
-- Mission presets are rules of thumb. The estimator ignores wind, climb and return legs.
+- The estimator is first-order: default CD0 and efficiencies are rules of thumb (the estimate flags a polar far below
+  the preset as optimistic), take-off and climb energy are not counted, link ranges are free-space upper bounds with
+  typical receiver sensitivities, not datasheet values.
 - Hand-written catalog entries carry community figures; treat them as starting points.
 - Answers arrive when the tool loop finishes (no token streaming yet).
 - No prices or availability, no quadcopter / Betaflight specifics.

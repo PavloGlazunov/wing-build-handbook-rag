@@ -1,0 +1,58 @@
+{
+  "id": "akk-ultra-long-range-5-8-g-3-w-80-ch",
+  "name": "AKK Ultra Long Range TX3000AC All Channels Version 5.8G 3W VTX",
+  "manufacturer": "AKK",
+  "type": "Vtx",
+  "weightGrams": 23,
+  "powerInput": "BatteryDirect",
+  "cellsMin": 4,
+  "cellsMax": 6,
+  "inputVoltageMinV": 14,
+  "inputVoltageMaxV": 28,
+  "currentDrawA": null,
+  "uartCount": null,
+  "needsUart": true,
+  "servoOutputs": null,
+  "motorOutputs": null,
+  "protocols": [
+    "SmartAudio"
+  ],
+  "frequencyBand": "Band5_8GHz",
+  "outputPowerMw": 3000,
+  "videoSystem": "Analog",
+  "becOutputs": [
+    {
+      "voltage": 5,
+      "maxCurrentA": 0.5
+    }
+  ],
+  "capacityMah": null,
+  "chemistry": null,
+  "nominalCellV": null,
+  "kv": null,
+  "maxCurrentA": null,
+  "maxThrustG": null,
+  "propDiameterIn": null,
+  "propPitchIn": null,
+  "wingspanMm": null,
+  "wingAreaDm2": null,
+  "liftCoefficientCl": null,
+  "maxTakeoffWeightG": null,
+  "emptyWeightG": null,
+  "missionPreset": null,
+  "features": [
+    "SmartAudio",
+    "Switchable power 25/250/500/1000/2000/3000mW",
+    "Built-in cooling fan",
+    "OSD configuration via SmartAudio",
+    "Pit Mode",
+    "Button control with LED indicators",
+    "10 bands, 80 channels",
+    "Slow power on (5 s amplifier delay)",
+    "MMCX antenna connector",
+    "JST 6-pin cable connector",
+    "5V camera output"
+  ],
+  "notes": "Suggest at least 6S battery. Dimensions 36x36 mm, 30.5x30.5 mm mounting holes. Weight excludes antenna. No microphone support. Kit: 1x VTX, 1x cable, 1x pigtail.",
+  "sourceFile": null
+}

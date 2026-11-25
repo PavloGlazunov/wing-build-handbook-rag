@@ -1,0 +1,93 @@
+{
+  "id": "matek-f405-wte",
+  "name": "Matek Flight Controller F405-WTE",
+  "manufacturer": "Matek Systems",
+  "type": "FlightController",
+  "weightGrams": 22,
+  "powerInput": "BatteryDirect",
+  "cellsMin": 2,
+  "cellsMax": 6,
+  "inputVoltageMinV": 6.8,
+  "inputVoltageMaxV": 30,
+  "currentDrawA": null,
+  "uartCount": 6,
+  "needsUart": false,
+  "servoOutputs": 12,
+  "motorOutputs": 8,
+  "protocols": [
+    "CRSF",
+    "ELRS",
+    "SBUS",
+    "IBUS",
+    "DSM",
+    "SRXL2",
+    "FPort",
+    "SmartPort",
+    "MAVLink",
+    "MSP",
+    "UBLOX",
+    "NMEA",
+    "SmartAudio",
+    "DShot",
+    "PWM"
+  ],
+  "frequencyBand": "Band2_4GHz",
+  "outputPowerMw": null,
+  "videoSystem": "Analog",
+  "becOutputs": [
+    {
+      "voltage": 5,
+      "maxCurrentA": 2
+    },
+    {
+      "voltage": 9,
+      "maxCurrentA": 2
+    },
+    {
+      "voltage": 5,
+      "maxCurrentA": 8
+    },
+    {
+      "voltage": 3.3,
+      "maxCurrentA": 0.2
+    },
+    {
+      "voltage": 4.5,
+      "maxCurrentA": 0.8
+    }
+  ],
+  "capacityMah": null,
+  "chemistry": null,
+  "nominalCellV": null,
+  "kv": null,
+  "maxCurrentA": null,
+  "maxThrustG": null,
+  "propDiameterIn": null,
+  "propPitchIn": null,
+  "wingspanMm": null,
+  "wingAreaDm2": null,
+  "liftCoefficientCl": null,
+  "maxTakeoffWeightG": null,
+  "emptyWeightG": null,
+  "missionPreset": null,
+  "features": [
+    "STM32F405RGT6 168MHz MCU",
+    "ICM42688-P IMU",
+    "SPL06-001 barometer",
+    "AT7456E OSD",
+    "MicroSD blackbox",
+    "Onboard ESP8285 WiFi telemetry (MAVLink) or ExpressLRS 2.4G receiver (SX1281)",
+    "1x Softserial1_Tx option (INAV)",
+    "1x I2C",
+    "4x ADC (VBAT, Current, RSSI, Airspeed)",
+    "USB/Beep extender with Type-C",
+    "Dual camera inputs switch",
+    "Switchable 9V (12V option) VTX power",
+    "90A continuous / 220A peak current sense",
+    "Vx servo BEC 5V/6V/7.2V selectable, 8A cont. 10A peak",
+    "9V BEC jumper to 12V",
+    "ArduPilot and INAV support"
+  ],
+  "notes": "Size 44x29x12.7mm, 25mm mounting holes (\u03A62mm). Weight 22g with USB extender. 5V BEC 2A cont., max 3A. Vx BEC default 5V, options 6V or 7.2V, 8A cont. max 10A. 4V5 rail 4.4~4.8V max 800mA, also supplied via USB. ArduPilot target: MatekF405-TE; INAV target: MATEKF405TE_SD. Do not connect ESC BEC output to Vx pad. PPM not supported by INAV 4.1 or newer.",
+  "sourceFile": null
+}

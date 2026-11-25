@@ -1,0 +1,54 @@
+{
+  "id": "rush-fpv-max-solo-5-8-g-2-5-w-48-ch",
+  "name": "RUSH MAX SOLO 5.8GHz VTX",
+  "manufacturer": "RUSH FPV",
+  "type": "Vtx",
+  "weightGrams": null,
+  "powerInput": "BatteryDirect",
+  "cellsMin": 2,
+  "cellsMax": 6,
+  "inputVoltageMinV": 7,
+  "inputVoltageMaxV": 36,
+  "currentDrawA": null,
+  "uartCount": null,
+  "needsUart": true,
+  "servoOutputs": null,
+  "motorOutputs": null,
+  "protocols": [
+    "SmartAudio"
+  ],
+  "frequencyBand": "Band5_8GHz",
+  "outputPowerMw": null,
+  "videoSystem": "Analog",
+  "becOutputs": [
+    {
+      "voltage": 5,
+      "maxCurrentA": 0.5
+    }
+  ],
+  "capacityMah": null,
+  "chemistry": null,
+  "nominalCellV": null,
+  "kv": null,
+  "maxCurrentA": null,
+  "maxThrustG": null,
+  "propDiameterIn": null,
+  "propPitchIn": null,
+  "wingspanMm": null,
+  "wingAreaDm2": null,
+  "liftCoefficientCl": null,
+  "maxTakeoffWeightG": null,
+  "emptyWeightG": null,
+  "missionPreset": null,
+  "features": [
+    "MMCX antenna connector",
+    "Cooling fan",
+    "Pit mode",
+    "AGC microphone module input",
+    "Button channel/band and power selection",
+    "CVBS PAL/NTSC video input",
+    "5V camera output"
+  ],
+  "notes": "5V output is for camera use only; do not connect to power input or battery. Install antenna before powering on or the amplifier may burn out. Without SmartAudio connected, VTX starts at lowest power level. Connect SmartAudio DATA to a free FC UART-TX. Do not block the cooling fan airflow duct.",
+  "sourceFile": null
+}

@@ -31,16 +31,17 @@ internal static class TestComponents
         Protocols = protocols ?? ["UBLOX", "NMEA"], CurrentDrawA = currentA, WeightGrams = 10,
     };
 
-    public static Component Rx(string[]? protocols = null) => new()
+    public static Component Rx(string[]? protocols = null, FrequencyBand? band = null, double? sensitivityDbm = null) => new()
     {
         Id = "rx", Name = "RX", Type = ComponentType.Receiver, PowerInput = PowerInput.Bec5V, NeedsUart = true,
-        Protocols = protocols ?? ["CRSF"], CurrentDrawA = 0.1, WeightGrams = 2,
+        Protocols = protocols ?? ["CRSF"], CurrentDrawA = 0.1, WeightGrams = 2, FrequencyBand = band, SensitivityDbm = sensitivityDbm,
     };
 
-    public static Component Vtx(VideoSystem video = VideoSystem.DigitalHd, bool needsUart = true) => new()
+    public static Component Vtx(VideoSystem video = VideoSystem.DigitalHd, bool needsUart = true, int? powerMw = null,
+        FrequencyBand? band = null, double? currentA = null) => new()
     {
         Id = "vtx", Name = "VTX", Type = ComponentType.Vtx, PowerInput = PowerInput.BatteryDirect, CellsMin = 2, CellsMax = 6,
-        NeedsUart = needsUart, VideoSystem = video, WeightGrams = 30,
+        NeedsUart = needsUart, VideoSystem = video, WeightGrams = 30, OutputPowerMw = powerMw, FrequencyBand = band, CurrentDrawA = currentA,
     };
 
     public static Component Camera(VideoSystem video = VideoSystem.DigitalHd) => new()
@@ -61,10 +62,10 @@ internal static class TestComponents
     };
 
     public static Component Airframe(double? mtow = 1100, double? areaDm2 = 23, double? cl = 1.0, double weight = 500,
-        MissionPreset? preset = MissionPreset.LongRange) => new()
+        MissionPreset? preset = MissionPreset.LongRange, double? cd0 = null, double? spanMm = 860) => new()
     {
         Id = "wing", Name = "Airframe", Type = ComponentType.Airframe, PowerInput = PowerInput.None, WeightGrams = weight,
-        WingspanMm = 860, WingAreaDm2 = areaDm2, LiftCoefficientCl = cl, MaxTakeoffWeightG = mtow, EmptyWeightG = weight, MissionPreset = preset,
+        WingspanMm = spanMm, WingAreaDm2 = areaDm2, Cd0 = cd0, LiftCoefficientCl = cl, MaxTakeoffWeightG = mtow, EmptyWeightG = weight, MissionPreset = preset,
     };
 
     public static PartQty X(this Component c, int qty = 1) => new(c, qty);

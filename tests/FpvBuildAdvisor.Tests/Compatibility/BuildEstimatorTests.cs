@@ -48,7 +48,7 @@ public class BuildEstimatorTests
     [Fact]
     public void Required_power_and_thrust_use_preset_per_kg()
     {
-        var estimate = BuildEstimator.Estimate([Airframe(weight: 500).X(), Battery(weight: 500).X()], preset: MissionPreset.LongRange);
+        var estimate = BuildEstimator.Estimate([Airframe(weight: 500).X(), Battery(weight: 500).X()], preset: MissionPreset.LongRange, powerModel: PowerModel.Preset);
 
         estimate.TotalWeightG.Should().Be(1000);
         estimate.RequiredPowerW.Should().BeApproximately(90, 0.01);
@@ -60,10 +60,10 @@ public class BuildEstimatorTests
     {
         var parts = new[] { Airframe(weight: 500, preset: MissionPreset.Glider).X(), Battery(weight: 500).X() };
 
-        BuildEstimator.Estimate(parts, preset: MissionPreset.Racer).RequiredPowerW.Should().BeApproximately(350, 0.01);
-        BuildEstimator.Estimate(parts).RequiredPowerW.Should().BeApproximately(70, 0.01);
+        BuildEstimator.Estimate(parts, preset: MissionPreset.Racer, powerModel: PowerModel.Preset).RequiredPowerW.Should().BeApproximately(350, 0.01);
+        BuildEstimator.Estimate(parts, powerModel: PowerModel.Preset).RequiredPowerW.Should().BeApproximately(70, 0.01);
 
-        var noPreset = BuildEstimator.Estimate([Airframe(weight: 500, preset: null).X(), Battery(weight: 500).X()]);
+        var noPreset = BuildEstimator.Estimate([Airframe(weight: 500, preset: null).X(), Battery(weight: 500).X()], powerModel: PowerModel.Preset);
         noPreset.RequiredPowerW.Should().BeApproximately(90, 0.01);
         noPreset.Assumptions.Should().Contain(a => a.Contains("LongRange"));
     }
@@ -72,7 +72,7 @@ public class BuildEstimatorTests
     public void Flight_time_and_range_come_from_battery_energy()
     {
         // 8000 mAh · 4 · 3.6 V = 115.2 Wh; usable 80 % = 92.16 Wh; at 90 W → 1.024 h = 61.44 min
-        var estimate = BuildEstimator.Estimate([Airframe(weight: 500).X(), Battery(weight: 500).X()], preset: MissionPreset.LongRange, cruiseSpeedKmh: 50);
+        var estimate = BuildEstimator.Estimate([Airframe(weight: 500).X(), Battery(weight: 500).X()], preset: MissionPreset.LongRange, cruiseSpeedKmh: 50, powerModel: PowerModel.Preset);
 
         estimate.EnergyWh.Should().BeApproximately(115.2, 0.01);
         estimate.CruiseCurrentA.Should().BeApproximately(90 / 14.4, 0.01);

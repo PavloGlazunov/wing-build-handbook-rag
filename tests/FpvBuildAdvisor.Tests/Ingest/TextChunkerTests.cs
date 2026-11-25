@@ -19,6 +19,33 @@ public class TextChunkerTests
     }
 
     [Fact]
+    public void Markdown_headings_start_new_chunks_without_overlap_from_the_previous_section()
+    {
+        const string text = "# Pinout transcription\n\n## 1. VTX\n\nVTX pads 9V VID G\n\n## 2. GPS\nGPS pads TX5 RX5 4V5";
+
+        var chunks = new TextChunker().Chunk([new PageText(3, text)]);
+
+        chunks.Should().HaveCount(2);
+        chunks[0].Text.Should().Contain("# Pinout transcription").And.Contain("VTX pads");
+        chunks[1].Text.Should().StartWith("## 2. GPS").And.Contain("TX5").And.NotContain("VTX pads");
+        chunks.Should().OnlyContain(c => c.Page == 3);
+    }
+
+    [Fact]
+    public void Heading_after_an_oversized_paragraph_gets_no_overlap()
+    {
+        var text = Para(5000, 'a') + "\n\n## Next\n\nbody";
+
+        var chunks = new TextChunker(maxChars: 3200, overlapChars: 400).Chunk([new PageText(1, text)]);
+
+        chunks[^1].Text.Should().StartWith("## Next");
+    }
+
+    [Fact]
+    public void Hash_inside_a_word_is_not_a_heading() =>
+        new TextChunker().Chunk([new PageText(1, "Pad #1 is TX\n\n#2 is RX")]).Should().ContainSingle();
+
+    [Fact]
     public void Long_text_splits_on_paragraph_boundary()
     {
         var paragraphs = Enumerable.Range(0, 5).Select(i => Para(1000, (char)('a' + i)));

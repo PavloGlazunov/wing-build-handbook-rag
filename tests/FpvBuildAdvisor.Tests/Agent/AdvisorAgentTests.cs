@@ -1,0 +1,140 @@
+using System.Text.Json;
+using Anthropic.Models.Beta.Messages;
+using FluentAssertions;
+using FpvBuildAdvisor.Core.Agent;
+using FpvBuildAdvisor.Core.Catalog;
+using FpvBuildAdvisor.Core.Claude;
+using FpvBuildAdvisor.Tests.Catalog;
+using FpvBuildAdvisor.Tests.Fakes;
+
+namespace FpvBuildAdvisor.Tests.Agent;
+
+public class AdvisorAgentTests
+{
+    private static BetaMessage Message(string stopReason, string contentJson) =>
+        JsonSerializer.Deserialize<BetaMessage>($$$"""
+            {"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5",
+             "content":{{{contentJson}}},"stop_reason":"{{{stopReason}}}","stop_sequence":null,
+             "usage":{"input_tokens":10,"output_tokens":5,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}
+            """)!;
+
+    private static AdvisorTools Tools() =>
+        new(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator());
+
+    private static AdvisorAgent Agent(Queue<BetaMessage> responses, List<MessageCreateParams> sent, Action<ToolCall>? onToolCall = null) =>
+        new(Tools(), new ClaudeOptions(), (p, _) => { sent.Add(p); return Task.FromResult(responses.Dequeue()); }, onToolCall);
+
+    [Fact]
+    public async Task Text_answer_is_returned_and_history_has_two_messages()
+    {
+        var sent = new List<MessageCreateParams>();
+        var agent = Agent(new Queue<BetaMessage>([Message("end_turn", """[{"type":"text","text":"Use UART2."}]""")]), sent);
+
+        var answer = await agent.AskAsync("where?", CancellationToken.None);
+
+        answer.Should().Be("Use UART2.");
+        sent.Should().ContainSingle();
+        sent[0].Messages.Should().ContainSingle();
+        agent.HistoryLength.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Tool_use_round_trips_and_results_go_in_one_user_message()
+    {
+        var sent = new List<MessageCreateParams>();
+        var calls = new List<ToolCall>();
+        var responses = new Queue<BetaMessage>(
+        [
+            Message("tool_use", """
+                [{"type":"text","text":"Looking up."},
+                 {"type":"tool_use","id":"tu_1","name":"get_component","input":{"id":"matek-f405-wte"}},
+                 {"type":"tool_use","id":"tu_2","name":"get_component","input":{"id":"nope"}}]
+                """),
+            Message("end_turn", """[{"type":"text","text":"Done."}]"""),
+        ]);
+
+        var answer = await Agent(responses, sent, calls.Add).AskAsync("q", CancellationToken.None);
+
+        answer.Should().Be("Done.");
+        calls.Select(c => c.Name).Should().Equal("get_component", "get_component");
+        sent.Should().HaveCount(2);
+        var second = sent[1].Messages;
+        second.Should().HaveCount(3); // user, assistant(tool_use), user(tool_results)
+        var toolResults = JsonSerializer.SerializeToElement(second[2]);
+        toolResults.GetProperty("content").GetArrayLength().Should().Be(2);
+        toolResults.GetProperty("content")[1].GetProperty("is_error").GetBoolean().Should().BeTrue(); // 'nope' not found
+    }
+
+    [Fact]
+    public async Task Max_tokens_is_flagged_in_the_answer()
+    {
+        var agent = Agent(new Queue<BetaMessage>([Message("max_tokens", """[{"type":"text","text":"Partial"}]""")]), []);
+
+        var answer = await agent.AskAsync("q", CancellationToken.None);
+
+        answer.Should().StartWith("Partial").And.Contain("max_tokens");
+    }
+
+    [Fact]
+    public async Task Max_tokens_during_tool_use_does_not_run_tools()
+    {
+        var calls = new List<ToolCall>();
+        var agent = Agent(new Queue<BetaMessage>([Message("max_tokens",
+            """[{"type":"tool_use","id":"tu_1","name":"get_component","input":{"id":"matek-f405-wte"}}]""")]), [], calls.Add);
+
+        var answer = await agent.AskAsync("q", CancellationToken.None);
+
+        calls.Should().BeEmpty();
+        answer.Should().Contain("max_tokens");
+    }
+
+    [Fact]
+    public async Task Api_failure_rolls_history_back_so_the_next_turn_is_valid()
+    {
+        var sent = new List<MessageCreateParams>();
+        var attempts = 0;
+        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (p, _) =>
+        {
+            sent.Add(p);
+            if (attempts++ == 0) throw new HttpRequestException("503");
+            return Task.FromResult(Message("end_turn", """[{"type":"text","text":"ok"}]"""));
+        });
+
+        var act = () => agent.AskAsync("first", CancellationToken.None);
+        await act.Should().ThrowAsync<HttpRequestException>();
+        agent.HistoryLength.Should().Be(0);
+
+        (await agent.AskAsync("second", CancellationToken.None)).Should().Be("ok");
+        sent[1].Messages.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Tool_exception_becomes_an_error_result_instead_of_breaking_the_loop()
+    {
+        var throwingStore = new ThrowingDocStore();
+        var tools = new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), throwingStore, new FakeEmbeddingGenerator());
+        var sent = new List<MessageCreateParams>();
+        var responses = new Queue<BetaMessage>(
+        [
+            Message("tool_use", """[{"type":"tool_use","id":"tu_1","name":"search_docs","input":{"query":"x"}}]"""),
+            Message("end_turn", """[{"type":"text","text":"Qdrant is down."}]"""),
+        ]);
+        var agent = new AdvisorAgent(tools, new ClaudeOptions(), (p, _) => { sent.Add(p); return Task.FromResult(responses.Dequeue()); });
+
+        var answer = await agent.AskAsync("q", CancellationToken.None);
+
+        answer.Should().Be("Qdrant is down.");
+        var result = JsonSerializer.SerializeToElement(sent[1].Messages[2]).GetProperty("content")[0];
+        result.GetProperty("is_error").GetBoolean().Should().BeTrue();
+        result.GetProperty("content").GetString().Should().Contain("connection refused");
+    }
+
+    private sealed class ThrowingDocStore : Core.VectorStore.IDocStore
+    {
+        public Task EnsureCollectionAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task UpsertAsync(IReadOnlyList<Core.VectorStore.DocChunk> chunks, IReadOnlyList<float[]> vectors, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Core.VectorStore.SearchHit>> SearchAsync(float[] query, Core.Ingest.DocType? docType, string? componentId, int topK, CancellationToken ct) =>
+            throw new IOException("connection refused");
+        public Task<ulong> CountAsync(CancellationToken ct) => throw new NotSupportedException();
+    }
+}

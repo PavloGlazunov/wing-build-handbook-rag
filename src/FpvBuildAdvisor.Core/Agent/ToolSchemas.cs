@@ -41,8 +41,10 @@ public static class ToolSchemas
             "video system, take-off weight) over a set of catalog parts with quantities. Call this before recommending a parts list.",
             Obj(new JsonObject { ["parts"] = Parts() })),
         new(EstimateBuild,
-            "Estimate all-up weight, wing loading, stall and cruise speed, required thrust and power, endurance and " +
-            "still-air range for a parts list. Include the airframe and battery parts for a full estimate. " +
+            "Estimate all-up weight, wing loading, stall and cruise speed, required thrust and cruise power (drag polar of the " +
+            "airframe, or the preset W/kg when its geometry is unknown), endurance, still-air range and the out-and-back radius " +
+            "with wind and a reserve, plus control-link and video-link range from link budgets when a receiver and VTX are included. " +
+            "limitingFactor names what ends the mission first. Include the airframe, battery, receiver and VTX parts for a full estimate. " +
             "Always relay the returned assumptions and the verification hint to the user.",
             Obj(new JsonObject
             {
@@ -50,6 +52,8 @@ public static class ToolSchemas
                 ["payloadG"] = Nullable(Num("Extra payload in grams")),
                 ["missionPreset"] = Nullable(EnumOf<MissionPreset>("Overrides the airframe's preset")),
                 ["cruiseSpeedKmh"] = Nullable(Num("Cruise speed to assume instead of the preset ratio")),
+                ["windKmh"] = Nullable(Num("Steady wind in km/h for the out-and-back radius, headwind outbound; default 0")),
+                ["controlTxPowerMw"] = Nullable(Num("Radio transmitter output power in mW for the control link; default 250")),
             })),
         new(SearchDocs,
             "Semantic search over ingested datasheets, pinout diagrams and guides. Use componentId to restrict to one part's " +

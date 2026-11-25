@@ -21,4 +21,12 @@ public class SystemPromptTests
         SystemPrompt.Text.Should().ContainEquivalentOf("say so");
         SystemPrompt.Text.Should().ContainEquivalentOf("same language");
     }
+
+    [Fact]
+    public void System_prompt_tells_the_model_how_to_report_range_and_its_limits()
+    {
+        SystemPrompt.Text.Should().ContainEquivalentOf("radius");
+        SystemPrompt.Text.Should().ContainEquivalentOf("limitingFactor");
+        SystemPrompt.Text.Should().ContainEquivalentOf("wind");
+    }
 }

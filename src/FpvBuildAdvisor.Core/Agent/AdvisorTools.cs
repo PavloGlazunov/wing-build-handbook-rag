@@ -116,7 +116,9 @@ public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbe
         var estimate = BuildEstimator.Estimate(parts,
             payloadG: Arg.Double(input, "payloadG") ?? 0,
             preset: Arg.Enum<MissionPreset>(input, "missionPreset"),
-            cruiseSpeedKmh: Arg.Double(input, "cruiseSpeedKmh"));
+            cruiseSpeedKmh: Arg.Double(input, "cruiseSpeedKmh"),
+            windKmh: Arg.Double(input, "windKmh") ?? 0,
+            controlTxPowerMw: Arg.Double(input, "controlTxPowerMw"));
         return unknownIds.Count == 0 ? estimate : new { estimate, unknownIds };
     }
 

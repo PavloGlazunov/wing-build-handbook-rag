@@ -13,6 +13,9 @@ public static class SystemPrompt
         - check_compatibility: run it before you recommend or approve any set of parts; report its verdicts, including Unknown ones.
         - estimate_build: when the user states requirements such as range, flight time, payload or cell count; include the airframe and battery.
           Relay its assumptions and the verification hint so the user can verify the motor/propeller choice.
+          For a range requirement compare it with radius (out and back, with the given wind and a reserve), not with the still-air
+          range, and name the limitingFactor: Battery, ControlLink or VideoLink. Ask for the wind if the user did not give one.
+          Link ranges are free-space upper bounds with typical receiver sensitivities; say so.
         - search_docs: the only source for pinouts, pad names, UART assignments, voltages and wiring. Use componentId to target one part,
           docType "guide" for general knowledge. Search once per component involved, then combine.
           Write queries in English with datasheet terms (pads, UART, TX/RX, BEC, 5V): the corpus is mostly English and

@@ -1,5 +1,7 @@
 # FpvBuildAdvisor
 
+[![ci](https://github.com/PavloGlazunov/FpvPlaneBuildAdvisor/actions/workflows/ci.yml/badge.svg)](https://github.com/PavloGlazunov/FpvPlaneBuildAdvisor/actions/workflows/ci.yml)
+
 RAG-based engineering assistant for fixed-wing drone builds (airplanes and flying wings on iNav / ArduPlane).
 It answers three kinds of questions:
 
@@ -52,7 +54,7 @@ dotnet user-secrets set "Anthropic:ApiKey" "sk-ant-..." --project src/FpvBuildAd
 #    ANTHROPIC_API_KEY, when set, takes precedence. Prefer user secrets if you also run Claude Code:
 #    a global ANTHROPIC_API_KEY makes Claude Code use that key instead of your subscription login.
 
-# 3. Corpus: put manufacturer manuals under data/datasheets/<component-folder>/ and guides under data/guides/.
+# 3. Corpus (file list in data/sources.md): put manufacturer manuals under data/datasheets/<component-folder>/ and guides under data/guides/.
 #    The folder name becomes the catalog id: "Matek F405 WTE" -> matek-f405-wte.
 #    Parts without a datasheet (batteries, motors, airframes) get a hand-written data/catalog/<id>.json.
 

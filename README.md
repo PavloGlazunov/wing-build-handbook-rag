@@ -121,6 +121,19 @@ pads and UART with `[manual.pdf p.3]`-style citations. If the part is not ingest
 `plan_wiring` assigns the controller's UART pad pairs (receiver first, GPS second), crosses TX and RX, picks power
 pads by voltage and returns a table plus a Mermaid diagram. See [Wiring plans](#wiring-plans).
 
+## Web UI
+
+```powershell
+dotnet run --project src/FpvBuildAdvisor.Web      # http://localhost:5099
+```
+
+A Blazor Server chat (one conversation per browser tab) over the same Core services as the CLI; it reads the same user
+secrets, so the Anthropic key and `Gcp:ProjectId` are configured once. While Claude works the page lists each tool call as
+it happens; a finished answer shows the tool calls, the retrieved sources, the grounding warning and tokens, time and
+cost. Answers are rendered from markdown with raw HTML escaped, and the wiring plan's Mermaid diagram is drawn in the
+browser (the only JavaScript in the app, Mermaid itself is loaded from a CDN). The page waits for the finished answer, as
+the CLI does.
+
 ## Demo
 
 A real answer, shortened: `eval --only wiring-board` on the verified catalog pinouts, no edits to the text below. The
@@ -231,7 +244,7 @@ cents. Corpus: 9 documents, 216 chunks, top 5.
   the preset as optimistic), take-off and climb energy are not counted, link ranges are free-space upper bounds with
   typical receiver sensitivities, not datasheet values.
 - Hand-written catalog entries carry community figures; treat them as starting points.
-- Answers arrive when the tool loop finishes (no token streaming yet).
+- Answers arrive when the tool loop finishes (no token streaming yet, in the CLI and in the web UI).
 - No prices or availability, no quadcopter / Betaflight specifics.
 
 ## Layout
@@ -239,6 +252,7 @@ cents. Corpus: 9 documents, 216 chunks, top 5.
 ```
 src/FpvBuildAdvisor.Core/   Catalog, Compatibility, Ingest, Embeddings, VectorStore, Agent, Eval, Claude
 src/FpvBuildAdvisor.Cli/    ingest | search | chat | eval
+src/FpvBuildAdvisor.Web/    Blazor Server chat UI
 tests/FpvBuildAdvisor.Tests
 data/                       datasheets/, guides/, catalog/ (.cache/ is git-ignored)
 docs/superpowers/           design spec and implementation plan

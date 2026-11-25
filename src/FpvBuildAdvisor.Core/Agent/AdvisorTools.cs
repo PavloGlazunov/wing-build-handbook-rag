@@ -1,0 +1,203 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using FpvBuildAdvisor.Core.Catalog;
+using FpvBuildAdvisor.Core.Compatibility;
+using FpvBuildAdvisor.Core.Embeddings;
+using FpvBuildAdvisor.Core.Ingest;
+using FpvBuildAdvisor.Core.VectorStore;
+using Microsoft.Extensions.AI;
+
+namespace FpvBuildAdvisor.Core.Agent;
+
+public sealed record SourceRef(string Source, int? Page, string? ComponentId);
+
+/// <summary>
+/// Executes advisor tool calls against the catalog, the rule engine and the vector store. Every result is
+/// compact JSON; failures are reported as <c>{"error": ...}</c> so the model can recover instead of the loop crashing.
+/// </summary>
+public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbeddingGenerator<string, Embedding<float>> embedder)
+{
+    public const int DefaultTopK = 5;
+    public const int MaxTopK = 50;
+
+    private readonly List<SourceRef> _sources = [];
+
+    /// <summary>Chunks returned by search_docs since the last <see cref="ResetSources"/>; the CLI shows them on /sources.</summary>
+    public IReadOnlyList<SourceRef> LastSources => _sources;
+
+    public void ResetSources() => _sources.Clear();
+
+    public async Task<string> DispatchAsync(string toolName, JsonElement input, CancellationToken ct)
+    {
+        try
+        {
+            object result = toolName switch
+            {
+                ToolSchemas.FindComponents => FindComponents(input),
+                ToolSchemas.GetComponent => GetComponent(input),
+                ToolSchemas.CheckCompatibility => CheckCompatibility(input),
+                ToolSchemas.EstimateBuild => EstimateBuild(input),
+                ToolSchemas.SearchDocs => await SearchDocsAsync(input, ct),
+                _ => new { error = $"unknown tool '{toolName}'" },
+            };
+            return JsonSerializer.Serialize(result, ToolJson.Options);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Any failure (bad arguments, Qdrant/Vertex down, ...) is reported to the model instead of breaking the loop.
+            return JsonSerializer.Serialize(new { error = $"{toolName}: {e.Message}" }, ToolJson.Options);
+        }
+    }
+
+    /// <summary>True when a dispatch result is the error envelope, so the caller can flag the tool_result.</summary>
+    public static bool IsErrorResult(string resultJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(resultJson);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out _);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private object FindComponents(JsonElement input)
+    {
+        var query = new ComponentQuery(
+            Type: Arg.Enum<ComponentType>(input, "type") ?? throw new ArgumentException("'type' is required"),
+            NameContains: Arg.String(input, "nameContains"),
+            MaxWeightGrams: Arg.Double(input, "maxWeightGrams"),
+            VideoSystem: Arg.Enum<VideoSystem>(input, "videoSystem"),
+            FrequencyBand: Arg.Enum<FrequencyBand>(input, "frequencyBand"),
+            Protocol: Arg.String(input, "protocol"),
+            Cells: Arg.Int(input, "cells"));
+
+        var results = catalog.Find(query).Select(c => new
+        {
+            id = c.Id, name = c.Name, type = c.Type, weightGrams = c.WeightGrams, keySpecs = KeySpecs(c),
+        }).ToList();
+
+        return results.Count > 0
+            ? new { results }
+            : new { results, hint = "No catalog match; try other filters, or search_docs with docType=guide for general advice" };
+    }
+
+    private object GetComponent(JsonElement input)
+    {
+        var id = Arg.String(input, "id") ?? throw new ArgumentException("'id' is required");
+        return catalog.Get(id) is { } component ? component : new { error = $"component '{id}' not found in catalog" };
+    }
+
+    private object CheckCompatibility(JsonElement input)
+    {
+        var (parts, unknownIds) = ResolveParts(input);
+        return new { issues = CompatibilityChecker.Check(parts), unknownIds };
+    }
+
+    private object EstimateBuild(JsonElement input)
+    {
+        var (parts, unknownIds) = ResolveParts(input);
+        var estimate = BuildEstimator.Estimate(parts,
+            payloadG: Arg.Double(input, "payloadG") ?? 0,
+            preset: Arg.Enum<MissionPreset>(input, "missionPreset"),
+            cruiseSpeedKmh: Arg.Double(input, "cruiseSpeedKmh"));
+        return unknownIds.Count == 0 ? estimate : new { estimate, unknownIds };
+    }
+
+    private async Task<object> SearchDocsAsync(JsonElement input, CancellationToken ct)
+    {
+        var query = Arg.String(input, "query") ?? throw new ArgumentException("'query' is required");
+        var docType = Arg.Enum<DocType>(input, "docType");
+        var componentId = Arg.String(input, "componentId");
+        var topK = Math.Clamp(Arg.Int(input, "topK") ?? DefaultTopK, 1, MaxTopK);
+
+        var vector = await embedder.EmbedQueryAsync(query, ct);
+        var hits = await docStore.SearchAsync(vector, docType, componentId, topK, ct);
+        _sources.AddRange(hits.Select(h => new SourceRef(h.Chunk.Source, h.Chunk.Page, h.Chunk.ComponentId)));
+
+        var results = hits.Select(h => new
+        {
+            text = h.Chunk.Text, source = h.Chunk.Source, page = h.Chunk.Page, componentId = h.Chunk.ComponentId,
+            docType = h.Chunk.DocType, score = Math.Round(h.Score, 3),
+        }).ToList();
+
+        return results.Count > 0
+            ? new { results }
+            : new { results, hint = "No documents matched; the part may not be ingested. Say so instead of guessing." };
+    }
+
+    private (List<PartQty> Parts, List<string> UnknownIds) ResolveParts(JsonElement input)
+    {
+        if (!input.TryGetProperty("parts", out var partsElement) || partsElement.ValueKind != JsonValueKind.Array)
+            throw new ArgumentException("'parts' must be an array of {id, qty}");
+
+        var parts = new List<PartQty>();
+        var unknown = new List<string>();
+        foreach (var item in partsElement.EnumerateArray())
+        {
+            var id = Arg.String(item, "id") ?? throw new ArgumentException("part without 'id'");
+            var qty = Math.Max(1, Arg.Int(item, "qty") ?? 1);
+            if (catalog.Get(id) is { } component) parts.Add(new PartQty(component, qty));
+            else unknown.Add(id);
+        }
+        return (parts, unknown);
+    }
+
+    private static string KeySpecs(Component c)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        var specs = new List<string>();
+        if (c.UartCount is { } u) specs.Add($"{u} UART");
+        if (c.CellsMin is { } min && c.CellsMax is { } max) specs.Add(min == max ? $"{min}S" : $"{min}–{max}S");
+        if (c.ServoOutputs is { } s) specs.Add($"{s} servo out");
+        if (c.BecOutputs.Count > 0) specs.Add("BEC " + string.Join("/", c.BecOutputs.Select(b => b.Voltage.ToString("0.#", ci) + "V")));
+        if (c.VideoSystem != VideoSystem.None) specs.Add(c.VideoSystem.ToString());
+        if (c.FrequencyBand is { } band) specs.Add(band.ToString().Replace("Band", "").Replace('_', '.'));
+        if (c.OutputPowerMw is { } mw) specs.Add($"{mw} mW");
+        if (c.Protocols.Count > 0) specs.Add(string.Join("/", c.Protocols));
+        if (c.CapacityMah is { } mah) specs.Add($"{mah} mAh {c.Chemistry}");
+        if (c.Kv is { } kv) specs.Add($"KV{kv}");
+        if (c.MaxThrustG is { } thrust) specs.Add($"{thrust.ToString("0", ci)} g thrust");
+        if (c.WingspanMm is { } span) specs.Add($"{span.ToString("0", ci)} mm span");
+        if (c.WingAreaDm2 is { } area) specs.Add($"{area.ToString("0.#", ci)} dm²");
+        if (c.MaxTakeoffWeightG is { } mtow) specs.Add($"MTOW {mtow.ToString("0", ci)} g");
+        return string.Join(", ", specs);
+    }
+
+    /// <summary>Lenient argument readers: a missing property and an explicit null both mean "not given".</summary>
+    private static class Arg
+    {
+        public static string? String(JsonElement e, string name) =>
+            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+        public static double? Double(JsonElement e, string name) =>
+            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+
+        public static int? Int(JsonElement e, string name) =>
+            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? (int)Math.Round(v.GetDouble()) : null;
+
+        public static TEnum? Enum<TEnum>(JsonElement e, string name) where TEnum : struct, System.Enum
+        {
+            var text = String(e, name);
+            if (text is null) return null;
+            return System.Enum.TryParse<TEnum>(text, ignoreCase: true, out var value)
+                ? value
+                : throw new ArgumentException($"'{text}' is not a valid {typeof(TEnum).Name}; expected one of {string.Join(", ", System.Enum.GetNames<TEnum>())}");
+        }
+    }
+}
+
+/// <summary>JSON convention for tool results: camelCase, enums as names, nulls written (unknown is information), compact.</summary>
+public static class ToolJson
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+        Converters = { new JsonStringEnumConverter() },
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+}

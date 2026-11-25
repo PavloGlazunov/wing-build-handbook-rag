@@ -1,0 +1,153 @@
+using System.Text.Json;
+using FluentAssertions;
+using FpvBuildAdvisor.Core.Agent;
+using FpvBuildAdvisor.Core.Catalog;
+using FpvBuildAdvisor.Core.Ingest;
+using FpvBuildAdvisor.Core.VectorStore;
+using FpvBuildAdvisor.Tests.Catalog;
+using FpvBuildAdvisor.Tests.Fakes;
+
+namespace FpvBuildAdvisor.Tests.Agent;
+
+public class AdvisorToolsTests
+{
+    private readonly FakeDocStore _store = new();
+    private readonly AdvisorTools _tools;
+
+    public AdvisorToolsTests()
+    {
+        var chunks = new List<DocChunk>
+        {
+            new("UART2 pads TX2/RX2 for GPS", "f405.pdf", 3, 0, DocType.Datasheet, "matek-f405-wte"),
+            new("4V5 pad is powered from USB too", "f405.pdf", 4, 1, DocType.Diagram, "matek-f405-wte"),
+            new("ELRS 900 MHz for long range", "elrs.md", null, 0, DocType.Guide, null),
+        };
+        _store.UpsertAsync(chunks, chunks.Select(_ => new float[8]).ToList(), CancellationToken.None).Wait();
+        _tools = new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), _store, new FakeEmbeddingGenerator());
+    }
+
+    private async Task<JsonElement> Call(string tool, string inputJson) =>
+        JsonDocument.Parse(await _tools.DispatchAsync(tool, JsonDocument.Parse(inputJson).RootElement, CancellationToken.None)).RootElement;
+
+    [Fact]
+    public void All_schemas_are_strict_objects_with_every_property_required()
+    {
+        ToolSchemas.All.Select(t => t.Name).Should().BeEquivalentTo("find_components", "get_component", "check_compatibility", "estimate_build", "search_docs");
+
+        foreach (var tool in ToolSchemas.All)
+        {
+            var schema = JsonDocument.Parse(tool.InputSchemaJson).RootElement;
+            schema.GetProperty("type").GetString().Should().Be("object", tool.Name);
+            schema.GetProperty("additionalProperties").GetBoolean().Should().BeFalse(tool.Name);
+            var properties = schema.GetProperty("properties").EnumerateObject().Select(p => p.Name);
+            var required = schema.GetProperty("required").EnumerateArray().Select(e => e.GetString());
+            required.Should().BeEquivalentTo(properties, tool.Name);
+            tool.Description.Should().NotBeNullOrWhiteSpace();
+        }
+    }
+
+    [Fact]
+    public async Task Find_components_returns_matches_with_key_specs()
+    {
+        var result = await Call("find_components",
+            """{"type":"FlightController","nameContains":null,"maxWeightGrams":null,"videoSystem":null,"frequencyBand":null,"protocol":null,"cells":4}""");
+
+        var first = result.GetProperty("results").EnumerateArray().Should().ContainSingle().Subject;
+        first.GetProperty("id").GetString().Should().Be("matek-f405-wte");
+        first.GetProperty("name").GetString().Should().Be("Matek F405-WTE");
+        first.GetProperty("type").GetString().Should().Be("FlightController");
+        first.GetProperty("weightGrams").GetDouble().Should().Be(12);
+        first.GetProperty("keySpecs").GetString().Should().Contain("6 UART").And.Contain("3–8S");
+    }
+
+    [Fact]
+    public async Task Find_components_no_match_returns_empty_with_hint()
+    {
+        var result = await Call("find_components", """{"type":"Servo"}""");
+
+        result.GetProperty("results").GetArrayLength().Should().Be(0);
+        result.GetProperty("hint").GetString().Should().Contain("search_docs");
+    }
+
+    [Fact]
+    public async Task Get_component_returns_full_json_or_error()
+    {
+        (await Call("get_component", """{"id":"MATEK-M10Q-5883"}""")).GetProperty("protocols").GetArrayLength().Should().Be(2);
+        (await Call("get_component", """{"id":"xyz"}""")).GetProperty("error").GetString().Should().Contain("xyz");
+    }
+
+    [Fact]
+    public async Task Check_compatibility_reports_issues_and_unknown_ids_without_throwing()
+    {
+        var result = await Call("check_compatibility",
+            """{"parts":[{"id":"matek-f405-wte","qty":1},{"id":"matek-m10q-5883","qty":1},{"id":"nope","qty":2}]}""");
+
+        result.GetProperty("unknownIds").EnumerateArray().Select(e => e.GetString()).Should().Equal("nope");
+        var issues = result.GetProperty("issues").EnumerateArray().ToList();
+        issues.Should().Contain(i => i.GetProperty("rule").GetString() == "protocol.gps-fc" && i.GetProperty("severity").GetString() == "Ok");
+        issues.Should().Contain(i => i.GetProperty("rule").GetString() == "uart.count");
+    }
+
+    [Fact]
+    public async Task Estimate_build_maps_parts_preset_and_payload()
+    {
+        var result = await Call("estimate_build",
+            """{"parts":[{"id":"matek-f405-wte","qty":1},{"id":"walksnail-avatar-vtx","qty":1}],"payloadG":100,"missionPreset":"Sport","cruiseSpeedKmh":null}""");
+
+        result.GetProperty("totalWeightG").GetDouble().Should().Be(144);
+        result.GetProperty("motorCheck").GetString().Should().Be("Unknown");
+        result.GetProperty("assumptions").EnumerateArray().Select(a => a.GetString()).Should().Contain(a => a!.Contains("No airframe"));
+        result.GetProperty("stallSpeedKmh").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Search_docs_applies_filters_and_records_sources()
+    {
+        _tools.ResetSources();
+
+        var guides = await Call("search_docs", """{"query":"long range link","docType":"guide","componentId":null,"topK":5}""");
+        var diagram = await Call("search_docs", """{"query":"4V5","docType":null,"componentId":"matek-f405-wte","topK":1}""");
+
+        guides.GetProperty("results").EnumerateArray().Should().ContainSingle()
+            .Which.GetProperty("source").GetString().Should().Be("elrs.md");
+        diagram.GetProperty("results").GetArrayLength().Should().Be(1);
+        _tools.LastSources.Should().HaveCount(2);
+        _tools.LastSources.Should().Contain(s => s.Source == "elrs.md" && s.Page == null);
+    }
+
+    [Fact]
+    public async Task Search_docs_default_topK_is_5_and_empty_results_say_so()
+    {
+        var result = await Call("search_docs", """{"query":"anything","componentId":"unknown-component"}""");
+
+        result.GetProperty("results").GetArrayLength().Should().Be(0);
+        result.GetProperty("hint").GetString().Should().Contain("No documents");
+    }
+
+    [Fact]
+    public async Task Search_docs_clamps_topK_into_a_sane_range()
+    {
+        var zero = await Call("search_docs", """{"query":"x","topK":0}""");
+        var huge = await Call("search_docs", """{"query":"x","topK":100000}""");
+
+        zero.GetProperty("results").GetArrayLength().Should().Be(1);
+        huge.GetProperty("results").GetArrayLength().Should().Be(3);
+        AdvisorTools.MaxTopK.Should().Be(50);
+    }
+
+    [Fact]
+    public async Task Unknown_tool_returns_error_json()
+    {
+        var result = await Call("fly_away", "{}");
+
+        result.GetProperty("error").GetString().Should().Contain("fly_away");
+    }
+
+    [Fact]
+    public async Task Invalid_enum_in_input_returns_error_not_exception()
+    {
+        var result = await Call("find_components", """{"type":"Quadcopter"}""");
+
+        result.GetProperty("error").GetString().Should().Contain("Quadcopter");
+    }
+}

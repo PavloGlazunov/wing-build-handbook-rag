@@ -43,7 +43,7 @@ public static partial class WiringPlanner
         {
             warnings.Add($"{fc.Name} has no pinout in the catalog: its pad names are unknown, so no wiring can be planned");
             unassigned.AddRange(devices.Select(d => new UnassignedPeripheral(d.Label, $"{fc.Name} pinout unknown")));
-            return new WiringPlan(connections, warnings, unassigned);
+            return new WiringPlan(connections, warnings, unassigned, fc.Name);
         }
 
         var ci = CultureInfo.InvariantCulture;
@@ -124,7 +124,7 @@ public static partial class WiringPlanner
         if (outOfScope)
             warnings.Add("Servo, ESC-signal and video wiring (servo outputs, ESC signal, VID and camera pads) is not planned; see the flight controller's datasheet");
 
-        return new WiringPlan(connections, warnings, unassigned);
+        return new WiringPlan(connections, warnings, unassigned, fc.Name);
     }
 
     /// <summary>Wired parts, one entry per unit, receiver first and GPS second so they get the lowest UARTs.</summary>

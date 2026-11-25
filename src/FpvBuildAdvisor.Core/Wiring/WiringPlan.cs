@@ -12,4 +12,5 @@ public sealed record UnassignedPeripheral(string Device, string Reason);
 public sealed record WiringPlan(
     IReadOnlyList<WireConnection> Connections,
     IReadOnlyList<string> Warnings,
-    IReadOnlyList<UnassignedPeripheral> Unassigned);
+    IReadOnlyList<UnassignedPeripheral> Unassigned,
+    string? FlightController = null);

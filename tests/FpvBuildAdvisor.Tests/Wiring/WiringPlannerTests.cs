@@ -7,8 +7,8 @@ namespace FpvBuildAdvisor.Tests.Wiring;
 
 public class WiringPlannerTests
 {
-    private static PinoutPad Pad(string label, PinFunction function, string group = "", double? volts = null, string note = "") =>
-        new(label, function, group, volts, note);
+    private static PinoutPad Pad(string label, PinFunction function, string group = "", double? volts = null, string note = "", string suggestedFor = "") =>
+        new(label, function, group, volts, note, suggestedFor);
 
     private static Pinout Verified(params PinoutPad[] pads) => new(true, pads);
 
@@ -260,6 +260,63 @@ public class WiringPlannerTests
         Find(plan, "Baro", "SDA").Target.Should().Be("DA");
         Find(plan, "GPS", "DA").Target.Should().Be("DA");
         plan.Warnings.Should().NotContain(w => w.Contains("I2C"));
+    }
+
+    private static Component FcWithGpsOnUart5() => Fc(Verified([.. Uart(1), .. Uart(2), Pad("Tx5", PinFunction.UartTx, "UART5", suggestedFor: "Gps"),
+        Pad("Rx5", PinFunction.UartRx, "UART5", suggestedFor: "Gps"), Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)]));
+
+    [Fact]
+    public void A_gps_takes_the_uart_the_controller_suggests_for_gps_and_the_others_keep_the_lowest()
+    {
+        var plan = WiringPlanner.Plan([X(FcWithGpsOnUart5()), X(Gps()), X(Rx()), X(Vtx())]);
+
+        Find(plan, "RX", "TX").Target.Should().Be("Rx1");
+        Find(plan, "GPS", "TX").Target.Should().Be("Rx5");
+        Find(plan, "GPS", "RX").Target.Should().Be("Tx5");
+        Find(plan, "VTX", "DATA").Target.Should().Be("Tx2");
+        plan.Unassigned.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_suggestion_for_another_kind_of_part_is_ignored()
+    {
+        var fc = Fc(Verified([.. Uart(1), Pad("Tx5", PinFunction.UartTx, "UART5", suggestedFor: "Vtx"), Pad("Rx5", PinFunction.UartRx, "UART5", suggestedFor: "Vtx"),
+            Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)]));
+
+        var plan = WiringPlanner.Plan([X(fc), X(Gps())]);
+
+        Find(plan, "GPS", "TX").Target.Should().Be("Rx1");
+    }
+
+    [Fact]
+    public void A_second_gps_falls_back_to_the_lowest_free_uart_when_the_suggested_one_is_taken()
+    {
+        var plan = WiringPlanner.Plan([X(FcWithGpsOnUart5()), X(Gps(), qty: 2)]);
+
+        Find(plan, "GPS #1", "TX").Target.Should().Be("Rx5");
+        Find(plan, "GPS #2", "TX").Target.Should().Be("Rx1");
+    }
+
+    [Fact]
+    public void A_receiver_does_not_take_the_uart_reserved_for_gps_even_when_it_is_the_lowest()
+    {
+        var fc = Fc(Verified([Pad("Tx1", PinFunction.UartTx, "UART1", suggestedFor: "Gps"), Pad("Rx1", PinFunction.UartRx, "UART1", suggestedFor: "Gps"),
+            .. Uart(2), Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)]));
+
+        var plan = WiringPlanner.Plan([X(fc), X(Rx()), X(Gps())]);
+
+        Find(plan, "RX", "TX").Target.Should().Be("Rx2");
+        Find(plan, "GPS", "TX").Target.Should().Be("Rx1");
+    }
+
+    [Fact]
+    public void The_suggested_uart_is_not_wasted_when_there_are_more_peripherals_than_uarts()
+    {
+        // 2 UARTs + a GPS-suggested UART5 = 3 pairs for rx, gps and vtx; nothing may be left unassigned.
+        var plan = WiringPlanner.Plan([X(FcWithGpsOnUart5()), X(Rx()), X(Gps()), X(Vtx())]);
+
+        plan.Unassigned.Should().BeEmpty();
+        plan.Warnings.Should().NotContain(w => w.Contains("UART pad pairs"));
     }
 
     [Fact]

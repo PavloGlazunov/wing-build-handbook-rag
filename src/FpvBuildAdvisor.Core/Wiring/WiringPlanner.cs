@@ -7,7 +7,8 @@ namespace FpvBuildAdvisor.Core.Wiring;
 
 /// <summary>
 /// Deterministic wiring plan from catalog pinouts. UART peripherals take the flight controller's UART pad pairs in order
-/// of UART number, receiver first and GPS second; a device's TX goes to the controller's RX pad and the other way round.
+/// of UART number, receiver first and GPS second, except that a pair the pinout suggests for a kind of part (the UART that
+/// firmware assigns to GPS by default) goes to that kind of part; a device's TX goes to the controller's RX pad and the other way round.
 /// Power goes to a controller pad of the matching voltage, battery-powered parts to the battery or PDB. Any UART works in
 /// iNav and ArduPlane once its function is set in the ports tab, so the UART choice is a suggestion, not a requirement.
 /// Servo, ESC-signal and video wiring is not planned. I2C devices share the controller's first I2C pad pair.
@@ -19,7 +20,11 @@ public static partial class WiringPlanner
 
     private sealed record Device(string Label, Component Component);
 
-    private sealed record UartPair(string Name, PinoutPad Tx, PinoutPad Rx, int? Number);
+    private sealed record UartPair(string Name, PinoutPad Tx, PinoutPad Rx, int? Number)
+    {
+        /// <summary>The kind of part the datasheet intends this UART for, from either pad; empty when it names none.</summary>
+        public string SuggestedFor => !string.IsNullOrWhiteSpace(Tx.SuggestedFor) ? Tx.SuggestedFor : Rx.SuggestedFor;
+    }
 
     private static readonly ComponentType[] WiredTypes =
         [ComponentType.Receiver, ComponentType.Gps, ComponentType.Vtx, ComponentType.Camera, ComponentType.Esc, ComponentType.Other];
@@ -62,10 +67,21 @@ public static partial class WiringPlanner
             warnings.Add($"{uartDevices.Count} UART peripherals but the {fc.Name} pinout lists only {pairs.Count} UART pad pairs");
 
         var pairByDevice = new Dictionary<Device, UartPair>();
+        var freePairs = pairs.ToList();
+        var wantedTypes = uartDevices.Select(d => d.Component.Type.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var device in uartDevices)
         {
-            if (pairByDevice.Count < pairs.Count) pairByDevice[device] = pairs[pairByDevice.Count];
-            else unassigned.Add(new UnassignedPeripheral(device.Label, $"no free UART on {fc.Name}"));
+            // The pair suggested for this kind of part, else the lowest pair not reserved for a kind that is in the build, else the lowest.
+            var pair = freePairs.FirstOrDefault(p => p.SuggestedFor.Equals(device.Component.Type.ToString(), StringComparison.OrdinalIgnoreCase))
+                       ?? freePairs.FirstOrDefault(p => !wantedTypes.Contains(p.SuggestedFor))
+                       ?? freePairs.FirstOrDefault();
+            if (pair is null)
+            {
+                unassigned.Add(new UnassignedPeripheral(device.Label, $"no free UART on {fc.Name}"));
+                continue;
+            }
+            freePairs.Remove(pair);
+            pairByDevice[device] = pair;
         }
 
         var fcPowerPads = fcPads.Where(p => p is { Function: PinFunction.Power, VoltageV: not null }).ToList();

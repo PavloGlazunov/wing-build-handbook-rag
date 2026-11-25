@@ -7,7 +7,8 @@ public enum PinFunction { UartTx, UartRx, Power, Ground, Pwm, I2cSda, I2cScl, Vi
 /// <param name="Group">Peripheral group the pad belongs to, e.g. "UART5" or "I2C"; empty when none is printed.</param>
 /// <param name="VoltageV">Voltage printed for a power pad; null when not printed or selectable.</param>
 /// <param name="Note">Short remark from the datasheet, e.g. "also supplied via USB"; empty when none.</param>
-public sealed record PinoutPad(string Label, PinFunction Function, string Group = "", double? VoltageV = null, string Note = "");
+/// <param name="SuggestedFor">Name of the <see cref="ComponentType"/> the datasheet intends this UART for (e.g. "Gps" for the pair that firmware assigns to GPS by default); empty when it names none. Hand-set, the extractor leaves it empty.</param>
+public sealed record PinoutPad(string Label, PinFunction Function, string Group = "", double? VoltageV = null, string Note = "", string SuggestedFor = "");
 
 /// <summary>
 /// Pads of one component, extracted from its datasheet transcription. <see cref="Verified"/> stays false until a

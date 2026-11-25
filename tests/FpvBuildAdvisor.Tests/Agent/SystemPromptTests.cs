@@ -38,4 +38,13 @@ public class SystemPromptTests
         SystemPrompt.Text.Should().ContainEquivalentOf("mermaid");
         SystemPrompt.Text.Should().ContainEquivalentOf("not verified");
     }
+
+    [Fact]
+    public void System_prompt_sends_supply_voltage_questions_to_the_catalog_before_saying_unknown()
+    {
+        // A real answer said "I did not check whether the GPS accepts 4.4-4.8 V" although the catalog lists 4-9 V.
+        SystemPrompt.Text.Should().ContainEquivalentOf("supply range");
+        SystemPrompt.Text.Should().MatchRegex(@"(?s)get_component.{0,200}supply range|supply range.{0,200}get_component");
+        SystemPrompt.Text.Should().ContainEquivalentOf("or from get_component");
+    }
 }

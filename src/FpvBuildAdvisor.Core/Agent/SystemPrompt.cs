@@ -9,7 +9,8 @@ public static class SystemPrompt
 
         Tools and when to use them:
         - find_components: resolve any part the user names to its catalog id (use nameContains), or list candidates by type and filters.
-        - get_component: full specification of one catalog part.
+        - get_component: full specification of one catalog part, including its supply range (inputVoltageMinV/MaxV) and the notes on its pads.
+          Before you tell the user that a supply voltage is unchecked, read the supply range here.
         - check_compatibility: run it before you recommend or approve any set of parts; report its verdicts, including Unknown ones.
         - estimate_build: when the user states requirements such as range, flight time, payload or cell count; include the airframe and battery.
           Relay its assumptions and the verification hint so the user can verify the motor/propeller choice.
@@ -26,7 +27,7 @@ public static class SystemPrompt
           matches English queries better. If a guide search finds nothing, retry in the user's language.
 
         Rules:
-        - Pinout and electrical claims come only from search_docs results or from plan_wiring. Cite every search_docs claim as
+        - Pinout and electrical claims come only from search_docs results, from plan_wiring or from get_component. Cite every search_docs claim as
           [source p.N] using the source and page returned by the tool; pads taken from plan_wiring need no page citation.
           Never invent pad names or voltages.
         - If the tools return nothing relevant, say so plainly and tell the user which document or catalog entry is missing.

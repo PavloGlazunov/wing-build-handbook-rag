@@ -188,7 +188,7 @@ public static partial class WiringPlanner
     private static List<UartPair> UartPairs(IReadOnlyList<PinoutPad> pads) =>
         pads.Where(p => p.Function is PinFunction.UartTx or PinFunction.UartRx)
             .GroupBy(GroupKey)
-            .Select(g => (Key: g.Key, Tx: g.FirstOrDefault(p => p.Function == PinFunction.UartTx), Rx: g.FirstOrDefault(p => p.Function == PinFunction.UartRx)))
+            .Select(g => (Key: g.Key, Tx: Pick(g, PinFunction.UartTx, g.Key), Rx: Pick(g, PinFunction.UartRx, g.Key)))
             .Where(g => g.Tx is not null && g.Rx is not null && UartGroup().IsMatch(g.Key))
             .Select(g =>
             {
@@ -199,6 +199,18 @@ public static partial class WiringPlanner
             })
             .OrderBy(p => p.Number ?? int.MaxValue)
             .ToList();
+
+    /// <summary>
+    /// A group can hold several pads of one function (Rx2 and an inverted Sbus pad on the same UART2 line). The pad named
+    /// after the group's number wins, so the choice does not depend on the order of the pads in the catalog.
+    /// </summary>
+    private static PinoutPad? Pick(IEnumerable<PinoutPad> group, PinFunction function, string groupKey)
+    {
+        var groupNumber = Digits().Match(groupKey) is { Success: true } m ? m.Value : null;
+        return group.Where(p => p.Function == function)
+            .OrderBy(p => groupNumber is not null && Digits().Match(p.Label) is { Success: true } d && d.Value == groupNumber ? 0 : 1)
+            .FirstOrDefault();
+    }
 
     private static string GroupKey(PinoutPad pad) =>
         !string.IsNullOrWhiteSpace(pad.Group) ? pad.Group.Trim().ToUpperInvariant()

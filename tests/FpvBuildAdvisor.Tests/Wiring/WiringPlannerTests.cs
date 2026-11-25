@@ -207,6 +207,18 @@ public class WiringPlannerTests
     }
 
     [Fact]
+    public void An_inverted_sbus_pad_listed_before_the_numbered_rx_pad_is_not_chosen()
+    {
+        // The F405-WTE lists "Sbus" (UART2 RX through an inverter) in the UART2 group next to Rx2.
+        var fc = Fc(Verified(Pad("Tx2", PinFunction.UartTx, "UART2"), Pad("Sbus", PinFunction.UartRx, "UART2", note: "UART2_RX + inverter"),
+            Pad("Rx2", PinFunction.UartRx, "UART2"), Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)));
+
+        var plan = WiringPlanner.Plan([X(fc), X(Gps())]);
+
+        Find(plan, "GPS", "TX").Target.Should().Be("Rx2");
+    }
+
+    [Fact]
     public void Two_units_of_a_part_are_numbered_and_each_gets_its_own_uart()
     {
         var plan = WiringPlanner.Plan([X(Fc(null)), X(Gps(), qty: 2)]);

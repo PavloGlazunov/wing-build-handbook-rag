@@ -6,19 +6,23 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace FpvBuildAdvisor.Cli.Commands;
 
-/// <summary>eval [path/to/questions.jsonl] — runs each case through a fresh conversation and prints pass/fail.</summary>
+/// <summary>eval [path/to/questions.jsonl] [--only id1,id2] — runs each case through a fresh conversation and prints pass/fail.</summary>
 public static class EvalCommand
 {
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, CancellationToken ct)
     {
-        var path = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--")) ?? Path.Combine("eval", "questions.jsonl");
+        // The value after --only is not the file path.
+        var path = args.Skip(1).Where((a, i) => !a.StartsWith("--") && (i == 0 || args[i] != "--only"))
+                       .FirstOrDefault() ?? Path.Combine("eval", "questions.jsonl");
         if (!File.Exists(path))
         {
             Console.Error.WriteLine($"eval file not found: {path}");
             return 2;
         }
 
-        var cases = EvalCase.ParseJsonl(await File.ReadAllTextAsync(path, ct));
+        var only = args.SkipWhile(a => a != "--only").Skip(1).FirstOrDefault();
+        var cases = EvalCase.Filter(EvalCase.ParseJsonl(await File.ReadAllTextAsync(path, ct)),
+            only is null ? [] : only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         var tools = services.GetRequiredService<AdvisorTools>();
         var client = services.GetRequiredService<Lazy<AnthropicClient>>().Value;
         var options = services.GetRequiredService<ClaudeOptions>();

@@ -17,7 +17,7 @@ if (command is null or "--help" or "-h")
           extract-pinouts [--component <id>] [--force]  add pads to catalog files from the cached datasheet transcriptions
           search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid]
           chat                                      interactive advisor
-          eval                                      run eval/questions.jsonl
+          eval [--only id1,id2]                     run eval/questions.jsonl (all cases, or just the named ones to save money)
           eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams]  recall@k and MRR of search on eval/retrieval.jsonl (no Claude calls)
 
         Configuration: src/FpvBuildAdvisor.Cli/appsettings.json, user secrets, environment variables.
@@ -45,7 +45,7 @@ catch (OperationCanceledException)
     Console.Error.WriteLine("cancelled");
     return 130;
 }
-catch (Exception e) when (e is InvalidOperationException or InvalidDataException or HttpRequestException or Grpc.Core.RpcException)
+catch (Exception e) when (e is InvalidOperationException or InvalidDataException or ArgumentException or HttpRequestException or Grpc.Core.RpcException)
 {
     // Configuration and connectivity problems (missing API key, bad catalog file, Vertex/Qdrant unreachable)
     // are reported without a stack trace.

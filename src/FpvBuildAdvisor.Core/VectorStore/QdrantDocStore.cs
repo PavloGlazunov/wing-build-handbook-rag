@@ -56,7 +56,7 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
                 Vectors = new Dictionary<string, Vector>
                 {
                     [DenseVector] = vector,
-                    [SparseVectorName] = new Vector { Data = { sparse.Values }, Indices = new SparseIndices { Data = { sparse.Indices } } },
+                    [SparseVectorName] = new Vector { Sparse = new Qdrant.Client.Grpc.SparseVector { Values = { sparse.Values }, Indices = { sparse.Indices } } },
                 },
             };
             point.Payload[TextKey] = chunk.Text;

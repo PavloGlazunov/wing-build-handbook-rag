@@ -32,8 +32,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IDocStore>(sp => new QdrantDocStore(sp.GetRequiredService<QdrantOptions>()));
         services.AddSingleton(new TextChunker());
 
-        // Claude is created on first use so md-only ingest and search work without an API key.
-        services.AddSingleton(new Lazy<AnthropicClient>(() => ClaudeClientFactory.Create(config[ClaudeClientFactory.ConfigurationKey])));
+        // Claude is created on first use so md-only ingest and search work without Claude credentials.
+        services.AddSingleton(sp => new Lazy<AnthropicClient>(() => ClaudeClientFactory.Create(
+            sp.GetRequiredService<ClaudeOptions>(), sp.GetRequiredService<VertexOptions>().ProjectId, config[ClaudeClientFactory.ConfigurationKey])));
         services.AddSingleton(sp =>
         {
             var client = sp.GetRequiredService<Lazy<AnthropicClient>>();

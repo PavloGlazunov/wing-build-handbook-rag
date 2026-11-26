@@ -54,12 +54,10 @@ public sealed class DiagramDescriber(string cacheDir, Func<byte[], CancellationT
     public static Func<byte[], CancellationToken, Task<string>> ClaudeDescriber(AnthropicClient client, ClaudeOptions options) =>
         async (png, ct) =>
         {
-            var response = await client.Beta.Messages.Create(new MessageCreateParams
+            var response = await client.Beta.Messages.Create(ClaudeDefaults.WithServerFallback(new MessageCreateParams
             {
                 Model = options.Model,
                 MaxTokens = ClaudeDefaults.MaxTokens,
-                Betas = [ClaudeDefaults.FallbackBeta],
-                Fallbacks = new Default(),
                 OutputConfig = new BetaOutputConfig { Effort = Effort.Medium },
                 Messages =
                 [
@@ -79,7 +77,7 @@ public sealed class DiagramDescriber(string cacheDir, Func<byte[], CancellationT
                         },
                     },
                 ],
-            }, ct);
+            }, options), ct);
 
             return string.Concat(response.Content.Select(b => b.TryPickText(out var t) ? t.Text : ""));
         };

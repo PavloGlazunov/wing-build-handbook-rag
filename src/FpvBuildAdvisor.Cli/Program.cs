@@ -22,7 +22,8 @@ if (command is null or "--help" or "-h")
           eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams]  recall@k and MRR of search on eval/retrieval.jsonl (no Claude calls)
 
         Configuration: src/FpvBuildAdvisor.Cli/appsettings.json, user secrets, environment variables.
-        Secrets: user secret Anthropic:ApiKey (or ANTHROPIC_API_KEY env var); GCP via `gcloud auth application-default login`.
+        Credentials: `gcloud auth application-default login` for embeddings and Claude on Vertex (Gcp:ProjectId, Claude:Region).
+        With Claude:Provider=Anthropic: user secret Anthropic:ApiKey (or ANTHROPIC_API_KEY env var).
         """);
     return 0;
 }

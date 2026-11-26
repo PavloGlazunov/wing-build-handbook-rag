@@ -1,3 +1,4 @@
+using Anthropic.Models.Beta.Messages;
 using FluentAssertions;
 using FpvBuildAdvisor.Core.Claude;
 
@@ -23,5 +24,44 @@ public class ClaudeClientFactoryTests
 
         act.Should().Throw<InvalidOperationException>()
             .WithMessage("*ANTHROPIC_API_KEY*").And.Message.Should().Contain("Anthropic:ApiKey");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void Vertex_without_a_gcp_project_names_the_setting(string? projectId)
+    {
+        var act = () => ClaudeClientFactory.Create(new ClaudeOptions { Provider = ClaudeProvider.Vertex }, projectId, configuredKey: null);
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*Gcp:ProjectId*");
+    }
+
+    [Fact]
+    public void Vertex_is_the_default_provider_and_uses_the_global_endpoint()
+    {
+        var options = new ClaudeOptions();
+
+        options.Provider.Should().Be(ClaudeProvider.Vertex);
+        options.Region.Should().Be("global");
+    }
+
+    private static MessageCreateParams Request() => new() { Model = "m", MaxTokens = 1, Messages = [] };
+
+    [Fact]
+    public void Server_side_fallback_is_requested_from_the_anthropic_api()
+    {
+        var request = ClaudeDefaults.WithServerFallback(Request(), new ClaudeOptions { Provider = ClaudeProvider.Anthropic });
+
+        request.Betas.Should().ContainSingle();
+        request.Fallbacks.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Vertex_gets_no_fallback_beta_because_it_does_not_offer_one()
+    {
+        var request = ClaudeDefaults.WithServerFallback(Request(), new ClaudeOptions { Provider = ClaudeProvider.Vertex });
+
+        request.Betas.Should().BeNullOrEmpty();
+        request.Fallbacks.Should().BeNull();
     }
 }

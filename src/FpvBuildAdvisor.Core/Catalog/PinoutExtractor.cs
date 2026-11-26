@@ -51,12 +51,10 @@ public sealed class PinoutExtractor(Func<string, string, CancellationToken, Task
     public static Func<string, string, CancellationToken, Task<string>> ClaudeCompleter(AnthropicClient client, ClaudeOptions options) =>
         async (system, user, ct) =>
         {
-            var response = await client.Beta.Messages.Create(new MessageCreateParams
+            var response = await client.Beta.Messages.Create(ClaudeDefaults.WithServerFallback(new MessageCreateParams
             {
                 Model = options.Model,
                 MaxTokens = ClaudeDefaults.MaxTokens,
-                Betas = [ClaudeDefaults.FallbackBeta],
-                Fallbacks = new Default(),
                 System = system,
                 OutputConfig = new BetaOutputConfig
                 {
@@ -64,7 +62,7 @@ public sealed class PinoutExtractor(Func<string, string, CancellationToken, Task
                     Format = new BetaJsonOutputFormat { Schema = PinoutSchema.AsDictionary() },
                 },
                 Messages = [new BetaUserMessageParam { Content = user }],
-            }, ct);
+            }, options), ct);
 
             return string.Concat(response.Content.Select(b => b.TryPickText(out var t) ? t.Text : ""));
         };

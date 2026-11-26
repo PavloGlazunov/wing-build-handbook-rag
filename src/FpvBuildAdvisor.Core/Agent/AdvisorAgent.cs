@@ -153,12 +153,10 @@ public sealed class AdvisorAgent(
         return "[stopped: too many tool rounds without a final answer]";
     }
 
-    private MessageCreateParams BuildParams() => new()
+    private MessageCreateParams BuildParams() => ClaudeDefaults.WithServerFallback(new()
     {
         Model = options.Model,
         MaxTokens = ClaudeDefaults.MaxTokens,
-        Betas = [ClaudeDefaults.FallbackBeta],
-        Fallbacks = new Default(),
         OutputConfig = new BetaOutputConfig { Effort = Effort.Medium },
         // Top-level breakpoint lands on the last message, so each tool round and each later turn reads the
         // history already sent from cache instead of paying for it again.
@@ -169,7 +167,7 @@ public sealed class AdvisorAgent(
         },
         Tools = _toolDefinitions.ToList(),
         Messages = _history.ToList(),
-    };
+    }, options);
 
     private static (List<BetaContentBlockParam> Blocks, List<BetaToolUseBlock> ToolUses, string Text) Split(IReadOnlyList<BetaContentBlock> content)
     {

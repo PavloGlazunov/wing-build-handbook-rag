@@ -23,7 +23,8 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 | Structured outputs: datasheet text -> typed catalog JSON | `Catalog/SpecExtractor.cs` |
 | Deterministic compatibility rules and an aerodynamic build estimator | `Core/Compatibility` |
 | Wiring planner: pinouts extracted from datasheets, UART and power assignment, markdown and Mermaid output | `Core/Wiring`, `Catalog/PinoutExtractor.cs` |
-| Agentic RAG: Claude tool loop over six strict-schema tools, prompt caching, server-side fallbacks | `Core/Agent` |
+| Agentic RAG: Claude tool loop over six strict-schema tools, prompt caching | `Core/Agent` |
+| Claude on Vertex AI (one GCP project and login for embeddings and Claude) or on the Anthropic API | `Claude/ClaudeClientFactory.cs` |
 | Eval harness with language-neutral expected facts; retrieval eval (recall@k, MRR) | `Core/Eval`, `eval/questions.jsonl`, `eval/retrieval.jsonl` |
 
 ```
@@ -41,7 +42,10 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 - [Podman](https://podman.io/) for the local Qdrant container
 - A Google Cloud project with the Vertex AI API enabled and the
   [gcloud CLI](https://cloud.google.com/sdk/docs/install); run `gcloud auth application-default login`
-- An Anthropic API key, in user secrets (`Anthropic:ApiKey`) or the `ANTHROPIC_API_KEY` environment variable
+- Claude, by default on Vertex AI in the same project: enable the Claude model in
+  [Model Garden](https://console.cloud.google.com/vertex-ai/model-garden) and check its quota. No extra credentials,
+  the same Application Default Credentials are used. To use the Anthropic API instead, set `Claude:Provider` to
+  `Anthropic` and put an API key in user secrets (`Anthropic:ApiKey`) or the `ANTHROPIC_API_KEY` environment variable
 
 ## Setup
 
@@ -51,9 +55,14 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 
 # 2. Configuration (never commit secrets)
 dotnet user-secrets set "Gcp:ProjectId" "<your-gcp-project>" --project src/FpvBuildAdvisor.Cli
-dotnet user-secrets set "Anthropic:ApiKey" "sk-ant-..." --project src/FpvBuildAdvisor.Cli
+#    Claude runs on Vertex AI in that project (Claude:Region, default "global"). If Model Garden lists the model
+#    under another id, set Claude:Model to it.
+#    Anthropic API instead of Vertex:
+#      dotnet user-secrets set "Claude:Provider" "Anthropic" --project src/FpvBuildAdvisor.Cli
+#      dotnet user-secrets set "Anthropic:ApiKey" "sk-ant-..." --project src/FpvBuildAdvisor.Cli
 #    ANTHROPIC_API_KEY, when set, takes precedence. Prefer user secrets if you also run Claude Code:
 #    a global ANTHROPIC_API_KEY makes Claude Code use that key instead of your subscription login.
+#    Server-side fallback on refusals is requested only from the Anthropic API; Vertex does not offer it.
 
 # 3. Corpus (file list in data/sources.md): put manufacturer manuals under data/datasheets/<component-folder>/ and guides under data/guides/.
 #    The folder name becomes the catalog id: "Matek F405 WTE" -> matek-f405-wte.
@@ -128,7 +137,7 @@ dotnet run --project src/FpvBuildAdvisor.Web      # http://localhost:5099
 ```
 
 A Blazor Server chat (one conversation per browser tab) over the same Core services as the CLI; it reads the same user
-secrets, so the Anthropic key and `Gcp:ProjectId` are configured once. While Claude works the page lists each tool call as
+secrets, so `Gcp:ProjectId` (and the Anthropic key, if you use that provider) is configured once. While Claude works the page lists each tool call as
 it happens; a finished answer shows the tool calls, the retrieved sources, the grounding warning and tokens, time and
 cost. Answers are rendered from markdown with raw HTML escaped, and the wiring plan's Mermaid diagram is drawn in the
 browser (the only JavaScript in the app, Mermaid itself is loaded from a CDN). The page waits for the finished answer, as

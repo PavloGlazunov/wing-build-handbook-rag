@@ -8,3 +8,4 @@ data/**/*.pdf
 appsettings.*.local.json
 TestResults/
 demo/
+docs/

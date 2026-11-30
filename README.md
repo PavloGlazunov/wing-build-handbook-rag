@@ -265,6 +265,5 @@ src/FpvBuildAdvisor.Cli/    ingest | search | chat | eval
 src/FpvBuildAdvisor.Web/    Blazor Server chat UI
 tests/FpvBuildAdvisor.Tests
 data/                       datasheets/, guides/, catalog/ (.cache/ is git-ignored)
-docs/superpowers/           design spec and implementation plan
 podman/qdrant.ps1           local Qdrant
 ```

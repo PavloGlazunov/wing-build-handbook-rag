@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Catalog;
+﻿namespace FpvBuildAdvisor.Core.Catalog;
 
 /// <summary>
 /// Catalog filter. <see cref="Type"/> is mandatory; every other filter is ANDed. A component whose

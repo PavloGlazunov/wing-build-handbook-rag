@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using FpvBuildAdvisor.Core.Rendering;
 
 namespace FpvBuildAdvisor.Tests.Rendering;

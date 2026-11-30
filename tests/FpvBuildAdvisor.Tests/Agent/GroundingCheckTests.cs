@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using FpvBuildAdvisor.Core.Agent;
 using FpvBuildAdvisor.Core.Ingest;
 using FpvBuildAdvisor.Core.VectorStore;

@@ -1,3 +1,4 @@
+﻿using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -8,6 +9,8 @@ public static class DeterministicGuid
 {
     private static readonly Guid Namespace = new("6f1c2a7e-3b7d-4c0a-9e2b-5d4e3c2b1a09");
 
+    [SuppressMessage("Security", "CA5350:Do Not Use Weak Cryptographic Algorithms",
+        Justification = "RFC 4122 mandates SHA-1 for version 5 UUIDs; the hash derives an id, it protects nothing.")]
     public static Guid FromString(string name)
     {
         var namespaceBytes = Namespace.ToByteArray();

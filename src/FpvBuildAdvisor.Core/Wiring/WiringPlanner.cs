@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 using FpvBuildAdvisor.Core.Catalog;
 using FpvBuildAdvisor.Core.Compatibility;
@@ -254,7 +254,11 @@ public static partial class WiringPlanner
 
     private static double? BecVoltage(PowerInput input) => input switch
     {
-        PowerInput.Bec5V => 5, PowerInput.Bec6V => 6, PowerInput.Bec9V => 9, PowerInput.Bec12V => 12, _ => null,
+        PowerInput.Bec5V => 5,
+        PowerInput.Bec6V => 6,
+        PowerInput.Bec9V => 9,
+        PowerInput.Bec12V => 12,
+        _ => null,
     };
 
     /// <summary>

@@ -1,4 +1,4 @@
-using Anthropic.Models.Beta.Messages;
+﻿using Anthropic.Models.Beta.Messages;
 
 namespace FpvBuildAdvisor.Core.Claude;
 

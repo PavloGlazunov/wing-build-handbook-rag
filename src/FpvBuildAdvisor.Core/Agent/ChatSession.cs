@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using Anthropic.Models.Beta.Messages;
 using FpvBuildAdvisor.Core.Claude;
 

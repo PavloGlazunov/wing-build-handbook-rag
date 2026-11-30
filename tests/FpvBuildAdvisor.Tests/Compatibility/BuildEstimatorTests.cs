@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using FpvBuildAdvisor.Core.Catalog;
 using FpvBuildAdvisor.Core.Compatibility;
 using static FpvBuildAdvisor.Tests.Compatibility.TestComponents;

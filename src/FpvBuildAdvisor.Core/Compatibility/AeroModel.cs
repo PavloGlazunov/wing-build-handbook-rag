@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Compatibility;
+﻿namespace FpvBuildAdvisor.Core.Compatibility;
 
 /// <summary>Level-flight state of a wing: lift and drag coefficients, drag force and the aerodynamic power it costs.</summary>
 public sealed record AeroPoint(double Cl, double Cd, double DragN, double AeroPowerW, double LiftToDrag);

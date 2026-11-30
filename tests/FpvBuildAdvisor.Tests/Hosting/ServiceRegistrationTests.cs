@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using FpvBuildAdvisor.Core;
 using FpvBuildAdvisor.Core.Agent;
 using FpvBuildAdvisor.Core.Catalog;
@@ -25,7 +25,10 @@ public class ServiceRegistrationTests
     {
         using var provider = Build(new()
         {
-            ["Data:Root"] = Path.GetTempPath(), ["Gcp:ProjectId"] = "test-project", ["Claude:Model"] = "test-model", ["Qdrant:Collection"] = "test-collection",
+            ["Data:Root"] = Path.GetTempPath(),
+            ["Gcp:ProjectId"] = "test-project",
+            ["Claude:Model"] = "test-model",
+            ["Qdrant:Collection"] = "test-collection",
         });
 
         provider.GetRequiredService<ClaudeOptions>().Model.Should().Be("test-model");

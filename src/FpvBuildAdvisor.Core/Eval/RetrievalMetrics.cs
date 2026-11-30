@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Eval;
+﻿namespace FpvBuildAdvisor.Core.Eval;
 
 /// <summary>A page of a source file. Relevance is judged per page so a labelled set survives re-chunking.</summary>
 public sealed record PageRef(string Source, int? Page);

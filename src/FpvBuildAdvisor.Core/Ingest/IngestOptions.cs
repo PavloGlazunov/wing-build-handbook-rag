@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Ingest;
+﻿namespace FpvBuildAdvisor.Core.Ingest;
 
 /// <param name="DataRoot">Folder holding datasheets/, guides/, catalog/.</param>
 /// <param name="ForceCatalog">Re-extract catalog JSON even when the file already exists.</param>

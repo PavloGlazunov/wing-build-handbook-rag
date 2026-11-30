@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using FpvBuildAdvisor.Core.Catalog;
 
 namespace FpvBuildAdvisor.Core.Compatibility;

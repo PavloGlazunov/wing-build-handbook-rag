@@ -1,4 +1,4 @@
-using FpvBuildAdvisor.Core.Ingest;
+﻿using FpvBuildAdvisor.Core.Ingest;
 
 namespace FpvBuildAdvisor.Core.VectorStore;
 

@@ -1,4 +1,4 @@
-using FpvBuildAdvisor.Core.Ingest;
+﻿using FpvBuildAdvisor.Core.Ingest;
 using FpvBuildAdvisor.Core.VectorStore;
 
 namespace FpvBuildAdvisor.Tests.Fakes;

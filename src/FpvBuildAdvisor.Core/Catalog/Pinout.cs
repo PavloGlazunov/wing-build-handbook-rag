@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Catalog;
+﻿namespace FpvBuildAdvisor.Core.Catalog;
 
 /// <summary>What a pad or pin carries. Drives the wiring planner: UART pads are paired, power pads matched by voltage.</summary>
 public enum PinFunction { UartTx, UartRx, Power, Ground, Pwm, I2cSda, I2cScl, Video, Data, Other }

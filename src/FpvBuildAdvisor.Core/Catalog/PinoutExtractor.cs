@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Anthropic;
 using Anthropic.Models.Beta.Messages;
 using FpvBuildAdvisor.Core.Claude;

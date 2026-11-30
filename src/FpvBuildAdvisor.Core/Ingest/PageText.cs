@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Ingest;
+﻿namespace FpvBuildAdvisor.Core.Ingest;
 
 /// <summary>Text of one source page. <see cref="Page"/> is 1-based for PDFs and null for single-body files (markdown).</summary>
 public sealed record PageText(int? Page, string Text);

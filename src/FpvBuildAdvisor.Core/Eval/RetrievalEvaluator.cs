@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Eval;
+﻿namespace FpvBuildAdvisor.Core.Eval;
 
 public sealed record RetrievalResult(RetrievalCase Case, IReadOnlyList<PageRef> Ranked, double Recall, double ReciprocalRank);
 

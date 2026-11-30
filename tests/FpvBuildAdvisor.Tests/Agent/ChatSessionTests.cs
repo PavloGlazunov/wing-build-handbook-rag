@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Anthropic.Models.Beta.Messages;
 using FluentAssertions;
 using FpvBuildAdvisor.Core.Agent;

@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Catalog;
+﻿namespace FpvBuildAdvisor.Core.Catalog;
 
 /// <summary>
 /// One catalog entry (data/catalog/&lt;id&gt;.json). Every spec field is nullable because datasheets are

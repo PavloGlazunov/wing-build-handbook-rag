@@ -1,4 +1,4 @@
-using FpvBuildAdvisor.Core.Catalog;
+﻿using FpvBuildAdvisor.Core.Catalog;
 
 namespace FpvBuildAdvisor.Core.Compatibility;
 

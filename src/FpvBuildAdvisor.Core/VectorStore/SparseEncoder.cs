@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.VectorStore;
+﻿namespace FpvBuildAdvisor.Core.VectorStore;
 
 /// <summary>A sparse vector: ascending term indices with their weights.</summary>
 public sealed record SparseTerms(uint[] Indices, float[] Values)

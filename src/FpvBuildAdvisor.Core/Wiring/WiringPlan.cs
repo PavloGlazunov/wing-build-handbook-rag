@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Wiring;
+﻿namespace FpvBuildAdvisor.Core.Wiring;
 
 /// <param name="Device">The part, numbered when the list holds several of it ("GPS #2").</param>
 /// <param name="DevicePin">The pad or pin on the part, as printed; "(assumed)" when the catalog has no pinout for it.</param>

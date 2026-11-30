@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Claude;
+﻿namespace FpvBuildAdvisor.Core.Claude;
 
 /// <summary>Token counts of one or more API responses.</summary>
 public readonly record struct TokenUsage(long Input, long Output, long CacheRead, long CacheWrite)

@@ -1,4 +1,4 @@
-using PDFtoImage;
+﻿using PDFtoImage;
 
 namespace FpvBuildAdvisor.Core.Ingest;
 

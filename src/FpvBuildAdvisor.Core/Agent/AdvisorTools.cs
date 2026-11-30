@@ -1,12 +1,12 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FpvBuildAdvisor.Core.Catalog;
 using FpvBuildAdvisor.Core.Compatibility;
 using FpvBuildAdvisor.Core.Embeddings;
 using FpvBuildAdvisor.Core.Ingest;
-using FpvBuildAdvisor.Core.Wiring;
 using FpvBuildAdvisor.Core.VectorStore;
+using FpvBuildAdvisor.Core.Wiring;
 using Microsoft.Extensions.AI;
 
 namespace FpvBuildAdvisor.Core.Agent;
@@ -97,7 +97,11 @@ public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbe
 
         var results = catalog.Find(query).Select(c => new
         {
-            id = c.Id, name = c.Name, type = c.Type, weightGrams = c.WeightGrams, keySpecs = KeySpecs(c),
+            id = c.Id,
+            name = c.Name,
+            type = c.Type,
+            weightGrams = c.WeightGrams,
+            keySpecs = KeySpecs(c),
         }).ToList();
 
         return results.Count > 0
@@ -152,8 +156,12 @@ public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbe
 
         var results = hits.Select(h => new
         {
-            text = h.Chunk.Text, source = h.Chunk.Source, page = h.Chunk.Page, componentId = h.Chunk.ComponentId,
-            docType = h.Chunk.DocType, score = Math.Round(h.Score, 3),
+            text = h.Chunk.Text,
+            source = h.Chunk.Source,
+            page = h.Chunk.Page,
+            componentId = h.Chunk.ComponentId,
+            docType = h.Chunk.DocType,
+            score = Math.Round(h.Score, 3),
         }).ToList();
 
         return results.Count > 0

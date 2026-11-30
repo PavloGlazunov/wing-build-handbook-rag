@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Agent;
+﻿namespace FpvBuildAdvisor.Core.Agent;
 
 public static class SystemPrompt
 {

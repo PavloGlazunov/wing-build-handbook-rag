@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Ingest;
+﻿namespace FpvBuildAdvisor.Core.Ingest;
 
 /// <summary>
 /// Folder conventions under the data root:

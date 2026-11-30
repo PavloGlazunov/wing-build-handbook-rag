@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using FpvBuildAdvisor.Core.Catalog;
 using FpvBuildAdvisor.Core.Compatibility;
 using FpvBuildAdvisor.Core.Wiring;
@@ -17,7 +17,10 @@ public class WiringPlannerTests
 
     private static Component Fc(Pinout? pinout, params PinoutPad[] extra) => new()
     {
-        Id = "fc", Name = "FC", Type = ComponentType.FlightController, PowerInput = PowerInput.BatteryDirect,
+        Id = "fc",
+        Name = "FC",
+        Type = ComponentType.FlightController,
+        PowerInput = PowerInput.BatteryDirect,
         Pinout = pinout ?? Verified([.. Uart(1), .. Uart(2), .. Uart(5), Pad("5V", PinFunction.Power, "", 5), Pad("5V", PinFunction.Power, "", 5),
             Pad("4V5", PinFunction.Power, "", 4.5), Pad("9V", PinFunction.Power, "", 9), Pad("G", PinFunction.Ground), .. extra]),
     };
@@ -27,20 +30,34 @@ public class WiringPlannerTests
 
     private static Component Gps(Pinout? pinout = null, bool noPinout = false) => new()
     {
-        Id = "gps", Name = "GPS", Type = ComponentType.Gps, PowerInput = PowerInput.Bec5V, NeedsUart = true,
+        Id = "gps",
+        Name = "GPS",
+        Type = ComponentType.Gps,
+        PowerInput = PowerInput.Bec5V,
+        NeedsUart = true,
         Pinout = noPinout ? null : pinout ?? Verified(GpsPads),
     };
 
     private static Component Rx(Pinout? pinout = null) => new()
     {
-        Id = "rx", Name = "RX", Type = ComponentType.Receiver, PowerInput = PowerInput.Bec5V, NeedsUart = true,
+        Id = "rx",
+        Name = "RX",
+        Type = ComponentType.Receiver,
+        PowerInput = PowerInput.Bec5V,
+        NeedsUart = true,
         Pinout = pinout ?? Verified(Pad("RX", PinFunction.UartRx), Pad("TX", PinFunction.UartTx), Pad("5V", PinFunction.Power, "", 5), Pad("GND", PinFunction.Ground)),
     };
 
     private static Component Vtx(bool needsUart = true) => new()
     {
-        Id = "vtx", Name = "VTX", Type = ComponentType.Vtx, PowerInput = PowerInput.BatteryDirect, NeedsUart = needsUart,
-        CellsMin = 4, CellsMax = 6, VideoSystem = VideoSystem.Analog,
+        Id = "vtx",
+        Name = "VTX",
+        Type = ComponentType.Vtx,
+        PowerInput = PowerInput.BatteryDirect,
+        NeedsUart = needsUart,
+        CellsMin = 4,
+        CellsMax = 6,
+        VideoSystem = VideoSystem.Analog,
         Pinout = Verified(Pad("DC-IN", PinFunction.Power), Pad("GND", PinFunction.Ground), Pad("DATA", PinFunction.Data), Pad("VIDEO IN", PinFunction.Video)),
     };
 
@@ -127,8 +144,14 @@ public class WiringPlannerTests
     [Fact]
     public void A_voltage_the_flight_controller_does_not_offer_is_reported_as_unassigned()
     {
-        var needs12 = new Component { Id = "x", Name = "Camera 12V", Type = ComponentType.Camera, PowerInput = PowerInput.Bec12V,
-            Pinout = Verified(Pad("12V", PinFunction.Power, "", 12), Pad("G", PinFunction.Ground)) };
+        var needs12 = new Component
+        {
+            Id = "x",
+            Name = "Camera 12V",
+            Type = ComponentType.Camera,
+            PowerInput = PowerInput.Bec12V,
+            Pinout = Verified(Pad("12V", PinFunction.Power, "", 12), Pad("G", PinFunction.Ground))
+        };
 
         var plan = WiringPlanner.Plan([X(Fc(null)), X(needs12)]);
 
@@ -173,8 +196,16 @@ public class WiringPlannerTests
     public void Battery_goes_to_the_input_pad_even_when_a_5v_output_pad_is_listed_first()
     {
         // A VTX that powers a camera lists its 5 V output; wiring the battery there would destroy the camera.
-        var vtx = new Component { Id = "vtx", Name = "VTX", Type = ComponentType.Vtx, PowerInput = PowerInput.BatteryDirect, CellsMin = 4, CellsMax = 6,
-            Pinout = Verified(Pad("5V OUT", PinFunction.Power, "", 5, "for camera use only"), Pad("DC-IN", PinFunction.Power), Pad("GND", PinFunction.Ground)) };
+        var vtx = new Component
+        {
+            Id = "vtx",
+            Name = "VTX",
+            Type = ComponentType.Vtx,
+            PowerInput = PowerInput.BatteryDirect,
+            CellsMin = 4,
+            CellsMax = 6,
+            Pinout = Verified(Pad("5V OUT", PinFunction.Power, "", 5, "for camera use only"), Pad("DC-IN", PinFunction.Power), Pad("GND", PinFunction.Ground))
+        };
 
         var plan = WiringPlanner.Plan([X(Fc(null)), X(vtx)]);
 
@@ -185,8 +216,14 @@ public class WiringPlannerTests
     [Fact]
     public void Battery_never_goes_to_an_output_pad_when_that_is_all_the_pinout_lists()
     {
-        var vtx = new Component { Id = "vtx", Name = "VTX", Type = ComponentType.Vtx, PowerInput = PowerInput.BatteryDirect,
-            Pinout = Verified(Pad("5V output", PinFunction.Power, "", 5), Pad("GND", PinFunction.Ground)) };
+        var vtx = new Component
+        {
+            Id = "vtx",
+            Name = "VTX",
+            Type = ComponentType.Vtx,
+            PowerInput = PowerInput.BatteryDirect,
+            Pinout = Verified(Pad("5V output", PinFunction.Power, "", 5), Pad("GND", PinFunction.Ground))
+        };
 
         var plan = WiringPlanner.Plan([X(Fc(null)), X(vtx)]);
 
@@ -220,7 +257,11 @@ public class WiringPlannerTests
 
     private static Component GpsWithCompass() => new()
     {
-        Id = "gps", Name = "GPS", Type = ComponentType.Gps, PowerInput = PowerInput.Bec5V, NeedsUart = true,
+        Id = "gps",
+        Name = "GPS",
+        Type = ComponentType.Gps,
+        PowerInput = PowerInput.Bec5V,
+        NeedsUart = true,
         Pinout = Verified([.. GpsPads, Pad("DA", PinFunction.I2cSda, "I2C", note: "Compass"), Pad("CL", PinFunction.I2cScl, "I2C", note: "Compass")]),
     };
 
@@ -252,8 +293,14 @@ public class WiringPlannerTests
     public void Two_i2c_devices_share_the_one_bus_without_a_warning()
     {
         var fc = Fc(null, Pad("DA", PinFunction.I2cSda, "I2C1"), Pad("CL", PinFunction.I2cScl, "I2C1"));
-        var baro = new Component { Id = "baro", Name = "Baro", Type = ComponentType.Other, PowerInput = PowerInput.None,
-            Pinout = Verified(Pad("SDA", PinFunction.I2cSda), Pad("SCL", PinFunction.I2cScl)) };
+        var baro = new Component
+        {
+            Id = "baro",
+            Name = "Baro",
+            Type = ComponentType.Other,
+            PowerInput = PowerInput.None,
+            Pinout = Verified(Pad("SDA", PinFunction.I2cSda), Pad("SCL", PinFunction.I2cScl))
+        };
 
         var plan = WiringPlanner.Plan([X(fc), X(GpsWithCompass()), X(baro)]);
 

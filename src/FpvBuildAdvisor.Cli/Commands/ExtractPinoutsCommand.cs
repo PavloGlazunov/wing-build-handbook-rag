@@ -1,4 +1,4 @@
-using FpvBuildAdvisor.Core.Catalog;
+﻿using FpvBuildAdvisor.Core.Catalog;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace FpvBuildAdvisor.Cli.Commands;

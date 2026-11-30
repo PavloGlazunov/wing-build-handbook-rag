@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using FpvBuildAdvisor.Core.Ingest;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;

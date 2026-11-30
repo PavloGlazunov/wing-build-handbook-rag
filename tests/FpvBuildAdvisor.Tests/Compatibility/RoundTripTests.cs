@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using FpvBuildAdvisor.Core.Compatibility;
 
 namespace FpvBuildAdvisor.Tests.Compatibility;

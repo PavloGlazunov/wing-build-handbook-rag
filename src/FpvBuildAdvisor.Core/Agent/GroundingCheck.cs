@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using FpvBuildAdvisor.Core.VectorStore;
 
 namespace FpvBuildAdvisor.Core.Agent;

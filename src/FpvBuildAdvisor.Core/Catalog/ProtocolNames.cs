@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Catalog;
+﻿namespace FpvBuildAdvisor.Core.Catalog;
 
 /// <summary>
 /// Compares protocol names the way datasheets spell them: case, spaces, dots and dashes are ignored

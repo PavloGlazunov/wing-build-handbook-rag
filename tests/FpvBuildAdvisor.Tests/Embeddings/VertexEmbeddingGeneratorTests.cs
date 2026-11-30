@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using FluentAssertions;
 using FpvBuildAdvisor.Core.Embeddings;
 using FpvBuildAdvisor.Tests.Fakes;
@@ -10,7 +10,11 @@ public class VertexEmbeddingGeneratorTests
 {
     private static readonly VertexOptions Options = new()
     {
-        ProjectId = "p1", Location = "us-central1", EmbeddingModel = "gemini-embedding-001", OutputDimensionality = 768, BatchSize = 1,
+        ProjectId = "p1",
+        Location = "us-central1",
+        EmbeddingModel = "gemini-embedding-001",
+        OutputDimensionality = 768,
+        BatchSize = 1,
     };
 
     /// <summary>Answers each request with one 768-float prediction per instance in the request body.</summary>

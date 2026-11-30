@@ -1,4 +1,4 @@
-using FpvBuildAdvisor.Core.Embeddings;
+﻿using FpvBuildAdvisor.Core.Embeddings;
 using FpvBuildAdvisor.Core.VectorStore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;

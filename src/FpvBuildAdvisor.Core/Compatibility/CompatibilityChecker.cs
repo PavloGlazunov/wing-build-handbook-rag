@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using FpvBuildAdvisor.Core.Catalog;
 
 namespace FpvBuildAdvisor.Core.Compatibility;
@@ -203,7 +203,11 @@ public static class CompatibilityChecker
 
     private static double? BecVoltage(PowerInput input) => input switch
     {
-        PowerInput.Bec5V => 5, PowerInput.Bec6V => 6, PowerInput.Bec9V => 9, PowerInput.Bec12V => 12, _ => null,
+        PowerInput.Bec5V => 5,
+        PowerInput.Bec6V => 6,
+        PowerInput.Bec9V => 9,
+        PowerInput.Bec12V => 12,
+        _ => null,
     };
 
     private static Severity Worst(Severity a, Severity b) => a == Severity.Fail || b == Severity.Fail ? Severity.Fail

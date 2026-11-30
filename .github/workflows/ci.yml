@@ -14,5 +14,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      # Style, whitespace, imports and analyzer rules come from .editorconfig; run `dotnet format` locally to fix.
+      - run: dotnet format FpvBuildAdvisor.slnx --verify-no-changes
       # Integration tests need Qdrant and are skipped unless FPV_QDRANT_TEST is set; nothing here calls Claude or Vertex.
       - run: dotnet test --configuration Release

@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Compatibility;
+﻿namespace FpvBuildAdvisor.Core.Compatibility;
 
 public static class RoundTrip
 {

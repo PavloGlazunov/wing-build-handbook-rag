@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Ingest;
+﻿namespace FpvBuildAdvisor.Core.Ingest;
 
 public enum DocType
 {

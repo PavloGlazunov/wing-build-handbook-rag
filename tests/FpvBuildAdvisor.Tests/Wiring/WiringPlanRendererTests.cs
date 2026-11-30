@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using FpvBuildAdvisor.Core.Wiring;
 
 namespace FpvBuildAdvisor.Tests.Wiring;

@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using FpvBuildAdvisor.Core.Catalog;
 
 namespace FpvBuildAdvisor.Tests.Catalog;

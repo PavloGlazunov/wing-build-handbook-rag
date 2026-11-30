@@ -1,4 +1,4 @@
-namespace FpvBuildAdvisor.Core.Catalog;
+﻿namespace FpvBuildAdvisor.Core.Catalog;
 
 public enum ComponentType { FlightController, Gps, Receiver, Esc, Vtx, Camera, Servo, Motor, Battery, Airframe, Other }
 

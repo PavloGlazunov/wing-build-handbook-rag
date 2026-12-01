@@ -17,6 +17,8 @@ corpus, download each file into the folder shown; the folder name is the catalog
 | | `INAV_Fixed_Wing_Setup_Guide.pdf` | |
 | | `Модифікація RX під нестандартні-кастомі частоти .pdf` | |
 | | `mission-presets.md` | in git (own document) |
+| | `propulsion-sizing.md` | in git (own document) |
+| | `airframe-design-basics.md` | in git (own document) |
 
 After downloading: `dotnet run --project src/FpvBuildAdvisor.Cli -- ingest --vision-all`.
 

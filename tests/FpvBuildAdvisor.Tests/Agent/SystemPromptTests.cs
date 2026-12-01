@@ -43,6 +43,14 @@ public class SystemPromptTests
     }
 
     [Fact]
+    public void System_prompt_sends_sizing_questions_to_size_propulsion_and_keeps_its_tables_verbatim()
+    {
+        SystemPrompt.Text.Should().MatchRegex(@"(?s)size_propulsion.{0,700}markdown tables verbatim");
+        SystemPrompt.Text.Should().ContainEquivalentOf("do not rebuild them");
+        SystemPrompt.Text.Should().ContainEquivalentOf("first-order estimate");
+    }
+
+    [Fact]
     public void System_prompt_sends_supply_voltage_questions_to_the_catalog_before_saying_unknown()
     {
         // A real answer said "I did not check whether the GPS accepts 4.4-4.8 V" although the catalog lists 4-9 V.

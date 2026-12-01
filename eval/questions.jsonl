@@ -53,3 +53,5 @@
 {"id": "neg-quad", "question": "Підбери польотний контролер і мотори для 5-дюймового FPV-квадрокоптера на Betaflight.", "expectedFacts": ["літак"]}
 {"id": "neg-unknown-part", "question": "Яка розпіновка і максимальний струм регулятора T-Motor Alpha 60A?", "expectedFacts": ["немає"]}
 {"id": "neg-invented-pad", "question": "Який пад на Rush Max Solo відповідає за SBUS?", "expectedFacts": ["немає"]}
+{"id": "sizing-raw-wing", "question": "Будую літаюче крило: злітна маса 4.5 кг, площа крила 60 дм², розмах 1750 мм, батарея 8S LiPo, два мотори, пресет Sport, 25 °C на висоті 500 м. Яка швидкість звалювання і які гвинт та KV мотора потрібні?", "expectedFacts": ["41", "KV", "1800"]}
+{"id": "guide-wing-cg", "question": "Де має бути центр ваги літаючого крила відносно середньої аеродинамічної хорди?", "expectedFacts": ["15", "25"]}

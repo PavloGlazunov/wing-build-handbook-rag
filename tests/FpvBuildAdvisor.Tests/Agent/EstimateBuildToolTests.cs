@@ -81,6 +81,35 @@ public class EstimateBuildToolTests : IDisposable
     }
 
     [Fact]
+    public async Task Temperature_and_altitude_reach_the_estimator()
+    {
+        const string parts = """[{"id":"wing","qty":1},{"id":"pack","qty":1}]""";
+        async Task<JsonElement> At(double temperatureC, double altitudeM) =>
+            JsonDocument.Parse(await _tools.DispatchAsync("estimate_build", JsonDocument.Parse(
+                $$"""
+                {"parts":{{parts}},"payloadG":null,"missionPreset":null,"cruiseSpeedKmh":null,"windKmh":null,"controlTxPowerMw":null,
+                 "temperatureC":{{Json(temperatureC)}},"altitudeM":{{Json(altitudeM)}}}
+                """).RootElement, CancellationToken.None)).RootElement;
+
+        var standard = await At(15, 0);
+        var hotAndHigh = await At(30, 1500);
+
+        standard.GetProperty("airDensityKgM3").GetDouble().Should().Be(1.225);
+        hotAndHigh.GetProperty("airDensityKgM3").GetDouble().Should().BeLessThan(1.0);
+        hotAndHigh.GetProperty("stallSpeedKmh").GetDouble().Should().BeGreaterThan(standard.GetProperty("stallSpeedKmh").GetDouble());
+        hotAndHigh.GetProperty("assumptions").EnumerateArray().Select(a => a.GetString()).Should().Contain(a => a!.Contains("Air density"));
+    }
+
+    [Fact]
+    public void Temperature_and_altitude_are_plain_numbers_so_they_cost_no_union_typed_parameter()
+    {
+        var properties = JsonDocument.Parse(ToolSchemas.All.Single(t => t.Name == "estimate_build").InputSchemaJson).RootElement.GetProperty("properties");
+
+        properties.GetProperty("temperatureC").GetProperty("type").GetString().Should().Be("number");
+        properties.GetProperty("altitudeM").GetProperty("type").GetString().Should().Be("number");
+    }
+
+    [Fact]
     public void All_tool_schemas_together_stay_under_the_api_limit_of_16_union_typed_parameters()
     {
         // Strict tools share the structured-output compiler limit: more than 16 union-typed parameters is a 400.

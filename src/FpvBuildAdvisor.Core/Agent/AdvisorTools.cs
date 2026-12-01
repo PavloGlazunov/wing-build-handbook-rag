@@ -64,6 +64,7 @@ public sealed class AdvisorTools(
                 ToolSchemas.GetComponent => GetComponent(input),
                 ToolSchemas.CheckCompatibility => CheckCompatibility(input),
                 ToolSchemas.EstimateBuild => EstimateBuild(input),
+                ToolSchemas.SizePropulsion => SizePropulsion(input),
                 ToolSchemas.PlanWiring => PlanWiring(input),
                 ToolSchemas.SearchDocs => await SearchDocsAsync(input, ct),
                 _ => new { error = $"unknown tool '{toolName}'" },
@@ -149,13 +150,69 @@ public sealed class AdvisorTools(
     private object EstimateBuild(JsonElement input)
     {
         var (parts, unknownIds) = ResolveParts(input);
+        var air = Air(input);
         var estimate = BuildEstimator.Estimate(parts,
             payloadG: Arg.Double(input, "payloadG") ?? 0,
             preset: Arg.Enum<MissionPreset>(input, "missionPreset"),
             cruiseSpeedKmh: Arg.Double(input, "cruiseSpeedKmh"),
             windKmh: Arg.Double(input, "windKmh") ?? 0,
-            controlTxPowerMw: Arg.Double(input, "controlTxPowerMw"));
+            controlTxPowerMw: Arg.Double(input, "controlTxPowerMw"),
+            temperatureC: air.TemperatureC,
+            altitudeM: air.AltitudeM);
         return unknownIds.Count == 0 ? estimate : new { estimate, unknownIds };
+    }
+
+    /// <summary>
+    /// Explicit numbers win; what the request leaves at 0 comes from the catalog parts: weights, the airframe's wing,
+    /// the battery's cells, the motor's quantity, KV and propeller.
+    /// </summary>
+    private object SizePropulsion(JsonElement input)
+    {
+        var (parts, unknownIds) = ResolveParts(input, required: false);
+        var airframe = parts.FirstOrDefault(p => p.Component.Type == ComponentType.Airframe)?.Component;
+        var battery = parts.FirstOrDefault(p => p.Component.Type == ComponentType.Battery)?.Component;
+        var motor = parts.FirstOrDefault(p => p.Component.Type == ComponentType.Motor);
+
+        var partsWeightG = parts.Sum(p => (p.Component.WeightGrams ?? 0) * p.Qty);
+        var auwG = Arg.Positive(input, "auwG") ?? partsWeightG + (Arg.Positive(input, "payloadG") ?? 0);
+        if (auwG <= 0)
+            throw new ArgumentException("all-up weight unknown: pass auwG, or parts whose weights are in the catalog");
+
+        var air = Air(input);
+        var sizing = PropulsionSizer.Size(new PropulsionRequest(
+            AuwG: auwG,
+            WingAreaDm2: Arg.Positive(input, "wingAreaDm2") ?? airframe?.WingAreaDm2,
+            WingspanMm: Arg.Positive(input, "wingspanMm") ?? airframe?.WingspanMm,
+            Cl: Arg.Positive(input, "liftCoefficient") ?? airframe?.LiftCoefficientCl,
+            TargetStallKmh: Arg.Positive(input, "targetStallKmh"),
+            Cells: Arg.PositiveInt(input, "cells") ?? battery?.CellsMin ?? battery?.CellsMax,
+            CellV: battery is null ? null : battery.NominalCellV ?? (battery.Chemistry == Chemistry.LiIon ? 3.6 : null),
+            MotorCount: Arg.PositiveInt(input, "motorCount") ?? motor?.Qty ?? 1,
+            Preset: Arg.Enum<MissionPreset>(input, "missionPreset") ?? airframe?.MissionPreset,
+            TargetSpeedKmh: Arg.Positive(input, "targetSpeedKmh"),
+            MaxPropDiameterIn: Arg.Positive(input, "maxPropDiameterIn"),
+            FlightTimeMin: Arg.Positive(input, "flightTimeMin"),
+            TemperatureC: air.TemperatureC,
+            AltitudeM: air.AltitudeM,
+            Motor: motor?.Component is { } m ? new ExistingMotor(m.Name, m.Kv, m.PropDiameterIn, m.PropPitchIn, m.MaxCurrentA, m.MaxThrustG) : null));
+
+        var unknownWeight = Arg.Positive(input, "auwG") is null
+            ? parts.Where(p => p.Component.WeightGrams is null).Select(p => p.Component.Name).ToList()
+            : [];
+        if (unknownWeight.Count > 0)
+            sizing = sizing with { Assumptions = [$"Weight unknown for {string.Join(", ", unknownWeight)}; excluded from all-up weight", .. sizing.Assumptions] };
+        return new { markdown = sizing.ToMarkdown(), sizing = sizing.Rounded(), unknownIds };
+    }
+
+    /// <summary>
+    /// The schema asks for 15 °C and 0 m when the user gave neither; that pair, like two missing values, means the
+    /// sea-level standard atmosphere.
+    /// </summary>
+    private static (double? TemperatureC, double? AltitudeM) Air(JsonElement input)
+    {
+        var temperature = Arg.Double(input, "temperatureC");
+        var altitude = Arg.Double(input, "altitudeM");
+        return temperature is null or 15 && altitude is null or 0 ? (null, null) : (temperature, altitude ?? 0);
     }
 
     private object PlanWiring(JsonElement input)
@@ -196,13 +253,13 @@ public sealed class AdvisorTools(
             : new { results, hint = "No documents matched; the part may not be ingested. Say so instead of guessing." };
     }
 
-    private (List<PartQty> Parts, List<string> UnknownIds) ResolveParts(JsonElement input)
+    private (List<PartQty> Parts, List<string> UnknownIds) ResolveParts(JsonElement input, bool required = true)
     {
-        if (!input.TryGetProperty("parts", out var partsElement) || partsElement.ValueKind != JsonValueKind.Array)
-            throw new ArgumentException("'parts' must be an array of {id, qty}");
-
         var parts = new List<PartQty>();
         var unknown = new List<string>();
+        if (!input.TryGetProperty("parts", out var partsElement) || partsElement.ValueKind != JsonValueKind.Array)
+            return required ? throw new ArgumentException("'parts' must be an array of {id, qty}") : (parts, unknown);
+
         foreach (var item in partsElement.EnumerateArray())
         {
             var id = Arg.String(item, "id") ?? throw new ArgumentException("part without 'id'");
@@ -245,6 +302,11 @@ public sealed class AdvisorTools(
 
         public static int? Int(JsonElement e, string name) =>
             e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? (int)Math.Round(v.GetDouble()) : null;
+
+        /// <summary>For arguments whose schema says "0 = not given": zero and negative values read as missing.</summary>
+        public static double? Positive(JsonElement e, string name) => Double(e, name) is { } v && v > 0 ? v : null;
+
+        public static int? PositiveInt(JsonElement e, string name) => Int(e, name) is { } v && v > 0 ? v : null;
 
         public static TEnum? Enum<TEnum>(JsonElement e, string name) where TEnum : struct, System.Enum
         {

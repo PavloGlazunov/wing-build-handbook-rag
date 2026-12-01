@@ -23,7 +23,7 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 | Structured outputs: datasheet text -> typed catalog JSON | `Catalog/SpecExtractor.cs` |
 | Deterministic compatibility rules and an aerodynamic build estimator | `Core/Compatibility` |
 | Wiring planner: pinouts extracted from datasheets, UART and power assignment, markdown and Mermaid output | `Core/Wiring`, `Catalog/PinoutExtractor.cs` |
-| Agentic RAG: Claude tool loop over six strict-schema tools, prompt caching | `Core/Agent` (tools), `Infrastructure/Claude/AdvisorAgent.cs` (loop) |
+| Agentic RAG: Claude tool loop over seven strict-schema tools, prompt caching | `Core/Agent` (tools), `Infrastructure/Claude/AdvisorAgent.cs` (loop) |
 | Claude on Vertex AI (one GCP project and login for embeddings and Claude) or on the Anthropic API | `Infrastructure/Claude/ClaudeClientFactory.cs` |
 | Eval harness with language-neutral expected facts; retrieval eval (recall@k, MRR) | `Core/Eval`, `eval/questions.jsonl`, `eval/retrieval.jsonl` |
 
@@ -33,7 +33,7 @@ deterministic engineering checks, so the LLM explains and cites while code decid
                                  │     └─► diagram pages ──► Claude vision ──► text chunks
                                  │     └─► datasheets ──► Claude structured output ──► data/catalog/<id>.json
                                  └──────────────────────────────────────────────────────────────────────
-  chat ─► Claude tool loop: find_components | get_component | check_compatibility | estimate_build | plan_wiring | search_docs
+  chat ─► Claude tool loop: find_components | get_component | check_compatibility | estimate_build | size_propulsion | plan_wiring | search_docs
 ```
 
 ## Prerequisites
@@ -258,7 +258,19 @@ unknown), battery energy and endurance, an out-and-back radius with wind and a 2
 range from free-space link budgets. The result names the `limitingFactor` (battery, control link or video link) and
 lists every assumption. Formulas and the worked example are in
 [`data/guides/mission-presets.md`](data/guides/mission-presets.md), which is also part of the RAG corpus; a test keeps its
-numbers in step with the code.
+numbers in step with the code. Both tools take the air temperature and the altitude of the flying site and
+recalculate the air density for them.
+
+`size_propulsion` goes the other way: from an all-up weight and a wing (plain numbers, so the airframe need not be
+in the catalog, or catalog parts) to the stall speed or the wing area a wanted stall speed needs, the required
+static thrust and pitch speed, propeller options with the motor KV, full-throttle current and ESC rating each one
+asks for, and the battery capacity for a flight time. A catalog motor with a propeller size is checked at full
+throttle. The propeller model uses fixed thrust and power coefficients, so the result is a starting point for a
+propeller calculator, and it says so. Like `plan_wiring`, it returns its tables as markdown that the answer shows
+verbatim, so the numbers are not retyped by the model. Formulas and a worked example are in
+[`data/guides/propulsion-sizing.md`](data/guides/propulsion-sizing.md);
+[`data/guides/airframe-design-basics.md`](data/guides/airframe-design-basics.md) covers airframe types and
+flying-wing specifics (centre of gravity, elevons, one or two motors).
 
 ## Retrieval quality
 

@@ -101,6 +101,18 @@ public class EstimateBuildToolTests : IDisposable
     }
 
     [Fact]
+    public async Task An_altitude_without_a_temperature_uses_the_standard_temperature_at_that_altitude()
+    {
+        var result = JsonDocument.Parse(await _tools.DispatchAsync("estimate_build", JsonDocument.Parse(
+            """
+            {"parts":[{"id":"wing","qty":1},{"id":"pack","qty":1}],"payloadG":null,"missionPreset":null,"cruiseSpeedKmh":null,
+             "windKmh":null,"controlTxPowerMw":null,"temperatureC":15,"altitudeM":2000}
+            """).RootElement, CancellationToken.None)).RootElement;
+
+        result.GetProperty("airDensityKgM3").GetDouble().Should().BeApproximately(1.007, 0.002);
+    }
+
+    [Fact]
     public void Temperature_and_altitude_are_plain_numbers_so_they_cost_no_union_typed_parameter()
     {
         var properties = JsonDocument.Parse(ToolSchemas.All.Single(t => t.Name == "estimate_build").InputSchemaJson).RootElement.GetProperty("properties");

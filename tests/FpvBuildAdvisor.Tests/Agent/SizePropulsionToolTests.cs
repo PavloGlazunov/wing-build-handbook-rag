@@ -27,6 +27,16 @@ public class SizePropulsionToolTests : IDisposable
             {"id":"motor","name":"Motor","type":"Motor","weightGrams":70,"kv":880,"maxCurrentA":32,"maxThrustG":1650,
              "propDiameterIn":10,"propPitchIn":4.7}
             """);
+        File.WriteAllText(Path.Combine(_dir, "pack-range.json"), """
+            {"id":"pack-range","name":"Range pack","type":"Battery","weightGrams":600,"cellsMin":4,"cellsMax":6,
+             "capacityMah":5000,"chemistry":"LiPo","nominalCellV":3.7}
+            """);
+        File.WriteAllText(Path.Combine(_dir, "bare-wing.json"), """
+            {"id":"bare-wing","name":"Bare wing","type":"Airframe","wingspanMm":1000,"wingAreaDm2":30}
+            """);
+        File.WriteAllText(Path.Combine(_dir, "fc.json"), """
+            {"id":"fc","name":"FC","type":"FlightController"}
+            """);
         File.WriteAllText(Path.Combine(_dir, "mystery.json"), """
             {"id":"mystery","name":"Mystery","type":"Camera"}
             """);
@@ -115,6 +125,57 @@ public class SizePropulsionToolTests : IDisposable
 
         result.GetProperty("airDensityKgM3").GetDouble().Should().Be(1.225);
         result.GetProperty("assumptions").EnumerateArray().Select(a => a.GetString()).Should().NotContain(a => a!.Contains("Air density"));
+    }
+
+    [Fact]
+    public async Task An_altitude_without_a_temperature_uses_the_standard_temperature_at_that_altitude()
+    {
+        // The schema sends 15 for "no temperature"; at 2000 m the standard atmosphere gives 1.007, not 0.961 (15 °C there).
+        var result = await Size(overrides: "\"auwG\":1000,\"wingAreaDm2\":23,\"temperatureC\":15,\"altitudeM\":2000");
+
+        result.GetProperty("airDensityKgM3").GetDouble().Should().BeApproximately(1.007, 0.002);
+        result.GetProperty("assumptions").EnumerateArray().Select(a => a.GetString()).Should().Contain(a => a!.Contains("standard temperature"));
+    }
+
+    [Fact]
+    public async Task A_stated_temperature_is_kept_together_with_the_altitude()
+    {
+        var result = await Size(overrides: "\"auwG\":1000,\"wingAreaDm2\":23,\"temperatureC\":0,\"altitudeM\":300");
+
+        // 300 m: P = 97773 Pa; 0 °C: ρ = 97773 / (287.05 · 273.15) = 1.247, denser than the standard 1.225 and than 1.19 (standard at 300 m)
+        result.GetProperty("airDensityKgM3").GetDouble().Should().BeApproximately(1.247, 0.002);
+    }
+
+    [Fact]
+    public async Task A_battery_with_a_cell_range_is_sized_at_its_minimum_and_says_so()
+    {
+        var guessed = await Size("""[{"id":"bare-wing","qty":1},{"id":"pack-range","qty":1}]""", "\"auwG\":1500");
+        var stated = await Size("""[{"id":"bare-wing","qty":1},{"id":"pack-range","qty":1}]""", "\"auwG\":1500,\"cells\":6");
+
+        guessed.GetProperty("assumptions").EnumerateArray().Select(a => a.GetString())
+            .Should().Contain(a => a!.Contains("minimum, 4S of 4–6S"));
+        guessed.GetProperty("propOptions")[0].GetProperty("motorKv").GetDouble()
+            .Should().BeApproximately(stated.GetProperty("propOptions")[0].GetProperty("motorKv").GetDouble() * 1.5, 1.5);
+        stated.GetProperty("assumptions").EnumerateArray().Select(a => a.GetString()).Should().NotContain(a => a!.Contains("battery's minimum"));
+    }
+
+    [Fact]
+    public async Task A_missing_weight_of_the_airframe_battery_or_motor_is_an_error_unless_auwG_is_given()
+    {
+        var error = await Size("""[{"id":"bare-wing","qty":1},{"id":"pack","qty":1}]""");
+        var given = await Size("""[{"id":"bare-wing","qty":1},{"id":"pack","qty":1}]""", "\"auwG\":1500");
+
+        error.GetProperty("error").GetString().Should().Contain("Bare wing").And.Contain("auwG");
+        given.GetProperty("auwG").GetDouble().Should().Be(1500);
+    }
+
+    [Fact]
+    public async Task A_missing_weight_of_a_small_part_stays_an_assumption()
+    {
+        var result = await Size("""[{"id":"wing","qty":1},{"id":"pack","qty":1},{"id":"fc","qty":1}]""");
+
+        result.GetProperty("auwG").GetDouble().Should().Be(1000);
+        result.GetProperty("assumptions").EnumerateArray().Select(a => a.GetString()).Should().Contain(a => a!.Contains("Weight unknown for FC"));
     }
 
     [Fact]

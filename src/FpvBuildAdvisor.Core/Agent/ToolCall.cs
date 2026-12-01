@@ -41,7 +41,7 @@ public sealed record ToolCall(string Name, string InputJson)
         }
 
         if (Name != ToolSchemas.SizePropulsion) return;
-        foreach (var key in obj.Where(p => p.Key != "altitudeM" && IsNumber(p.Value, 0) || p.Value is JsonArray { Count: 0 }).Select(p => p.Key).ToList())
+        foreach (var key in obj.Where(p => p.Key is not ("altitudeM" or "temperatureC") && IsNumber(p.Value, 0) || p.Value is JsonArray { Count: 0 }).Select(p => p.Key).ToList())
             obj.Remove(key);
     }
 

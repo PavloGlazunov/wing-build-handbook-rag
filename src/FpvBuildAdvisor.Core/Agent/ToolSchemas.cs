@@ -110,7 +110,7 @@ public static class ToolSchemas
             })),
     ];
 
-    private const string TemperatureHelp = "Air temperature at the flying site in °C; send 15 when the user gave none";
+    private const string TemperatureHelp = "Air temperature at the flying site in °C; send 15 when the user gave none (15 means the standard temperature for the altitude)";
     private const string AltitudeHelp = "Altitude of the flying site above sea level in metres; send 0 when the user gave none";
 
     private static JsonObject Parts(string description = "Catalog parts with quantities") => new()

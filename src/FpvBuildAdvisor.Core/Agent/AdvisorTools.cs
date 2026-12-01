@@ -173,10 +173,20 @@ public sealed class AdvisorTools(
         var battery = parts.FirstOrDefault(p => p.Component.Type == ComponentType.Battery)?.Component;
         var motor = parts.FirstOrDefault(p => p.Component.Type == ComponentType.Motor);
 
+        // The airframe, battery and motors carry most of the weight: without one of them the sum is far too light, and the
+        // tables would look precise while sizing a different airplane. Small parts without a weight only add an assumption.
+        var explicitAuwG = Arg.Positive(input, "auwG");
+        if (explicitAuwG is null && parts.FirstOrDefault(p => p.Component.WeightGrams is null &&
+                p.Component.Type is ComponentType.Airframe or ComponentType.Battery or ComponentType.Motor) is { } heavy)
+            throw new ArgumentException($"the weight of {heavy.Component.Name} is not in the catalog, so the all-up weight is unknown; " +
+                                        "ask the user for the all-up weight and pass it as auwG");
+
         var partsWeightG = parts.Sum(p => (p.Component.WeightGrams ?? 0) * p.Qty);
-        var auwG = Arg.Positive(input, "auwG") ?? partsWeightG + (Arg.Positive(input, "payloadG") ?? 0);
+        var auwG = explicitAuwG ?? partsWeightG + (Arg.Positive(input, "payloadG") ?? 0);
         if (auwG <= 0)
             throw new ArgumentException("all-up weight unknown: pass auwG, or parts whose weights are in the catalog");
+
+        var explicitCells = Arg.PositiveInt(input, "cells");
 
         var air = Air(input);
         var sizing = PropulsionSizer.Size(new PropulsionRequest(
@@ -185,7 +195,7 @@ public sealed class AdvisorTools(
             WingspanMm: Arg.Positive(input, "wingspanMm") ?? airframe?.WingspanMm,
             Cl: Arg.Positive(input, "liftCoefficient") ?? airframe?.LiftCoefficientCl,
             TargetStallKmh: Arg.Positive(input, "targetStallKmh"),
-            Cells: Arg.PositiveInt(input, "cells") ?? battery?.CellsMin ?? battery?.CellsMax,
+            Cells: explicitCells ?? battery?.CellsMin ?? battery?.CellsMax,
             CellV: battery is null ? null : battery.NominalCellV ?? (battery.Chemistry == Chemistry.LiIon ? 3.6 : null),
             MotorCount: Arg.PositiveInt(input, "motorCount") ?? motor?.Qty ?? 1,
             Preset: Arg.Enum<MissionPreset>(input, "missionPreset") ?? airframe?.MissionPreset,
@@ -196,23 +206,28 @@ public sealed class AdvisorTools(
             AltitudeM: air.AltitudeM,
             Motor: motor?.Component is { } m ? new ExistingMotor(m.Name, m.Kv, m.PropDiameterIn, m.PropPitchIn, m.MaxCurrentA, m.MaxThrustG) : null));
 
-        var unknownWeight = Arg.Positive(input, "auwG") is null
+        var notes = new List<string>();
+        var unknownWeight = explicitAuwG is null
             ? parts.Where(p => p.Component.WeightGrams is null).Select(p => p.Component.Name).ToList()
             : [];
-        if (unknownWeight.Count > 0)
-            sizing = sizing with { Assumptions = [$"Weight unknown for {string.Join(", ", unknownWeight)}; excluded from all-up weight", .. sizing.Assumptions] };
+        if (unknownWeight.Count > 0) notes.Add($"Weight unknown for {string.Join(", ", unknownWeight)}; excluded from all-up weight");
+        if (explicitCells is null && battery is { CellsMin: { } min, CellsMax: { } max } && min != max)
+            notes.Add($"Cell count taken as the battery's minimum, {min}S of {min}–{max}S; pass cells to change it");
+        if (notes.Count > 0) sizing = sizing with { Assumptions = [.. notes, .. sizing.Assumptions] };
         return new { markdown = sizing.ToMarkdown(), sizing = sizing.Rounded(), unknownIds };
     }
 
     /// <summary>
-    /// The schema asks for 15 °C and 0 m when the user gave neither; that pair, like two missing values, means the
-    /// sea-level standard atmosphere.
+    /// The schema asks for 15 °C and 0 m when the user gave none, so 15 °C means "no temperature": the standard
+    /// temperature for the altitude is used, and 15 °C at 0 m is the sea-level standard atmosphere. A user who really
+    /// states 15 °C at altitude gets the standard temperature there instead, a few degrees off; that case is rarer
+    /// than an altitude without a temperature.
     /// </summary>
     private static (double? TemperatureC, double? AltitudeM) Air(JsonElement input)
     {
-        var temperature = Arg.Double(input, "temperatureC");
-        var altitude = Arg.Double(input, "altitudeM");
-        return temperature is null or 15 && altitude is null or 0 ? (null, null) : (temperature, altitude ?? 0);
+        double? temperature = Arg.Double(input, "temperatureC") is { } t && t != 15 ? t : null;
+        double? altitude = Arg.Double(input, "altitudeM") is { } a && a != 0 ? a : null;
+        return (temperature, altitude);
     }
 
     private object PlanWiring(JsonElement input)

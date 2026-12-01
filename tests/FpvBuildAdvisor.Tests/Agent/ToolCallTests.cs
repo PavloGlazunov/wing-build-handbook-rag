@@ -54,6 +54,13 @@ public class ToolCallTests
     }
 
     [Fact]
+    public void A_stated_zero_degree_temperature_stays_visible()
+    {
+        new ToolCall("size_propulsion", """{"auwG":1000,"payloadG":0,"temperatureC":0,"altitudeM":300}""")
+            .CompactInput.Should().Be("""{"auwG":1000,"temperatureC":0,"altitudeM":300}""");
+    }
+
+    [Fact]
     public void Input_with_nothing_but_nulls_shows_as_an_empty_object()
     {
         new ToolCall("x", """{"a":null}""").CompactInput.Should().Be("{}");

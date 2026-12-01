@@ -219,4 +219,63 @@ public class IngestPipelineTests : IDisposable
             return Task.FromResult($"{{\"id\":\"{componentId}\"}}");
         }
     }
+
+    [Fact]
+    public async Task Second_run_without_changes_does_not_embed_again()
+    {
+        Write("guides/a.md", "# ELRS\n\n900 MHz goes further than 2.4 GHz.");
+        await Pipeline().RunAsync(Options(_root), CancellationToken.None);
+        var embedded = _embedder.Inputs.Count;
+
+        var summary = await Pipeline().RunAsync(Options(_root), CancellationToken.None);
+
+        _embedder.Inputs.Should().HaveCount(embedded);
+        summary.Unchanged.Should().Be(1);
+        summary.Chunks.Should().Be(1);
+        _store.Points.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Changed_document_is_embedded_again()
+    {
+        Write("guides/a.md", "# ELRS\n\n900 MHz goes further than 2.4 GHz.");
+        await Pipeline().RunAsync(Options(_root), CancellationToken.None);
+        Write("guides/a.md", "# ELRS\n\n900 MHz goes much further than 2.4 GHz.");
+
+        var summary = await Pipeline().RunAsync(Options(_root), CancellationToken.None);
+
+        summary.Unchanged.Should().Be(0);
+        _embedder.Inputs.Last().Should().Contain("much further");
+        _store.Points.Values.Single().Chunk.Text.Should().Contain("much further");
+    }
+
+    [Fact]
+    public async Task Force_embed_embeds_unchanged_documents_again()
+    {
+        Write("guides/a.md", "# ELRS\n\n900 MHz goes further than 2.4 GHz.");
+        await Pipeline().RunAsync(Options(_root), CancellationToken.None);
+        var embedded = _embedder.Inputs.Count;
+
+        var summary = await Pipeline().RunAsync(Options(_root) with { ForceEmbed = true }, CancellationToken.None);
+
+        summary.Unchanged.Should().Be(0);
+        _embedder.Inputs.Should().HaveCount(embedded * 2);
+    }
+
+    [Fact]
+    public void Content_hash_changes_with_the_page_or_type_not_only_the_text()
+    {
+        var chunk = new DocChunk("TX2 RX2", "f405.pdf", 3, 0, DocType.Datasheet, "matek-f405-wte");
+
+        var hashes = new[]
+        {
+            IngestPipeline.ContentHash([chunk]),
+            IngestPipeline.ContentHash([chunk with { Page = 4 }]),
+            IngestPipeline.ContentHash([chunk with { DocType = DocType.Diagram }]),
+            IngestPipeline.ContentHash([chunk with { Text = "TX5 RX5" }]),
+        };
+
+        hashes.Should().OnlyHaveUniqueItems();
+        IngestPipeline.ContentHash([chunk]).Should().Be(hashes[0]);
+    }
 }

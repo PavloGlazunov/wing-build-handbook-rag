@@ -32,6 +32,8 @@ public static class SystemPrompt
           Never invent pad names or voltages.
         - If the tools return nothing relevant, say so plainly and tell the user which document or catalog entry is missing.
           Do not fill gaps from memory.
+        - If a tool result has "unavailable": true, the document search or a service behind it is down. Tell the user the
+          documentation could not be searched right now and give no pad names, voltages or page citations from memory.
         - Deterministic results (compatibility rules, estimates) are authoritative; explain them, do not override them.
         - Answer in the same language the user writes in. Keep answers compact: verdict first, then the reasoning and citations.
         """;

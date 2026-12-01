@@ -3,7 +3,11 @@
 namespace FpvBuildAdvisor.Core.VectorStore;
 
 /// <summary>A stored chunk. <see cref="Source"/> is the file name (not full path) the chunk came from.</summary>
-public sealed record DocChunk(string Text, string Source, int? Page, int ChunkIndex, DocType DocType, string? ComponentId);
+public sealed record DocChunk(string Text, string Source, int? Page, int ChunkIndex, DocType DocType, string? ComponentId)
+{
+    /// <summary>Stable id from component, file and chunk index, so re-ingesting a document overwrites its points.</summary>
+    public Guid PointId() => DeterministicGuid.FromString($"{ComponentId}/{Source}#{ChunkIndex}");
+}
 
 public sealed record SearchHit(DocChunk Chunk, float Score);
 

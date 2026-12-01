@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FpvBuildAdvisor.Core.Catalog;
@@ -8,6 +9,8 @@ using FpvBuildAdvisor.Core.Ingest;
 using FpvBuildAdvisor.Core.VectorStore;
 using FpvBuildAdvisor.Core.Wiring;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FpvBuildAdvisor.Core.Agent;
 
@@ -17,10 +20,13 @@ public sealed record SourceRef(string Source, int? Page, string? ComponentId);
 /// Executes advisor tool calls against the catalog, the rule engine and the vector store. Every result is
 /// compact JSON; failures are reported as <c>{"error": ...}</c> so the model can recover instead of the loop crashing.
 /// </summary>
-public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbeddingGenerator<string, Embedding<float>> embedder)
+public sealed class AdvisorTools(
+    CatalogStore catalog, IDocStore docStore, IEmbeddingGenerator<string, Embedding<float>> embedder, ILogger? logger = null)
 {
     public const int DefaultTopK = 5;
     public const int MaxTopK = 50;
+
+    private readonly ILogger _log = logger ?? NullLogger.Instance;
 
     private readonly List<SourceRef> _sources = [];
     private readonly List<DocChunk> _retrieved = [];
@@ -49,6 +55,7 @@ public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbe
 
     public async Task<string> DispatchAsync(string toolName, JsonElement input, CancellationToken ct)
     {
+        var stopwatch = Stopwatch.StartNew();
         try
         {
             object result = toolName switch
@@ -61,14 +68,32 @@ public sealed class AdvisorTools(CatalogStore catalog, IDocStore docStore, IEmbe
                 ToolSchemas.SearchDocs => await SearchDocsAsync(input, ct),
                 _ => new { error = $"unknown tool '{toolName}'" },
             };
-            return JsonSerializer.Serialize(result, ToolJson.Options);
+            var json = JsonSerializer.Serialize(result, ToolJson.Options);
+            _log.LogDebug("Tool {Tool} finished in {ElapsedMs} ms", toolName, stopwatch.ElapsedMilliseconds);
+            return json;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             // Any failure (bad arguments, Qdrant/Vertex down, ...) is reported to the model instead of breaking the loop.
-            return JsonSerializer.Serialize(new { error = $"{toolName}: {e.Message}" }, ToolJson.Options);
+            // A service that cannot be reached is flagged so the model says the search is down instead of answering from memory.
+            _log.LogWarning(e, "Tool {Tool} failed after {ElapsedMs} ms", toolName, stopwatch.ElapsedMilliseconds);
+            return IsUnavailable(e)
+                ? JsonSerializer.Serialize(new { error = $"{toolName}: {e.Message}", unavailable = true }, ToolJson.Options)
+                : JsonSerializer.Serialize(new { error = $"{toolName}: {e.Message}" }, ToolJson.Options);
         }
     }
+
+    /// <summary>
+    /// Transient failures of the embedding service (no response, 429, 5xx) or the vector store (I/O), as opposed to bad
+    /// tool arguments or permanent errors (HTTP 400/401/403, missing file) that the user has to fix.
+    /// </summary>
+    public static bool IsUnavailable(Exception e) => e switch
+    {
+        HttpRequestException http => http.StatusCode is null or System.Net.HttpStatusCode.TooManyRequests or >= System.Net.HttpStatusCode.InternalServerError,
+        FileNotFoundException or DirectoryNotFoundException => false,
+        IOException => true,
+        _ => false,
+    };
 
     /// <summary>True when a dispatch result is the error envelope, so the caller can flag the tool_result.</summary>
     public static bool IsErrorResult(string resultJson)

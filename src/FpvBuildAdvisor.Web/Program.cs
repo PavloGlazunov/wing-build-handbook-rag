@@ -1,7 +1,8 @@
 ﻿using Anthropic;
-using FpvBuildAdvisor.Core;
 using FpvBuildAdvisor.Core.Agent;
-using FpvBuildAdvisor.Core.Claude;
+using FpvBuildAdvisor.Core.Usage;
+using FpvBuildAdvisor.Infrastructure;
+using FpvBuildAdvisor.Infrastructure.Claude;
 using FpvBuildAdvisor.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -14,7 +15,8 @@ builder.Services.AddFpvBuildAdvisor(builder.Configuration);
 builder.Services.AddScoped(sp => new ChatSession(
     sp.GetRequiredService<AdvisorTools>(),
     sp.GetRequiredService<ClaudeOptions>(),
-    (request, ct) => sp.GetRequiredService<Lazy<AnthropicClient>>().Value.Beta.Messages.Create(request, ct)));
+    (request, ct) => sp.GetRequiredService<Lazy<AnthropicClient>>().Value.Beta.Messages.Create(request, ct),
+    sp.GetRequiredService<ILoggerFactory>().CreateLogger<AdvisorAgent>()));
 
 var app = builder.Build();
 

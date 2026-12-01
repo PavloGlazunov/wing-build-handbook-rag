@@ -1,6 +1,7 @@
 ﻿using FluentAssertions;
 using FpvBuildAdvisor.Core.Ingest;
 using FpvBuildAdvisor.Core.VectorStore;
+using FpvBuildAdvisor.Infrastructure.VectorStore;
 
 namespace FpvBuildAdvisor.Tests.VectorStore;
 
@@ -50,6 +51,25 @@ public class QdrantDocStoreIntegrationTests
 
         await store.DeleteDocumentAsync("sheet.pdf", null, CancellationToken.None);
         (await store.CountAsync(CancellationToken.None)).Should().Be(1);
+    }
+
+    [SkippableFact]
+    public async Task Content_hash_is_stored_per_document_and_removed_with_it()
+    {
+        Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
+        var store = new QdrantDocStore(Options($"t_hash_{Guid.NewGuid():N}"));
+        await store.EnsureCollectionAsync(CancellationToken.None);
+        var fc = new List<DocChunk> { Chunk(0, DocType.Datasheet, "fc"), Chunk(1, DocType.Datasheet, "fc") };
+        var guide = new List<DocChunk> { Chunk(0, DocType.Guide, null) };
+        await store.UpsertAsync(fc, fc.Select(_ => Vec(8, 1f)).ToList(), CancellationToken.None, "hash-fc");
+        await store.UpsertAsync(guide, guide.Select(_ => Vec(8, 1f)).ToList(), CancellationToken.None);
+
+        (await store.GetDocumentHashAsync("sheet.pdf", "fc", CancellationToken.None)).Should().Be("hash-fc");
+        (await store.GetDocumentHashAsync("sheet.pdf", null, CancellationToken.None)).Should().BeNull();
+        (await store.GetDocumentHashAsync("other.pdf", "fc", CancellationToken.None)).Should().BeNull();
+
+        await store.DeleteDocumentAsync("sheet.pdf", "fc", CancellationToken.None);
+        (await store.GetDocumentHashAsync("sheet.pdf", "fc", CancellationToken.None)).Should().BeNull();
     }
 
     [SkippableFact]

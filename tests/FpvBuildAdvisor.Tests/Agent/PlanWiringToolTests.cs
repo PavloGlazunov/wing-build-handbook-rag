@@ -3,7 +3,8 @@ using Anthropic.Models.Beta.Messages;
 using FluentAssertions;
 using FpvBuildAdvisor.Core.Agent;
 using FpvBuildAdvisor.Core.Catalog;
-using FpvBuildAdvisor.Core.Claude;
+using FpvBuildAdvisor.Core.Usage;
+using FpvBuildAdvisor.Infrastructure.Claude;
 using FpvBuildAdvisor.Tests.Fakes;
 
 namespace FpvBuildAdvisor.Tests.Agent;

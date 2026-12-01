@@ -1,6 +1,6 @@
 ﻿using Google.Apis.Auth.OAuth2;
 
-namespace FpvBuildAdvisor.Core.Embeddings;
+namespace FpvBuildAdvisor.Infrastructure.Embeddings;
 
 public static class GoogleAccessToken
 {

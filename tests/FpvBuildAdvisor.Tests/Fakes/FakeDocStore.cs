@@ -15,9 +15,14 @@ public sealed class FakeDocStore : IDocStore
         return Task.CompletedTask;
     }
 
-    public Task UpsertAsync(IReadOnlyList<DocChunk> chunks, IReadOnlyList<float[]> vectors, CancellationToken ct)
+    /// <summary>Content hash per document, as stored with its chunks.</summary>
+    public Dictionary<(string Source, string? ComponentId), string> Hashes { get; } = [];
+
+    public Task UpsertAsync(IReadOnlyList<DocChunk> chunks, IReadOnlyList<float[]> vectors, CancellationToken ct, string? contentHash = null)
     {
-        for (var i = 0; i < chunks.Count; i++) Points[QdrantDocStore.PointId(chunks[i])] = (chunks[i], vectors[i]);
+        for (var i = 0; i < chunks.Count; i++) Points[chunks[i].PointId()] = (chunks[i], vectors[i]);
+        if (contentHash is not null)
+            foreach (var chunk in chunks) Hashes[(chunk.Source, chunk.ComponentId)] = contentHash;
         return Task.CompletedTask;
     }
 
@@ -25,11 +30,19 @@ public sealed class FakeDocStore : IDocStore
     {
         foreach (var id in Points.Where(p => p.Value.Chunk.Source == source && p.Value.Chunk.ComponentId == componentId).Select(p => p.Key).ToList())
             Points.Remove(id);
+        Hashes.Remove((source, componentId));
         return Task.CompletedTask;
     }
 
+    public Task<string?> GetDocumentHashAsync(string source, string? componentId, CancellationToken ct) =>
+        Task.FromResult(Hashes.GetValueOrDefault((source, componentId)));
+
+    /// <summary>When set, <see cref="SearchAsync"/> throws it, as an unreachable store would.</summary>
+    public Exception? SearchFailure { get; set; }
+
     public Task<IReadOnlyList<SearchHit>> SearchAsync(SearchQuery query, CancellationToken ct)
     {
+        if (SearchFailure is not null) throw SearchFailure;
         IReadOnlyList<SearchHit> hits = Points.Values
             .Where(p => query.DocType is null || p.Chunk.DocType == query.DocType)
             .Where(p => query.ComponentId is null || p.Chunk.ComponentId == query.ComponentId)

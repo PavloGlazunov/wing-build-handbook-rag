@@ -1,8 +1,10 @@
 ﻿using Anthropic;
 using FpvBuildAdvisor.Core.Agent;
-using FpvBuildAdvisor.Core.Claude;
 using FpvBuildAdvisor.Core.Eval;
+using FpvBuildAdvisor.Core.Usage;
+using FpvBuildAdvisor.Infrastructure.Claude;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace FpvBuildAdvisor.Cli.Commands;
 
@@ -26,7 +28,7 @@ public static class EvalCommand
         var tools = services.GetRequiredService<AdvisorTools>();
         var client = services.GetRequiredService<Lazy<AnthropicClient>>().Value;
         var options = services.GetRequiredService<ClaudeOptions>();
-        var agent = AdvisorAgent.Create(client, options, tools);
+        var agent = AdvisorAgent.Create(client, options, tools, logger: services.GetRequiredService<ILoggerFactory>().CreateLogger<AdvisorAgent>());
 
         var passed = 0;
         var totalUsage = new TokenUsage();

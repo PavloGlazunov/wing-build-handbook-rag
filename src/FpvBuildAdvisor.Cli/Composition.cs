@@ -1,4 +1,4 @@
-﻿using FpvBuildAdvisor.Core;
+﻿using FpvBuildAdvisor.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -15,6 +15,8 @@ public static class Composition
         builder.Logging.ClearProviders();
         builder.Logging.AddSimpleConsole(o => o.SingleLine = true);
         builder.Logging.SetMinimumLevel(LogLevel.Information);
+        // chat --debug also shows each Claude round and tool call.
+        if (args.Contains("--debug")) builder.Logging.AddFilter("FpvBuildAdvisor", LogLevel.Debug);
 
         // appsettings.json ships next to the executable, not in the current directory; user secrets must load
         // regardless of environment (the default host only adds them in Development).

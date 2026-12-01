@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FpvBuildAdvisor.Core\FpvBuildAdvisor.Core.csproj" />
+    <ProjectReference Include="..\..\src\FpvBuildAdvisor.Infrastructure\FpvBuildAdvisor.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,49 +1,13 @@
-﻿using System.Text.Json;
-using System.Text.Json.Nodes;
+﻿using System.Diagnostics;
+using System.Text.Json;
 using Anthropic;
 using Anthropic.Models.Beta.Messages;
-using FpvBuildAdvisor.Core.Claude;
+using FpvBuildAdvisor.Core.Agent;
+using FpvBuildAdvisor.Core.Usage;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
-namespace FpvBuildAdvisor.Core.Agent;
-
-public sealed record ToolCall(string Name, string InputJson)
-{
-    private static readonly JsonSerializerOptions Readable = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
-    /// <summary>
-    /// The input for display: strict schemas make the model send every optional field, mostly as null, so null fields are dropped
-    /// and non-ASCII text is written as is. Text that is not JSON comes back unchanged.
-    /// </summary>
-    public string CompactInput
-    {
-        get
-        {
-            try
-            {
-                return WithoutNulls(JsonNode.Parse(InputJson))?.ToJsonString(Readable) ?? InputJson;
-            }
-            catch (JsonException)
-            {
-                return InputJson;
-            }
-        }
-    }
-
-    private static JsonNode? WithoutNulls(JsonNode? node)
-    {
-        switch (node)
-        {
-            case JsonObject obj:
-                foreach (var key in obj.Where(p => p.Value is null).Select(p => p.Key).ToList()) obj.Remove(key);
-                foreach (var (_, value) in obj) WithoutNulls(value);
-                break;
-            case JsonArray array:
-                foreach (var item in array) WithoutNulls(item);
-                break;
-        }
-        return node;
-    }
-}
+namespace FpvBuildAdvisor.Infrastructure.Claude;
 
 /// <summary>
 /// Manual Claude tool loop over <see cref="AdvisorTools"/>: send history + tools, execute every tool_use block,
@@ -56,15 +20,19 @@ public sealed class AdvisorAgent(
     AdvisorTools tools,
     ClaudeOptions options,
     Func<MessageCreateParams, CancellationToken, Task<BetaMessage>> send,
-    Action<ToolCall>? onToolCall = null)
+    Action<ToolCall>? onToolCall = null,
+    ILogger? logger = null)
 {
     public const int MaxToolRounds = 12;
 
     private readonly List<BetaMessageParam> _history = [];
     private readonly IReadOnlyList<BetaToolUnion> _toolDefinitions = BuildTools();
+    private readonly ILogger _log = logger ?? NullLogger.Instance;
+    private int _rounds;
 
-    public static AdvisorAgent Create(AnthropicClient client, ClaudeOptions options, AdvisorTools tools, Action<ToolCall>? onToolCall = null) =>
-        new(tools, options, (p, ct) => client.Beta.Messages.Create(p, ct), onToolCall);
+    public static AdvisorAgent Create(
+        AnthropicClient client, ClaudeOptions options, AdvisorTools tools, Action<ToolCall>? onToolCall = null, ILogger? logger = null) =>
+        new(tools, options, (p, ct) => client.Beta.Messages.Create(p, ct), onToolCall, logger);
 
     /// <summary>Usage of the last API response (cache_read_input_tokens verifies caching).</summary>
     public BetaUsage? LastUsage { get; private set; }
@@ -88,18 +56,26 @@ public sealed class AdvisorAgent(
     {
         tools.ResetSources();
         TurnUsage = default;
+        _rounds = 0;
         var checkpoint = _history.Count;
         _history.Add(new BetaUserMessageParam { Content = userMessage });
+        var stopwatch = Stopwatch.StartNew();
 
         try
         {
             var answer = await RunTurnAsync(checkpoint, ct);
             LastGrounding = GroundingCheck.Check(answer, tools.RetrievedChunks, tools.ToolTexts);
+            _log.LogInformation(
+                "Turn finished: {Rounds} rounds, {ElapsedMs} ms, tokens in {Input} / out {Output} / cache read {CacheRead} / cache write {CacheWrite}, {Ungrounded} ungrounded",
+                _rounds, stopwatch.ElapsedMilliseconds, TurnUsage.Input, TurnUsage.Output, TurnUsage.CacheRead, TurnUsage.CacheWrite,
+                LastGrounding.UnresolvedCitations.Count + LastGrounding.UnsupportedTokens.Count);
             return answer;
         }
-        catch
+        catch (Exception e)
         {
             _history.RemoveRange(checkpoint, _history.Count - checkpoint);
+            if (e is not OperationCanceledException)
+                _log.LogWarning(e, "Turn failed after {Rounds} rounds and {ElapsedMs} ms; rolled back", _rounds, stopwatch.ElapsedMilliseconds);
             throw;
         }
     }
@@ -108,15 +84,23 @@ public sealed class AdvisorAgent(
     {
         for (var round = 0; round < MaxToolRounds; round++)
         {
+            var stopwatch = Stopwatch.StartNew();
+            _rounds = round + 1;
             var response = await send(BuildParams(), ct);
             LastUsage = response.Usage;
             TurnUsage += new TokenUsage(response.Usage.InputTokens, response.Usage.OutputTokens,
                 response.Usage.CacheReadInputTokens ?? 0, response.Usage.CacheCreationInputTokens ?? 0);
 
             var (assistantBlocks, toolUses, text) = Split(response.Content);
+            _log.LogDebug(
+                "Round {Round}: stop {StopReason}, {ToolUses} tool calls, {ElapsedMs} ms, tokens in {Input} / out {Output} / cache read {CacheRead} / cache write {CacheWrite}",
+                _rounds, response.StopReason?.ToString().Trim('"') ?? "none", toolUses.Count, stopwatch.ElapsedMilliseconds,
+                response.Usage.InputTokens, response.Usage.OutputTokens, response.Usage.CacheReadInputTokens ?? 0, response.Usage.CacheCreationInputTokens ?? 0);
 
             if (IsMaxTokens(response))
             {
+                _log.LogWarning("Round {Round} hit max_tokens ({MaxTokens}){Detail}", _rounds, ClaudeDefaults.MaxTokens,
+                    toolUses.Count > 0 ? " while calling tools; turn dropped" : "");
                 if (toolUses.Count > 0)
                 {
                     // Tool calls were cut off; nothing can be executed. Drop the turn so the history stays valid.
@@ -130,7 +114,10 @@ public sealed class AdvisorAgent(
             _history.Add(new BetaAssistantMessageParam { Content = assistantBlocks });
 
             if (response.StopDetails is not null)
+            {
+                _log.LogWarning("Request declined in round {Round}: {Category}", _rounds, response.StopDetails.Category?.ToString().Trim('"') ?? "refusal");
                 return $"{text}\n[request declined: {response.StopDetails.Explanation ?? response.StopDetails.Category?.ToString() ?? "refusal"}]".Trim();
+            }
 
             if (toolUses.Count == 0) return text;
 
@@ -150,6 +137,7 @@ public sealed class AdvisorAgent(
             _history.Add(new BetaUserMessageParam { Content = results });
         }
 
+        _log.LogWarning("Stopped after {MaxRounds} tool rounds without a final answer", MaxToolRounds);
         return "[stopped: too many tool rounds without a final answer]";
     }
 

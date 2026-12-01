@@ -3,7 +3,8 @@ using Anthropic.Models.Beta.Messages;
 using FluentAssertions;
 using FpvBuildAdvisor.Core.Agent;
 using FpvBuildAdvisor.Core.Catalog;
-using FpvBuildAdvisor.Core.Claude;
+using FpvBuildAdvisor.Core.Usage;
+using FpvBuildAdvisor.Infrastructure.Claude;
 using FpvBuildAdvisor.Tests.Catalog;
 using FpvBuildAdvisor.Tests.Fakes;
 
@@ -36,6 +37,33 @@ public class AdvisorAgentTests
         sent.Should().ContainSingle();
         sent[0].Messages.Should().ContainSingle();
         agent.HistoryLength.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Finished_turn_is_logged_with_rounds_and_tokens()
+    {
+        var logger = new ListLogger();
+        var responses = new Queue<BetaMessage>([Message("end_turn", """[{"type":"text","text":"ok"}]""")]);
+        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()), logger: logger);
+
+        await agent.AskAsync("q", CancellationToken.None);
+
+        logger.Entries.Should().Contain(e => e.Level == Microsoft.Extensions.Logging.LogLevel.Debug && e.Message.StartsWith("Round 1: stop end_turn"));
+        logger.Entries.Should().ContainSingle(e => e.Level == Microsoft.Extensions.Logging.LogLevel.Information)
+            .Which.Message.Should().Contain("1 rounds").And.Contain("tokens in 10 / out 5");
+    }
+
+    [Fact]
+    public async Task Failed_first_call_is_logged_as_one_round()
+    {
+        var logger = new ListLogger();
+        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (_, _) => throw new HttpRequestException("boom"), logger: logger);
+
+        var act = () => agent.AskAsync("q", CancellationToken.None);
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+        logger.Entries.Should().ContainSingle(e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning)
+            .Which.Message.Should().Contain("1 rounds");
     }
 
     [Fact]
@@ -143,7 +171,7 @@ public class AdvisorAgentTests
     [Fact]
     public async Task Tool_exception_becomes_an_error_result_instead_of_breaking_the_loop()
     {
-        var throwingStore = new ThrowingDocStore();
+        var throwingStore = new FakeDocStore { SearchFailure = new IOException("connection refused") };
         var tools = new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), throwingStore, new FakeEmbeddingGenerator());
         var sent = new List<MessageCreateParams>();
         var responses = new Queue<BetaMessage>(
@@ -218,15 +246,5 @@ public class AdvisorAgentTests
         await agent.AskAsync("повтори", CancellationToken.None);
 
         agent.LastGrounding!.IsClean.Should().BeFalse();
-    }
-
-    private sealed class ThrowingDocStore : Core.VectorStore.IDocStore
-    {
-        public Task EnsureCollectionAsync(CancellationToken ct) => throw new NotSupportedException();
-        public Task UpsertAsync(IReadOnlyList<Core.VectorStore.DocChunk> chunks, IReadOnlyList<float[]> vectors, CancellationToken ct) => throw new NotSupportedException();
-        public Task DeleteDocumentAsync(string source, string? componentId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Core.VectorStore.SearchHit>> SearchAsync(Core.VectorStore.SearchQuery query, CancellationToken ct) =>
-            throw new IOException("connection refused");
-        public Task<ulong> CountAsync(CancellationToken ct) => throw new NotSupportedException();
     }
 }

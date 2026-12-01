@@ -1,24 +1,29 @@
 ﻿using Anthropic;
 using FpvBuildAdvisor.Core.Agent;
 using FpvBuildAdvisor.Core.Catalog;
-using FpvBuildAdvisor.Core.Claude;
 using FpvBuildAdvisor.Core.Embeddings;
 using FpvBuildAdvisor.Core.Ingest;
 using FpvBuildAdvisor.Core.VectorStore;
+using FpvBuildAdvisor.Infrastructure.Claude;
+using FpvBuildAdvisor.Infrastructure.Embeddings;
+using FpvBuildAdvisor.Infrastructure.VectorStore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace FpvBuildAdvisor.Core;
+namespace FpvBuildAdvisor.Infrastructure;
 
 /// <summary>
-/// The one place that turns configuration into Core services, shared by the CLI and the web app. Everything is a
+/// The one place that turns configuration into Core and Infrastructure services, shared by the CLI and the web app. Everything is a
 /// singleton except <see cref="AdvisorTools"/>, which keeps per-conversation state (retrieved sources) and is scoped:
 /// the CLI uses one scope for its run, the web app one per browser circuit.
 /// </summary>
 public static class ServiceCollectionExtensions
 {
+    /// <summary>Name of the <see cref="IHttpClientFactory"/> client used for Vertex embedding calls.</summary>
+    public const string VertexHttpClient = "vertex";
+
     public static IServiceCollection AddFpvBuildAdvisor(this IServiceCollection services, IConfiguration config)
     {
         services.AddSingleton(config.GetSection("Gcp").Get<VertexOptions>() ?? new VertexOptions());
@@ -26,9 +31,13 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(config.GetSection("Claude").Get<ClaudeOptions>() ?? new ClaudeOptions());
         services.AddSingleton(new DataLayout(ResolveDataRoot(config["Data:Root"] ?? "data")));
 
-        services.AddSingleton<HttpClient>();
+        services.AddHttpClient(VertexHttpClient);
         services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(sp =>
-            new VertexEmbeddingGenerator(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<VertexOptions>(), GoogleAccessToken.FromAdc()));
+        {
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            return new VertexEmbeddingGenerator(() => factory.CreateClient(VertexHttpClient), sp.GetRequiredService<VertexOptions>(), GoogleAccessToken.FromAdc(),
+                logger: sp.GetRequiredService<ILoggerFactory>().CreateLogger<VertexEmbeddingGenerator>());
+        });
         services.AddSingleton<IDocStore>(sp => new QdrantDocStore(sp.GetRequiredService<QdrantOptions>()));
         services.AddSingleton(new TextChunker());
 
@@ -40,19 +49,19 @@ public static class ServiceCollectionExtensions
             var client = sp.GetRequiredService<Lazy<AnthropicClient>>();
             var options = sp.GetRequiredService<ClaudeOptions>();
             return new DiagramDescriber(sp.GetRequiredService<DataLayout>().CacheDir,
-                (png, ct) => DiagramDescriber.ClaudeDescriber(client.Value, options)(png, ct));
+                (png, ct) => ClaudeCompleters.Diagram(client.Value, options)(png, ct));
         });
         services.AddSingleton<ISpecExtractor>(sp =>
         {
             var client = sp.GetRequiredService<Lazy<AnthropicClient>>();
             var options = sp.GetRequiredService<ClaudeOptions>();
-            return new SpecExtractor((system, user, schema, ct) => SpecExtractor.ClaudeCompleter(client.Value, options)(system, user, schema, ct));
+            return new SpecExtractor((system, user, schema, ct) => ClaudeCompleters.Spec(client.Value, options)(system, user, schema, ct));
         });
         services.AddSingleton<IPinoutExtractor>(sp =>
         {
             var client = sp.GetRequiredService<Lazy<AnthropicClient>>();
             var options = sp.GetRequiredService<ClaudeOptions>();
-            return new PinoutExtractor((system, user, ct) => PinoutExtractor.ClaudeCompleter(client.Value, options)(system, user, ct));
+            return new PinoutExtractor((system, user, ct) => ClaudeCompleters.Pinout(client.Value, options)(system, user, ct));
         });
         services.AddSingleton(sp => new PinoutPipeline(
             sp.GetRequiredService<DataLayout>(),
@@ -63,7 +72,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped(sp => new AdvisorTools(
             sp.GetRequiredService<CatalogStore>(),
             sp.GetRequiredService<IDocStore>(),
-            sp.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>()));
+            sp.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>(),
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger<AdvisorTools>()));
         services.AddSingleton(sp => new IngestPipeline(
             sp.GetRequiredService<DataLayout>(),
             sp.GetRequiredService<TextChunker>(),

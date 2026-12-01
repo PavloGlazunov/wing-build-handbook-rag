@@ -14,7 +14,7 @@ if (command is null or "--help" or "-h")
     Console.WriteLine("""
         FpvBuildAdvisor
 
-          ingest [--force-catalog] [--vision-all]   index data/ into Qdrant, extract catalog JSON
+          ingest [--force-catalog] [--vision-all] [--force-embed]  index data/ into Qdrant (unchanged documents are skipped), extract catalog JSON
           extract-pinouts [--component <id>] [--force]  add pads to catalog files from the cached datasheet transcriptions
           search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid]
           chat                                      interactive advisor
@@ -49,7 +49,7 @@ catch (OperationCanceledException)
     Console.Error.WriteLine("cancelled");
     return 130;
 }
-catch (Exception e) when (e is InvalidOperationException or InvalidDataException or ArgumentException or HttpRequestException or Grpc.Core.RpcException)
+catch (Exception e) when (e is InvalidOperationException or InvalidDataException or ArgumentException or HttpRequestException or IOException or Grpc.Core.RpcException)
 {
     // Configuration and connectivity problems (missing API key, bad catalog file, Vertex/Qdrant unreachable)
     // are reported without a stack trace.

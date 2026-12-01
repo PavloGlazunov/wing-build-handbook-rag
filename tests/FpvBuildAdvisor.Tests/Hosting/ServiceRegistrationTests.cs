@@ -1,9 +1,10 @@
 ﻿using FluentAssertions;
-using FpvBuildAdvisor.Core;
 using FpvBuildAdvisor.Core.Agent;
 using FpvBuildAdvisor.Core.Catalog;
-using FpvBuildAdvisor.Core.Claude;
 using FpvBuildAdvisor.Core.Ingest;
+using FpvBuildAdvisor.Core.Usage;
+using FpvBuildAdvisor.Infrastructure;
+using FpvBuildAdvisor.Infrastructure.Claude;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -32,7 +33,16 @@ public class ServiceRegistrationTests
         });
 
         provider.GetRequiredService<ClaudeOptions>().Model.Should().Be("test-model");
-        provider.GetRequiredService<FpvBuildAdvisor.Core.VectorStore.QdrantOptions>().Collection.Should().Be("test-collection");
+        provider.GetRequiredService<FpvBuildAdvisor.Infrastructure.VectorStore.QdrantOptions>().Collection.Should().Be("test-collection");
+    }
+
+    [Fact]
+    public void Vertex_embedding_generator_resolves_with_a_factory_http_client()
+    {
+        using var provider = Build();
+
+        provider.GetRequiredService<IHttpClientFactory>().CreateClient(ServiceCollectionExtensions.VertexHttpClient).Should().NotBeNull();
+        provider.GetRequiredService<Microsoft.Extensions.AI.IEmbeddingGenerator<string, Microsoft.Extensions.AI.Embedding<float>>>().Should().NotBeNull();
     }
 
     [Fact]

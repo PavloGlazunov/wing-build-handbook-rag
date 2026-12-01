@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\FpvBuildAdvisor.Core\FpvBuildAdvisor.Core.csproj" />
+    <ProjectReference Include="..\FpvBuildAdvisor.Infrastructure\FpvBuildAdvisor.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>

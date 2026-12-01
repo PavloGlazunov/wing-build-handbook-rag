@@ -150,4 +150,57 @@ public class AdvisorToolsTests
 
         result.GetProperty("error").GetString().Should().Contain("Quadcopter");
     }
+
+    [Fact]
+    public async Task Failed_tool_is_logged_as_a_warning_with_the_exception()
+    {
+        var logger = new ListLogger();
+        var store = new FakeDocStore { SearchFailure = new IOException("connection refused") };
+        var tools = new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), store, new FakeEmbeddingGenerator(), logger);
+
+        await tools.DispatchAsync("search_docs", JsonDocument.Parse("""{"query":"x"}""").RootElement, CancellationToken.None);
+
+        var warning = logger.Entries.Should().ContainSingle(e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning).Subject;
+        warning.Message.Should().Contain("search_docs");
+        warning.Exception.Should().BeOfType<IOException>();
+    }
+
+    [Theory]
+    [InlineData(typeof(HttpRequestException))]
+    [InlineData(typeof(IOException))]
+    public async Task Unreachable_service_is_flagged_as_unavailable(Type exceptionType)
+    {
+        _store.SearchFailure = (Exception)Activator.CreateInstance(exceptionType, "down")!;
+
+        var result = await Call("search_docs", """{"query":"x"}""");
+
+        result.GetProperty("error").GetString().Should().Contain("down");
+        result.GetProperty("unavailable").GetBoolean().Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(429, true)]
+    [InlineData(503, true)]
+    [InlineData(400, false)]
+    [InlineData(401, false)]
+    [InlineData(403, false)]
+    public void Http_failure_is_unavailable_only_when_transient(int? status, bool expected) =>
+        AdvisorTools.IsUnavailable(new HttpRequestException("x", null, (System.Net.HttpStatusCode?)status)).Should().Be(expected);
+
+    [Fact]
+    public void Missing_file_is_not_unavailable_but_other_io_failures_are()
+    {
+        AdvisorTools.IsUnavailable(new FileNotFoundException("x")).Should().BeFalse();
+        AdvisorTools.IsUnavailable(new DirectoryNotFoundException("x")).Should().BeFalse();
+        AdvisorTools.IsUnavailable(new IOException("x")).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Bad_arguments_are_not_flagged_as_unavailable()
+    {
+        var result = await Call("find_components", """{"type":"Quadcopter"}""");
+
+        result.TryGetProperty("unavailable", out _).Should().BeFalse();
+    }
 }

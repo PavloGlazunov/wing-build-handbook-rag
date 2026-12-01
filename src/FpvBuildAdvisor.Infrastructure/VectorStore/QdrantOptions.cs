@@ -1,4 +1,4 @@
-﻿namespace FpvBuildAdvisor.Core.VectorStore;
+﻿namespace FpvBuildAdvisor.Infrastructure.VectorStore;
 
 public sealed class QdrantOptions
 {

@@ -1,8 +1,5 @@
 ﻿using System.Text.Json;
 using System.Text.Json.Nodes;
-using Anthropic;
-using Anthropic.Models.Beta.Messages;
-using FpvBuildAdvisor.Core.Claude;
 using FpvBuildAdvisor.Core.Ingest;
 
 namespace FpvBuildAdvisor.Core.Catalog;
@@ -34,24 +31,4 @@ public sealed class SpecExtractor(Func<string, string, string, CancellationToken
             throw new InvalidDataException($"Spec extraction for '{componentId}' returned invalid JSON: {e.Message}", e);
         }
     }
-
-    /// <summary>Production completer: beta Messages call with a JSON-schema output format.</summary>
-    public static Func<string, string, string, CancellationToken, Task<string>> ClaudeCompleter(AnthropicClient client, ClaudeOptions options) =>
-        async (system, user, _, ct) =>
-        {
-            var response = await client.Beta.Messages.Create(ClaudeDefaults.WithServerFallback(new MessageCreateParams
-            {
-                Model = options.Model,
-                MaxTokens = ClaudeDefaults.MaxTokens,
-                System = system,
-                OutputConfig = new BetaOutputConfig
-                {
-                    Effort = Effort.Medium,
-                    Format = new BetaJsonOutputFormat { Schema = ComponentSchema.AsDictionary() },
-                },
-                Messages = [new BetaUserMessageParam { Content = user }],
-            }, options), ct);
-
-            return string.Concat(response.Content.Select(b => b.TryPickText(out var t) ? t.Text : ""));
-        };
 }

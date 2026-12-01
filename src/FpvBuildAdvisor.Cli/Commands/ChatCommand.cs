@@ -1,7 +1,9 @@
 ﻿using Anthropic;
 using FpvBuildAdvisor.Core.Agent;
-using FpvBuildAdvisor.Core.Claude;
+using FpvBuildAdvisor.Core.Usage;
+using FpvBuildAdvisor.Infrastructure.Claude;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace FpvBuildAdvisor.Cli.Commands;
 
@@ -14,7 +16,8 @@ public static class ChatCommand
         var tools = services.GetRequiredService<AdvisorTools>();
         var client = services.GetRequiredService<Lazy<AnthropicClient>>().Value;
         var options = services.GetRequiredService<ClaudeOptions>();
-        var agent = AdvisorAgent.Create(client, options, tools, call => Dim($"  ⚙ {call.Name} {Shorten(call.CompactInput)}"));
+        var agent = AdvisorAgent.Create(client, options, tools, call => Dim($"  ⚙ {call.Name} {Shorten(call.CompactInput)}"),
+            services.GetRequiredService<ILoggerFactory>().CreateLogger<AdvisorAgent>());
 
         Console.WriteLine("FpvBuildAdvisor chat. /reset clears history, /sources lists retrieved chunks, /quit exits.");
         while (!ct.IsCancellationRequested)

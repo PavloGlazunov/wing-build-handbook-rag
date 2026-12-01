@@ -1,13 +1,14 @@
 ﻿using FpvBuildAdvisor.Core.Ingest;
+using FpvBuildAdvisor.Core.VectorStore;
 using Qdrant.Client;
 using Qdrant.Client.Grpc;
 
-namespace FpvBuildAdvisor.Core.VectorStore;
+namespace FpvBuildAdvisor.Infrastructure.VectorStore;
 
 public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
 {
     private const string TextKey = "text", SourceKey = "source", PageKey = "page", ChunkIndexKey = "chunkIndex",
-        DocTypeKey = "docType", ComponentIdKey = "componentId";
+        DocTypeKey = "docType", ComponentIdKey = "componentId", ContentHashKey = "contentHash";
 
     /// <summary>Named vectors: embeddings under "dense", term weights under "sparse" (IDF applied by Qdrant).</summary>
     private const string DenseVector = "dense", SparseVectorName = "sparse";
@@ -42,7 +43,7 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
         await _client.CreatePayloadIndexAsync(options.Collection, SourceKey, PayloadSchemaType.Keyword, cancellationToken: ct);
     }
 
-    public async Task UpsertAsync(IReadOnlyList<DocChunk> chunks, IReadOnlyList<float[]> vectors, CancellationToken ct)
+    public async Task UpsertAsync(IReadOnlyList<DocChunk> chunks, IReadOnlyList<float[]> vectors, CancellationToken ct, string? contentHash = null)
     {
         if (chunks.Count != vectors.Count) throw new ArgumentException("chunks and vectors must have the same length");
         if (chunks.Count == 0) return;
@@ -52,7 +53,7 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
             var sparse = SparseEncoder.Encode(chunk.Text);
             var point = new PointStruct
             {
-                Id = PointId(chunk),
+                Id = chunk.PointId(),
                 Vectors = new Dictionary<string, Vector>
                 {
                     [DenseVector] = vector,
@@ -65,20 +66,47 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
             point.Payload[ChunkIndexKey] = chunk.ChunkIndex;
             point.Payload[DocTypeKey] = DocTypeName(chunk.DocType);
             point.Payload[ComponentIdKey] = chunk.ComponentId is { } c ? c : new Value { NullValue = NullValue.NullValue };
+            if (contentHash is not null) point.Payload[ContentHashKey] = contentHash;
             return point;
         }).ToList();
 
         await _client.UpsertAsync(options.Collection, points, cancellationToken: ct);
     }
 
-    public async Task DeleteDocumentAsync(string source, string? componentId, CancellationToken ct)
+    public async Task DeleteDocumentAsync(string source, string? componentId, CancellationToken ct) =>
+        await _client.DeleteAsync(options.Collection, DocumentFilter(source, componentId), cancellationToken: ct);
+
+    public async Task<string?> GetDocumentHashAsync(string source, string? componentId, CancellationToken ct)
+    {
+        var response = await _client.ScrollAsync(options.Collection, DocumentFilter(source, componentId), limit: 1,
+            payloadSelector: new WithPayloadSelector { Include = new PayloadIncludeSelector { Fields = { ContentHashKey } } }, cancellationToken: ct);
+        return response.Result.FirstOrDefault()?.Payload.TryGetValue(ContentHashKey, out var hash) == true
+               && hash.KindCase == Value.KindOneofCase.StringValue
+            ? hash.StringValue
+            : null;
+    }
+
+    private static Filter DocumentFilter(string source, string? componentId)
     {
         Filter filter = Conditions.MatchKeyword(SourceKey, source);
         filter &= componentId is { } cid ? Conditions.MatchKeyword(ComponentIdKey, cid) : Conditions.IsNull(ComponentIdKey);
-        await _client.DeleteAsync(options.Collection, filter, cancellationToken: ct);
+        return filter;
     }
 
+    /// <summary>A Qdrant RPC failure surfaces as <see cref="IOException"/>, so callers outside Infrastructure need no gRPC types.</summary>
     public async Task<IReadOnlyList<SearchHit>> SearchAsync(SearchQuery query, CancellationToken ct)
+    {
+        try
+        {
+            return await QueryAsync(query, ct);
+        }
+        catch (Grpc.Core.RpcException e) when (e.StatusCode != Grpc.Core.StatusCode.Cancelled)
+        {
+            throw new IOException($"Qdrant search failed ({e.StatusCode}): {e.Status.Detail}", e);
+        }
+    }
+
+    private async Task<IReadOnlyList<SearchHit>> QueryAsync(SearchQuery query, CancellationToken ct)
     {
         Filter? filter = null;
         if (query.DocType is { } dt) filter = Conditions.MatchKeyword(DocTypeKey, DocTypeName(dt));
@@ -110,8 +138,6 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
 
     public async Task<ulong> CountAsync(CancellationToken ct) =>
         await _client.CountAsync(options.Collection, exact: true, cancellationToken: ct);
-
-    public static Guid PointId(DocChunk chunk) => DeterministicGuid.FromString($"{chunk.ComponentId}/{chunk.Source}#{chunk.ChunkIndex}");
 
     private static string DocTypeName(DocType type) => type.ToString().ToLowerInvariant();
 

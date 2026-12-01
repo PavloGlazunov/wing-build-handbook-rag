@@ -1,6 +1,7 @@
 ﻿using System.Text.Json;
 using FluentAssertions;
 using FpvBuildAdvisor.Core.Embeddings;
+using FpvBuildAdvisor.Infrastructure.Embeddings;
 using FpvBuildAdvisor.Tests.Fakes;
 using Microsoft.Extensions.AI;
 
@@ -113,10 +114,16 @@ public class VertexEmbeddingGeneratorTests
             _ => GoodResponse(body),
         });
 
-        var vector = await Create(handler, retryDelay: TimeSpan.Zero).EmbedQueryAsync("x", CancellationToken.None);
+        var logger = new ListLogger();
+        var generator = new VertexEmbeddingGenerator(new HttpClient(handler), Options, _ => Task.FromResult("tok"), TimeSpan.Zero, logger);
+
+        var vector = await generator.EmbedQueryAsync("x", CancellationToken.None);
 
         vector.Length.Should().Be(768);
         handler.Calls.Should().HaveCount(3);
+        logger.Entries.Select(e => e.Message).Should().Equal(
+            "Vertex predict returned 429; retry 1 of 2 in 0 ms",
+            "Vertex predict returned 503; retry 2 of 2 in 0 ms");
     }
 
     [Fact]

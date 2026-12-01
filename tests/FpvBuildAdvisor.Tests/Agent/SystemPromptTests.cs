@@ -20,6 +20,7 @@ public class SystemPromptTests
         SystemPrompt.Text.Should().ContainEquivalentOf("only from search_docs");
         SystemPrompt.Text.Should().ContainEquivalentOf("say so");
         SystemPrompt.Text.Should().ContainEquivalentOf("same language");
+        SystemPrompt.Text.Should().Contain("\"unavailable\": true");
     }
 
     [Fact]

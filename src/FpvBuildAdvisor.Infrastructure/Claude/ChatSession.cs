@@ -1,25 +1,9 @@
 ﻿using System.Diagnostics;
 using Anthropic.Models.Beta.Messages;
-using FpvBuildAdvisor.Core.Claude;
+using FpvBuildAdvisor.Core.Agent;
+using Microsoft.Extensions.Logging;
 
-namespace FpvBuildAdvisor.Core.Agent;
-
-public enum ChatRole { User, Assistant, Error }
-
-/// <summary>One line of the conversation as a UI shows it; the assistant entry carries what the turn did.</summary>
-public sealed record ChatEntry(
-    ChatRole Role,
-    string Text,
-    IReadOnlyList<ToolCall> ToolCalls,
-    IReadOnlyList<SourceRef> Sources,
-    GroundingReport? Grounding,
-    TokenUsage Usage,
-    TimeSpan Elapsed,
-    decimal? Cost)
-{
-    public static ChatEntry Simple(ChatRole role, string text) =>
-        new(role, text, [], [], null, default, TimeSpan.Zero, null);
-}
+namespace FpvBuildAdvisor.Infrastructure.Claude;
 
 /// <summary>
 /// A conversation as a UI sees it: the entries, the tool calls of the turn in progress, and a <see cref="Changed"/> event so a
@@ -35,11 +19,12 @@ public sealed class ChatSession
     private readonly ClaudeOptions _options;
     private readonly AdvisorAgent _agent;
 
-    public ChatSession(AdvisorTools tools, ClaudeOptions options, Func<MessageCreateParams, CancellationToken, Task<BetaMessage>> send)
+    public ChatSession(
+        AdvisorTools tools, ClaudeOptions options, Func<MessageCreateParams, CancellationToken, Task<BetaMessage>> send, ILogger? logger = null)
     {
         _tools = tools;
         _options = options;
-        _agent = new AdvisorAgent(tools, options, send, OnToolCall);
+        _agent = new AdvisorAgent(tools, options, send, OnToolCall, logger);
     }
 
     public event Action? Changed;

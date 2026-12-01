@@ -1,0 +1,119 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+RAG assistant for fixed-wing FPV builds (iNav / ArduPlane): component selection, compatibility, pinout / wiring.
+.NET 10, C#. Core idea: **code decides, the LLM explains and cites.** Compatibility rules, the build estimator and
+the wiring planner are deterministic C#; Claude only calls them as tools and phrases the answer. Keep new
+engineering logic in deterministic code with tests, not in the system prompt.
+
+Users talk to it in Ukrainian; eval questions and expected answers are Ukrainian, code and docs are English.
+
+## Commands
+
+```powershell
+dotnet build
+dotnet test                                                     # what CI runs (windows-latest, Release)
+dotnet format --verify-no-changes                               # .editorconfig: UTF-8 BOM, sorted usings; `dotnet format` fixes
+dotnet test --filter "FullyQualifiedName~WiringPlannerTests"    # one class
+dotnet test --filter "FullyQualifiedName~WiringPlannerTests.MethodName"
+
+.\podman\qdrant.ps1                                             # local Qdrant (gRPC 6334)
+dotnet run --project src/FpvBuildAdvisor.Cli -- <command>       # no args = usage
+dotnet run --project src/FpvBuildAdvisor.Web                    # Blazor chat, http://localhost:5099
+```
+
+CLI commands: `ingest [--force-catalog] [--vision-all] [--force-embed]`, `extract-pinouts [--component <id>] [--force]`,
+`search "<q>" [--component <id>] [--type ...] [--top 5] [--mode dense|hybrid]`, `chat [--debug]`,
+`eval [--only id1,id2] [--verbose]`, `eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams]`.
+
+Cost awareness: `ingest` (vision on first run), `extract-pinouts`, `chat`, `eval` call Claude and cost money — use
+`eval --only <ids>` for targeted runs. `search` and `eval-retrieval` use embeddings only. Unit tests call nothing external.
+
+Opt-in integration tests (`SkippableFact`): `FPV_QDRANT_TEST=1` + running Qdrant; `FPV_VERTEX_TEST=1` +
+`FPV_GCP_PROJECT` + ADC (`gcloud auth application-default login`).
+
+## Configuration
+
+`src/FpvBuildAdvisor.Cli/appsettings.json` + user secrets + env vars (CLI also accepts `--Gcp:*`, `--Qdrant:*`,
+`--Claude:*`, `--Data:*` args). Web reads the same user secrets. Sections: `Gcp` (Vertex embeddings,
+`gemini-embedding-001`, 768 dims), `Qdrant` (collection `fpv_docs_v2`), `Claude` (`Provider` = `Vertex` default
+or `Anthropic`, `Region`, `Model`, optional `Pricing`), `Data:Root` (resolved upward from the current dir, so
+`dotnet run --project` from repo root finds `data/`). Never put keys in appsettings.
+
+## Architecture
+
+Two layers; Cli and Web are thin hosts over them.
+- `FpvBuildAdvisor.Core` — domain and orchestration. **No cloud SDKs** (Anthropic, Google, Qdrant): only local
+  libraries (PdfPig, PDFtoImage, Markdig) and the abstractions `IEmbeddingGenerator` (Microsoft.Extensions.AI),
+  `IDocStore`, `ISpecExtractor`, `IPinoutExtractor`. Claude calls reach Core as delegates.
+- `FpvBuildAdvisor.Infrastructure` — implementations: `Claude/` (agent loop, `ChatSession`, client factory,
+  `ClaudeCompleters` for the extractors and vision), `Embeddings/` (Vertex), `VectorStore/` (Qdrant), and the DI
+  registration `ServiceCollectionExtensions.AddFpvBuildAdvisor`.
+
+Keep a new cloud dependency out of Core: put the interface or delegate in Core, the implementation in
+Infrastructure. The Claude agent is deliberately not behind `IChatClient` (it needs cache_control, thinking-block
+round-trips, strict tools, stop_details). Embedding purpose (query vs document) travels as the neutral
+`EmbeddingPurpose`; each generator maps it to its own setting.
+
+Everything in DI is singleton except `AdvisorTools` (scoped — holds per-conversation retrieved chunks): CLI uses one
+scope per run, Web one per Blazor circuit (with a scoped `ChatSession`). `AnthropicClient` is `Lazy<>` so
+ingest/search work without Claude credentials.
+
+**Ingest** (`Core/Ingest/IngestPipeline`): `data/datasheets/<component-folder>/*.pdf|md` and `data/guides/*` →
+paragraph chunks → Vertex embeddings → Qdrant. Folder name normalizes to the catalog id
+(`ComponentIdNormalizer`: "Matek F405 WTE" → `matek-f405-wte`). Image-only pages (or all datasheet pages with
+`--vision-all`) are rendered and transcribed by Claude vision (`DiagramDescriber`), cached in `data/.cache/`.
+Datasheets without a catalog file get one via structured output (`Catalog/SpecExtractor`). Chunk ids are
+deterministic GUIDs (component + file + index) → re-ingest is idempotent. A document whose chunk hash matches the
+stored one is not embedded again; pass `--force-embed` after changing the embedding model or dimensions. Existing
+catalog JSON is never overwritten unless `--force-catalog`.
+
+**Catalog** (`data/catalog/<id>.json`, `Core/Catalog`): typed components, the source of truth for rules and wiring.
+Hand-editable. Optional `pinout` (pads with label/function/group/voltage/note, optional `suggestedFor`) plus a
+`verified` flag. `extract-pinouts` fills missing pinouts from cached transcriptions; `--force` never replaces a
+`verified: true` pinout. Pinouts must be checked by a human against the datasheet before setting `verified`.
+
+**Deterministic engines**:
+- `Compatibility/CompatibilityChecker` — one verdict per rule (`uart.count`, `protocol.rx-fc`, `power.bec`, ...)
+  with Pass/Fail/Unknown; Unknown names the missing catalog field.
+- `Compatibility/BuildEstimator` — first-order aero (drag polar, endurance, out-and-back radius with wind and 20 %
+  reserve, free-space link budgets), reports `limitingFactor` and assumptions. `data/guides/mission-presets.md`
+  documents the formulas and is also in the RAG corpus; `BuildEstimatorPhysicsTests` keeps its worked example in
+  step with the code — change both together.
+- `Wiring/WiringPlanner` — assigns UART pairs (receiver first, then GPS on its `suggestedFor` pair, then lowest
+  free), crosses TX/RX, single-wire SmartAudio on TX, I2C devices on the first I2C pair, power pads by voltage;
+  `WiringPlanRenderer` emits markdown table + Mermaid.
+
+**Agent** (tools in `Core/Agent`, loop in `Infrastructure/Claude`): `AdvisorAgent` is a manual Claude tool loop (beta Messages API, max 12 rounds) over six
+strict-schema tools defined in `ToolSchemas` and dispatched in `AdvisorTools`: `find_components`,
+`get_component`, `check_compatibility`, `estimate_build`, `plan_wiring`, `search_docs` (dense by default; hybrid
+didn't win in retrieval eval). Strict schemas: every property required, optional ones nullable. Tool failures return
+`{"error": ...}` JSON instead of throwing, logged as warnings; `HttpRequestException` / `IOException` (Vertex, Qdrant —
+`QdrantDocStore` wraps gRPC errors in `IOException`) add `"unavailable": true`, and the system prompt tells the model
+to say the search is down rather than answer from memory. System prompt and tool list carry `cache_control`; a failed turn is rolled
+back so history stays API-valid. `GroundingCheck` flags citations / pad names in the answer that no retrieved chunk
+or deterministic tool output backs (`⚠ not found in retrieved sources` in chat, `ungr` column in eval).
+
+**Claude provider**: `Infrastructure/Claude/ClaudeClientFactory` builds the client for Vertex (ADC, same GCP project as
+embeddings) or the Anthropic API (`Anthropic:ApiKey` secret or `ANTHROPIC_API_KEY`). Server-side refusal fallback is
+requested only on the Anthropic API.
+
+**Eval**: `eval/questions.jsonl` (end-to-end, `expectedFacts` are language-neutral tokens like pad names and file
+names, scored by `EvalScorer`); `eval/retrieval.jsonl` (recall@k, MRR, labelled PDF pages, en + uk pairs).
+
+## Tests tied to repo data
+
+`RepoCatalogTests` validates every file in `data/catalog/`; `RepoWiringTests` plans a real board from the verified
+pinouts and asserts the pad names the wiring eval cases expect. Editing catalog JSON or the planner can break these
+and the matching `eval/questions.jsonl` facts and README demo — update them together. Unit tests use
+`tests/.../TestData/catalog/` and fakes in `tests/.../Fakes/` (`FakeDocStore`, `FakeEmbeddingGenerator`,
+`FakeHttpHandler`); Claude calls are injected as delegates (`Func<MessageCreateParams, ..., Task<BetaMessage>>`,
+completer funcs for `SpecExtractor` / `PinoutExtractor` / `DiagramDescriber`), so tests stub them directly.
+
+## Repo notes
+
+- `data/**/*.pdf`, `data/.cache/`, `docs/` are git-ignored; datasheet sources listed in `data/sources.md`.
+- Out of scope: prices/availability, quadcopters / Betaflight, servo / ESC-signal / video wiring in the planner.

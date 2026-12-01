@@ -18,13 +18,13 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 |---|---|
 | PDF / Markdown ingest, paragraph-aware chunking with overlap | `Core/Ingest` |
 | Vision ingest of image-only datasheet pages (pinout diagrams) with a file cache | `Ingest/DiagramDescriber.cs` |
-| Embeddings via Vertex AI REST with Application Default Credentials | `Core/Embeddings` |
-| Vector store with payload filters, deterministic ids (idempotent re-ingest), dense + sparse hybrid search with RRF | `Core/VectorStore` (Qdrant) |
+| Embeddings via Vertex AI REST with Application Default Credentials | `Infrastructure/Embeddings` |
+| Vector store with payload filters, deterministic ids (idempotent re-ingest), dense + sparse hybrid search with RRF | `Infrastructure/VectorStore` (Qdrant) |
 | Structured outputs: datasheet text -> typed catalog JSON | `Catalog/SpecExtractor.cs` |
 | Deterministic compatibility rules and an aerodynamic build estimator | `Core/Compatibility` |
 | Wiring planner: pinouts extracted from datasheets, UART and power assignment, markdown and Mermaid output | `Core/Wiring`, `Catalog/PinoutExtractor.cs` |
-| Agentic RAG: Claude tool loop over six strict-schema tools, prompt caching | `Core/Agent` |
-| Claude on Vertex AI (one GCP project and login for embeddings and Claude) or on the Anthropic API | `Claude/ClaudeClientFactory.cs` |
+| Agentic RAG: Claude tool loop over six strict-schema tools, prompt caching | `Core/Agent` (tools), `Infrastructure/Claude/AdvisorAgent.cs` (loop) |
+| Claude on Vertex AI (one GCP project and login for embeddings and Claude) or on the Anthropic API | `Infrastructure/Claude/ClaudeClientFactory.cs` |
 | Eval harness with language-neutral expected facts; retrieval eval (recall@k, MRR) | `Core/Eval`, `eval/questions.jsonl`, `eval/retrieval.jsonl` |
 
 ```
@@ -75,25 +75,30 @@ dotnet test
 ## Commands
 
 ```powershell
-dotnet run --project src/FpvBuildAdvisor.Cli -- ingest [--force-catalog] [--vision-all]
+dotnet run --project src/FpvBuildAdvisor.Cli -- ingest [--force-catalog] [--vision-all] [--force-embed]
 dotnet run --project src/FpvBuildAdvisor.Cli -- extract-pinouts [--component <id>] [--force]   # one Claude call per component without a pinout
 dotnet run --project src/FpvBuildAdvisor.Cli -- search "F405 UART pinout" --component matek-f405-wte --top 5 [--mode dense|hybrid]
 dotnet run --project src/FpvBuildAdvisor.Cli -- eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams]   # no Claude calls
-dotnet run --project src/FpvBuildAdvisor.Cli -- chat [--debug]      # /reset, /sources, /quit; --debug: tokens, time, cost per turn
+dotnet run --project src/FpvBuildAdvisor.Cli -- chat [--debug]      # /reset, /sources, /quit; --debug: tokens, time, cost per turn, a log line per Claude round and tool call
 dotnet run --project src/FpvBuildAdvisor.Cli -- eval [eval/questions.jsonl] [--verbose]
 ```
 
 `ingest` is idempotent: chunk ids are derived from component, file and chunk index, and catalog JSON is
-only written when missing (edit it freely; `--force-catalog` regenerates). Vision descriptions are cached in
-`data/.cache/` so a second run costs nothing. `--vision-all` sends every datasheet page (not guides) through
+only written when missing (edit it freely; `--force-catalog` regenerates). Each document's chunks are stored with a
+content hash; a document whose chunks have not changed is not embedded again (`--force-embed` re-embeds everything,
+e.g. after changing the embedding model). Vision descriptions are cached in `data/.cache/` so a second run costs nothing. `--vision-all` sends every datasheet page (not guides) through
 vision; use it when pinout diagrams carry enough label text to skip the image-only threshold.
 
 Cost in `--debug` and `eval` is printed when prices are configured (US dollars per million tokens, from the
-provider's price list; cache reads count 0.1x and cache writes 1.25x the input price):
+provider's price list). Cache reads count 0.1x and cache writes 1.25x the input price unless you set their prices too;
+the ratio differs by model (Opus 5.5 on the Anthropic API: $4 input, $0.20 cache read, so 0.05x), and Vertex AI has its
+own price list:
 
 ```powershell
 dotnet user-secrets set "Claude:Pricing:InputPerMTok" "<price>" --project src/FpvBuildAdvisor.Cli
 dotnet user-secrets set "Claude:Pricing:OutputPerMTok" "<price>" --project src/FpvBuildAdvisor.Cli
+dotnet user-secrets set "Claude:Pricing:CacheReadPerMTok" "<price>" --project src/FpvBuildAdvisor.Cli    # optional
+dotnet user-secrets set "Claude:Pricing:CacheWritePerMTok" "<price>" --project src/FpvBuildAdvisor.Cli   # optional
 ```
 
 When an answer cites a page or names a pad (`TX5`, `UART2`, `4V5`) that no retrieved chunk contains, `chat` prints
@@ -260,10 +265,11 @@ cents. Corpus: 9 documents, 216 chunks, top 5.
 ## Layout
 
 ```
-src/FpvBuildAdvisor.Core/   Catalog, Compatibility, Ingest, Embeddings, VectorStore, Agent, Eval, Claude
-src/FpvBuildAdvisor.Cli/    ingest | search | chat | eval
-src/FpvBuildAdvisor.Web/    Blazor Server chat UI
+src/FpvBuildAdvisor.Core/            domain, no cloud SDKs: Catalog, Compatibility, Wiring, Ingest, Agent tools, Eval, Usage
+src/FpvBuildAdvisor.Infrastructure/  Claude (agent loop, extractors, vision), Vertex embeddings, Qdrant, DI registration
+src/FpvBuildAdvisor.Cli/             ingest | search | chat | eval
+src/FpvBuildAdvisor.Web/             Blazor Server chat UI
 tests/FpvBuildAdvisor.Tests
-data/                       datasheets/, guides/, catalog/ (.cache/ is git-ignored)
-podman/qdrant.ps1           local Qdrant
+data/                                datasheets/, guides/, catalog/ (.cache/ is git-ignored)
+podman/qdrant.ps1                    local Qdrant
 ```

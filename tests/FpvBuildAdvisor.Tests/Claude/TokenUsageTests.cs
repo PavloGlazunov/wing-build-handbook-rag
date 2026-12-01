@@ -1,5 +1,5 @@
 ﻿using FluentAssertions;
-using FpvBuildAdvisor.Core.Claude;
+using FpvBuildAdvisor.Core.Usage;
 
 namespace FpvBuildAdvisor.Tests.Claude;
 
@@ -25,5 +25,16 @@ public class TokenUsageTests
         var cost = new TokenUsage(Input: 1_000_000, Output: 1_000_000, CacheRead: 1_000_000, CacheWrite: 1_000_000).Cost(pricing);
 
         cost.Should().Be(10m + 50m + 1m + 12.5m);
+    }
+
+    [Fact]
+    public void Configured_cache_prices_replace_the_default_multiples()
+    {
+        // Opus 5.5 on the Anthropic API: cache reads are 0.05x the input price, not 0.1x.
+        var pricing = new ClaudePricing { InputPerMTok = 4m, OutputPerMTok = 20m, CacheReadPerMTok = 0.2m, CacheWritePerMTok = 5m };
+
+        var cost = new TokenUsage(Input: 1_000_000, Output: 1_000_000, CacheRead: 1_000_000, CacheWrite: 1_000_000).Cost(pricing);
+
+        cost.Should().Be(4m + 20m + 0.2m + 5m);
     }
 }

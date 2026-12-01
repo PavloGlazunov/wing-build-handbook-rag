@@ -1,4 +1,4 @@
-﻿namespace FpvBuildAdvisor.Core.Embeddings;
+﻿namespace FpvBuildAdvisor.Infrastructure.Embeddings;
 
 public sealed class VertexOptions
 {

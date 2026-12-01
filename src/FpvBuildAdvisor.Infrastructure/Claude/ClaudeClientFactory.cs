@@ -1,7 +1,7 @@
 ﻿using Anthropic;
 using Anthropic.Vertex;
 
-namespace FpvBuildAdvisor.Core.Claude;
+namespace FpvBuildAdvisor.Infrastructure.Claude;
 
 public static class ClaudeClientFactory
 {

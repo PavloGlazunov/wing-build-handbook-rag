@@ -2,29 +2,44 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FpvBuildAdvisor.Core.Embeddings;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
-namespace FpvBuildAdvisor.Core.Embeddings;
+namespace FpvBuildAdvisor.Infrastructure.Embeddings;
 
 /// <summary>
 /// Vertex AI text embeddings over the REST :predict endpoint.
-/// The task type (RETRIEVAL_DOCUMENT / RETRIEVAL_QUERY) is read from
-/// <see cref="EmbeddingGenerationOptions.AdditionalProperties"/>["taskType"]; see <see cref="EmbeddingExtensions"/>.
+/// The <see cref="EmbeddingPurpose"/> set by <see cref="EmbeddingExtensions"/> becomes the task type
+/// (RETRIEVAL_QUERY / RETRIEVAL_DOCUMENT).
 /// Transient failures (429, 5xx) are retried with exponential backoff.
 /// </summary>
 public sealed class VertexEmbeddingGenerator : IEmbeddingGenerator<string, Embedding<float>>
 {
-    public const string TaskTypeKey = "taskType";
     public const int MaxAttempts = 3;
 
-    private readonly HttpClient _http;
+    private readonly Func<HttpClient> _http;
     private readonly VertexOptions _options;
     private readonly Func<CancellationToken, Task<string>> _accessToken;
     private readonly TimeSpan _retryDelay;
     private readonly Uri _endpoint;
+    private readonly ILogger _log;
 
-    public VertexEmbeddingGenerator(HttpClient http, VertexOptions options, Func<CancellationToken, Task<string>> accessToken, TimeSpan? retryDelay = null)
+    public VertexEmbeddingGenerator(
+        HttpClient http, VertexOptions options, Func<CancellationToken, Task<string>> accessToken, TimeSpan? retryDelay = null, ILogger? logger = null)
+        : this(() => http, options, accessToken, retryDelay, logger)
     {
+    }
+
+    /// <summary>
+    /// <paramref name="http"/> is called for every request, so a client from <c>IHttpClientFactory.CreateClient</c> keeps its handler
+    /// rotation (DNS changes are picked up) even though this generator is a singleton. The returned client is not disposed.
+    /// </summary>
+    public VertexEmbeddingGenerator(
+        Func<HttpClient> http, VertexOptions options, Func<CancellationToken, Task<string>> accessToken, TimeSpan? retryDelay = null, ILogger? logger = null)
+    {
+        _log = logger ?? NullLogger.Instance;
         if (string.IsNullOrWhiteSpace(options.ProjectId))
             throw new InvalidOperationException("Gcp:ProjectId is not configured. Set it in appsettings.json, user secrets (dotnet user-secrets set \"Gcp:ProjectId\" <id>) or the Gcp__ProjectId environment variable.");
 
@@ -39,7 +54,7 @@ public sealed class VertexEmbeddingGenerator : IEmbeddingGenerator<string, Embed
     public async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
         IEnumerable<string> values, EmbeddingGenerationOptions? generationOptions = null, CancellationToken cancellationToken = default)
     {
-        var taskType = generationOptions?.AdditionalProperties?.TryGetValue(TaskTypeKey, out string? t) == true ? t : "RETRIEVAL_DOCUMENT";
+        var taskType = TaskType(EmbeddingExtensions.PurposeOf(generationOptions));
         var result = new GeneratedEmbeddings<Embedding<float>>();
 
         foreach (var batch in values.Chunk(Math.Max(1, _options.BatchSize)))
@@ -70,7 +85,7 @@ public sealed class VertexEmbeddingGenerator : IEmbeddingGenerator<string, Embed
             using var request = new HttpRequestMessage(HttpMethod.Post, _endpoint) { Content = JsonContent.Create(body) };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await _accessToken(ct));
 
-            using var response = await _http.SendAsync(request, ct);
+            using var response = await _http().SendAsync(request, ct);
             var json = await response.Content.ReadAsStringAsync(ct);
             if (response.IsSuccessStatusCode) return json;
 
@@ -78,33 +93,18 @@ public sealed class VertexEmbeddingGenerator : IEmbeddingGenerator<string, Embed
             if (!transient || attempt >= MaxAttempts)
                 throw new HttpRequestException($"Vertex predict failed ({(int)response.StatusCode}) after {attempt} attempt(s): {json}", null, response.StatusCode);
 
-            await Task.Delay(_retryDelay * Math.Pow(2, attempt - 1), ct);
+            var delay = _retryDelay * Math.Pow(2, attempt - 1);
+            _log.LogWarning("Vertex predict returned {Status}; retry {Attempt} of {MaxRetries} in {DelayMs} ms",
+                (int)response.StatusCode, attempt, MaxAttempts - 1, (long)delay.TotalMilliseconds);
+            await Task.Delay(delay, ct);
         }
     }
 
     public object? GetService(Type serviceType, object? serviceKey = null) =>
         serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
 
+    public static string TaskType(EmbeddingPurpose purpose) =>
+        purpose == EmbeddingPurpose.Query ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT";
+
     public void Dispose() { }
-}
-
-public static class EmbeddingExtensions
-{
-    public static async Task<float[]> EmbedQueryAsync(
-        this IEmbeddingGenerator<string, Embedding<float>> generator, string text, CancellationToken ct)
-    {
-        var embeddings = await generator.GenerateAsync([text], WithTaskType("RETRIEVAL_QUERY"), ct);
-        return embeddings[0].Vector.ToArray();
-    }
-
-    public static async Task<IReadOnlyList<float[]>> EmbedDocumentsAsync(
-        this IEmbeddingGenerator<string, Embedding<float>> generator, IReadOnlyList<string> texts, CancellationToken ct)
-    {
-        if (texts.Count == 0) return [];
-        var embeddings = await generator.GenerateAsync(texts, WithTaskType("RETRIEVAL_DOCUMENT"), ct);
-        return embeddings.Select(e => e.Vector.ToArray()).ToList();
-    }
-
-    private static EmbeddingGenerationOptions WithTaskType(string taskType) =>
-        new() { AdditionalProperties = new AdditionalPropertiesDictionary { [VertexEmbeddingGenerator.TaskTypeKey] = taskType } };
 }

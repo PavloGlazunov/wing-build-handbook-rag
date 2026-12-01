@@ -1,7 +1,4 @@
 ﻿using System.Text.Json;
-using Anthropic;
-using Anthropic.Models.Beta.Messages;
-using FpvBuildAdvisor.Core.Claude;
 
 namespace FpvBuildAdvisor.Core.Catalog;
 
@@ -46,24 +43,4 @@ public sealed class PinoutExtractor(Func<string, string, CancellationToken, Task
             throw new InvalidDataException($"Pinout extraction for '{componentId}' returned invalid JSON: {e.Message}", e);
         }
     }
-
-    /// <summary>Production completer: beta Messages call with a JSON-schema output format.</summary>
-    public static Func<string, string, CancellationToken, Task<string>> ClaudeCompleter(AnthropicClient client, ClaudeOptions options) =>
-        async (system, user, ct) =>
-        {
-            var response = await client.Beta.Messages.Create(ClaudeDefaults.WithServerFallback(new MessageCreateParams
-            {
-                Model = options.Model,
-                MaxTokens = ClaudeDefaults.MaxTokens,
-                System = system,
-                OutputConfig = new BetaOutputConfig
-                {
-                    Effort = Effort.Medium,
-                    Format = new BetaJsonOutputFormat { Schema = PinoutSchema.AsDictionary() },
-                },
-                Messages = [new BetaUserMessageParam { Content = user }],
-            }, options), ct);
-
-            return string.Concat(response.Content.Select(b => b.TryPickText(out var t) ? t.Text : ""));
-        };
 }

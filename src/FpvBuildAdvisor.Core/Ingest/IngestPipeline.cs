@@ -8,7 +8,8 @@ namespace FpvBuildAdvisor.Core.Ingest;
 
 /// <summary>
 /// data/ → chunks → embeddings → vector store, plus catalog JSON extraction for datasheet folders.
-/// Idempotent: point ids are deterministic and catalog files are only written when missing (or forced).
+/// Idempotent: point ids are deterministic, a document whose chunks match the stored content hash is not embedded again,
+/// and catalog files are only written when missing (or forced).
 /// One failing document is logged and counted; the rest of the run continues.
 /// </summary>
 public sealed class IngestPipeline(
@@ -29,7 +30,7 @@ public sealed class IngestPipeline(
     {
         await store.EnsureCollectionAsync(ct);
 
-        int documents = 0, chunks = 0, visionPages = 0, failed = 0;
+        int documents = 0, chunks = 0, visionPages = 0, failed = 0, unchanged = 0;
         // Resolved (vision-described) text per component, reused for catalog extraction.
         var componentText = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
@@ -39,9 +40,10 @@ public sealed class IngestPipeline(
             documents++;
             try
             {
-                var (chunkCount, vision, text) = await IngestDocumentAsync(path, docType, componentId, options.VisionAll, ct);
+                var (chunkCount, vision, text, same) = await IngestDocumentAsync(path, docType, componentId, options, ct);
                 chunks += chunkCount;
                 visionPages += vision;
+                if (same) unchanged++;
                 if (componentId is not null)
                 {
                     if (!componentText.TryGetValue(componentId, out var list)) componentText[componentId] = list = [];
@@ -56,14 +58,15 @@ public sealed class IngestPipeline(
         }
 
         var catalogWritten = specExtractor is null ? 0 : await ExtractCatalogAsync(componentText, options.ForceCatalog, ct);
-        return new IngestSummary(documents, chunks, visionPages, catalogWritten, failed);
+        return new IngestSummary(documents, chunks, visionPages, catalogWritten, failed, unchanged);
     }
 
-    private async Task<(int Chunks, int VisionPages, string Text)> IngestDocumentAsync(
-        string path, DocType docType, string? componentId, bool visionAll, CancellationToken ct)
+    private async Task<(int Chunks, int VisionPages, string Text, bool Unchanged)> IngestDocumentAsync(
+        string path, DocType docType, string? componentId, IngestOptions options, CancellationToken ct)
     {
         var doc = DocumentLoader.Load(path, docType, componentId);
-        var (pages, diagramPages) = await ResolveDiagramPagesAsync(doc, visionAll, ct);
+        var (pages, diagramPages) = await ResolveDiagramPagesAsync(doc, options.VisionAll, ct);
+        var text = string.Join("\n\n", pages.Select(p => p.Text));
 
         var source = Path.GetFileName(path);
         var docChunks = chunker.Chunk(pages)
@@ -74,15 +77,32 @@ public sealed class IngestPipeline(
                 componentId))
             .ToList();
 
+        // Same chunks as the stored version: embedding them again would cost Vertex calls and change nothing.
+        var hash = ContentHash(docChunks);
+        if (!options.ForceEmbed && docChunks.Count > 0 && await store.GetDocumentHashAsync(source, componentId, ct) == hash)
+        {
+            _log.LogInformation("Unchanged {Source}: {Chunks} chunks kept", source, docChunks.Count);
+            return (docChunks.Count, diagramPages.Count, text, true);
+        }
+
         // Embed first so a failed embedding call leaves the previous version of the document searchable.
         var vectors = docChunks.Count > 0
             ? await embedder.EmbedDocumentsAsync(docChunks.Select(c => c.Text).ToList(), ct)
             : [];
         await store.DeleteDocumentAsync(source, componentId, ct);
-        await store.UpsertAsync(docChunks, vectors, ct);
+        await store.UpsertAsync(docChunks, vectors, ct, hash);
 
         _log.LogInformation("Ingested {Source}: {Chunks} chunks, {Vision} vision pages", source, docChunks.Count, diagramPages.Count);
-        return (docChunks.Count, diagramPages.Count, string.Join("\n\n", pages.Select(p => p.Text)));
+        return (docChunks.Count, diagramPages.Count, text, false);
+    }
+
+    /// <summary>SHA-256 over everything stored per chunk, so a changed text, page, type or chunking gives a new hash.</summary>
+    public static string ContentHash(IReadOnlyList<DocChunk> chunks)
+    {
+        var builder = new System.Text.StringBuilder();
+        foreach (var c in chunks)
+            builder.Append(c.ChunkIndex).Append('|').Append(c.Page).Append('|').Append(c.DocType).Append('|').Append(c.Text).Append('\u001e');
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(builder.ToString())));
     }
 
     private async Task<(IReadOnlyList<PageText> Pages, HashSet<int> DiagramPages)> ResolveDiagramPagesAsync(

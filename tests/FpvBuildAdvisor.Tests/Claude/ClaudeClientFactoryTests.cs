@@ -1,6 +1,7 @@
 ﻿using Anthropic.Models.Beta.Messages;
 using FluentAssertions;
-using FpvBuildAdvisor.Core.Claude;
+using FpvBuildAdvisor.Core.Usage;
+using FpvBuildAdvisor.Infrastructure.Claude;
 
 namespace FpvBuildAdvisor.Tests.Claude;
 

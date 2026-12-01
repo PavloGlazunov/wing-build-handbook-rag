@@ -17,15 +17,81 @@ public class DiagramDescriberTests : IDisposable
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     [SkippableFact]
-    public void Cache_key_ignores_the_case_of_the_drive_letter()
+    public void Legacy_cache_key_ignores_the_case_of_the_drive_letter()
     {
-        // Shells report the same file as "c:\repo" or "C:\repo"; the cache must not miss (and re-bill) because of that.
+        // Shells report the same file as "c:\repo" or "C:\repo"; the old cache must not miss (and re-bill) because of that.
         Skip.IfNot(OperatingSystem.IsWindows(), "drive letters exist on Windows only");
         var full = Path.GetFullPath(_pdf);
         var lower = char.ToLowerInvariant(full[0]) + full[1..];
         var upper = char.ToUpperInvariant(full[0]) + full[1..];
 
-        DiagramDescriber.CacheKey(lower, 1).Should().Be(DiagramDescriber.CacheKey(upper, 1));
+        DiagramDescriber.LegacyCacheKey(lower, 1).Should().Be(DiagramDescriber.LegacyCacheKey(upper, 1));
+    }
+
+    [Fact]
+    public void Copies_of_a_file_in_different_folders_share_a_cache_key()
+    {
+        var moved = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, "moved-repo")).FullName, "sheet.pdf");
+        File.Copy(_pdf, moved);
+
+        DiagramDescriber.CacheKey(moved, 1).Should().Be(DiagramDescriber.CacheKey(_pdf, 1));
+    }
+
+    [Fact]
+    public async Task Description_cached_under_the_legacy_key_is_reused_and_moved_to_the_new_key()
+    {
+        var cacheDir = Path.Combine(_dir, "legacy-cache");
+        Directory.CreateDirectory(cacheDir);
+        File.WriteAllText(Path.Combine(cacheDir, DiagramDescriber.LegacyCacheKey(_pdf, 1) + ".md"), "old cached pinout");
+        var calls = 0;
+        var describer = new DiagramDescriber(cacheDir, (_, _) => { calls++; return Task.FromResult("fresh"); });
+
+        var text = await describer.DescribeAsync(_pdf, 1, CancellationToken.None);
+
+        text.Should().Be("old cached pinout");
+        calls.Should().Be(0);
+        File.ReadAllText(Path.Combine(cacheDir, DiagramDescriber.CacheKey(_pdf, 1) + ".md")).Should().Be("old cached pinout");
+    }
+
+    [Fact]
+    public async Task Legacy_description_older_than_the_pdf_is_not_migrated()
+    {
+        var cacheDir = Path.Combine(_dir, "stale-legacy");
+        Directory.CreateDirectory(cacheDir);
+        var legacy = Path.Combine(cacheDir, DiagramDescriber.LegacyCacheKey(_pdf, 1) + ".md");
+        File.WriteAllText(legacy, "transcription of the previous revision");
+        File.SetLastWriteTimeUtc(legacy, File.GetLastWriteTimeUtc(_pdf).AddMinutes(-5));
+        var describer = new DiagramDescriber(cacheDir, (_, _) => Task.FromResult("fresh"));
+
+        describer.TryGetCached(_pdf, 1).Should().BeNull();
+        File.Exists(Path.Combine(cacheDir, DiagramDescriber.CacheKey(_pdf, 1) + ".md")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Empty_description_is_returned_but_not_cached()
+    {
+        var cacheDir = Path.Combine(_dir, "empty-cache");
+        var calls = 0;
+        var describer = new DiagramDescriber(cacheDir, (_, _) => { calls++; return Task.FromResult(calls == 1 ? "  " : "real"); });
+
+        (await describer.DescribeAsync(_pdf, 1, CancellationToken.None)).Should().Be("  ");
+        describer.TryGetCached(_pdf, 1).Should().BeNull();
+        (await describer.DescribeAsync(_pdf, 1, CancellationToken.None)).Should().Be("real");
+        calls.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Blank_cache_file_is_treated_as_a_miss_and_rewritten()
+    {
+        var cacheDir = Path.Combine(_dir, "blank-cache");
+        Directory.CreateDirectory(cacheDir);
+        var file = Path.Combine(cacheDir, DiagramDescriber.CacheKey(_pdf, 1) + ".md");
+        File.WriteAllText(file, "");
+        var describer = new DiagramDescriber(cacheDir, (_, _) => Task.FromResult("fresh"));
+
+        (await describer.DescribeAsync(_pdf, 1, CancellationToken.None)).Should().Be("fresh");
+        File.ReadAllText(file).Should().Be("fresh");
+        Directory.GetFiles(cacheDir, "*.tmp").Should().BeEmpty();
     }
 
     [Fact]
@@ -65,7 +131,7 @@ public class DiagramDescriberTests : IDisposable
     }
 
     [Fact]
-    public void Cache_key_depends_on_path_page_and_file_length()
+    public void Cache_key_depends_on_page_and_file_content()
     {
         var k1 = DiagramDescriber.CacheKey(_pdf, 1);
         var k2 = DiagramDescriber.CacheKey(_pdf, 2);

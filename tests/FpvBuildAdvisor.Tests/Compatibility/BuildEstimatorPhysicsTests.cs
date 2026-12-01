@@ -206,6 +206,22 @@ public class BuildEstimatorPhysicsTests
     }
 
     [Fact]
+    public void Thin_air_raises_stall_speed_and_the_estimate_reports_the_density()
+    {
+        // 25 °C at 500 m: ρ = 1.115; stall scales with sqrt(1.225 / 1.115) = 1.048
+        var parts = new[] { Airframe(weight: 500).X(), Battery(weight: 500).X() };
+
+        var standard = BuildEstimator.Estimate(parts);
+        var hotAndHigh = BuildEstimator.Estimate(parts, temperatureC: 25, altitudeM: 500);
+
+        standard.AirDensityKgM3.Should().Be(AeroModel.AirDensity);
+        standard.Assumptions.Should().NotContain(a => a.Contains("Air density"));
+        hotAndHigh.AirDensityKgM3.Should().BeApproximately(1.115, 0.001);
+        hotAndHigh.StallSpeedKmh.Should().BeApproximately(standard.StallSpeedKmh!.Value * 1.048, 0.05);
+        hotAndHigh.Assumptions.Should().Contain(a => a.Contains("Air density 1.115") && a.Contains("25 °C") && a.Contains("500 m"));
+    }
+
+    [Fact]
     public void Worked_example_in_the_mission_presets_guide_matches_the_code()
     {
         // data/guides/mission-presets.md: 860 g Nano Talon-like build, 23 dm², 860 mm, 4S Li-ion 8000 mAh, LongRange preset

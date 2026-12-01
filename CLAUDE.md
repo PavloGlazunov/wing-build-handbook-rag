@@ -82,15 +82,22 @@ Hand-editable. Optional `pinout` (pads with label/function/group/voltage/note, o
 - `Compatibility/BuildEstimator` — first-order aero (drag polar, endurance, out-and-back radius with wind and 20 %
   reserve, free-space link budgets), reports `limitingFactor` and assumptions. `data/guides/mission-presets.md`
   documents the formulas and is also in the RAG corpus; `BuildEstimatorPhysicsTests` keeps its worked example in
-  step with the code — change both together.
+  step with the code — change both together. Air density comes from `Atmosphere` (temperature, altitude).
+- `Compatibility/PropulsionSizer` — inverse sizing from an all-up weight and a wing, with or without catalog parts:
+  stall speed or the wing area for a wanted stall speed, preset thrust and pitch speed, propeller options with KV,
+  full-throttle current and ESC rating, battery capacity for a flight time, and a full-throttle check of an existing
+  motor and propeller. Fixed propeller coefficients (constants in the class). `PropulsionSizingRenderer` emits the
+  markdown tables the chat shows verbatim and the rounded copy the tool returns. `data/guides/propulsion-sizing.md`
+  documents the formulas; `PropulsionSizerTests` pins its worked example — change both together.
 - `Wiring/WiringPlanner` — assigns UART pairs (receiver first, then GPS on its `suggestedFor` pair, then lowest
   free), crosses TX/RX, single-wire SmartAudio on TX, I2C devices on the first I2C pair, power pads by voltage;
   `WiringPlanRenderer` emits markdown table + Mermaid.
 
-**Agent** (tools in `Core/Agent`, loop in `Infrastructure/Claude`): `AdvisorAgent` is a manual Claude tool loop (beta Messages API, max 12 rounds) over six
+**Agent** (tools in `Core/Agent`, loop in `Infrastructure/Claude`): `AdvisorAgent` is a manual Claude tool loop (beta Messages API, max 12 rounds) over seven
 strict-schema tools defined in `ToolSchemas` and dispatched in `AdvisorTools`: `find_components`,
-`get_component`, `check_compatibility`, `estimate_build`, `plan_wiring`, `search_docs` (dense by default; hybrid
-didn't win in retrieval eval; it takes `query` in the user's words and `englishQuery`, which is what gets embedded). Strict schemas: every property required, optional ones nullable. Tool failures return
+`get_component`, `check_compatibility`, `estimate_build`, `size_propulsion`, `plan_wiring`, `search_docs` (dense by default; hybrid
+didn't win in retrieval eval; it takes `query` in the user's words and `englishQuery`, which is what gets embedded). Strict schemas: every property required, optional ones nullable. The API allows 16 nullable (union-typed) parameters over all strict tools together
+(a test counts them), so newer numeric arguments are plain numbers with a stated "not given" value (0, or 15 °C for the temperature). Tool failures return
 `{"error": ...}` JSON instead of throwing, logged as warnings; `HttpRequestException` / `IOException` (Vertex, Qdrant —
 `QdrantDocStore` wraps gRPC errors in `IOException`) add `"unavailable": true`, and the system prompt tells the model
 to say the search is down rather than answer from memory. A system block and the top-level `cache_control` carry the

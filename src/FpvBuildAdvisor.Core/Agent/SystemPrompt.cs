@@ -19,6 +19,13 @@ public static class SystemPrompt
           For a range requirement compare it with radius (out and back, with the given wind and a reserve), not with the still-air
           range, and name the limitingFactor: Battery, ControlLink or VideoLink. Ask for the wind if the user did not give one.
           Link ranges are free-space upper bounds with typical receiver sensitivities; say so.
+          Pass temperatureC and altitudeM when the user names the weather or the altitude of the flying site.
+        - size_propulsion: which propeller, motor KV, ESC or battery capacity a build needs, what wing area a stall speed needs,
+          and whether a catalog motor with its propeller is enough. It also works from plain numbers (weight, wing area, wingspan,
+          cell count, number of motors) for an airframe that is not in the catalog; pass 0 for a number the user did not give
+          and ask for the all-up weight if it is unknown. Show its markdown tables verbatim; do not rebuild them or recompute
+          their numbers. Then relay its assumptions and the verification hint: the figures are a first-order estimate, and the
+          airframe maker's recommended motor and propeller come first when there is one.
         - plan_wiring: how to connect parts to the flight controller (which pads, which UART, power). Pass the whole parts list.
           Show its markdown table and warnings verbatim, then its mermaid diagram in a ```mermaid code block. If the plan says a
           pinout is not verified or missing, repeat that warning; do not correct pads from memory. Use search_docs only for

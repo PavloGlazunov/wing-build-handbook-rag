@@ -50,6 +50,32 @@ public class AeroModelTests
         slim.AeroPowerW.Should().BeGreaterThan(Reference().AeroPowerW);
     }
 
+    [Fact]
+    public void Stall_speed_follows_from_weight_wing_area_and_air_density()
+    {
+        // 4.5 kg, 0.60 m², Cl 1.0, ρ 1.115: sqrt(2·4.5·9.81 / (1.115·0.60·1.0)) = 11.49 m/s
+        AeroModel.StallSpeedMs(massKg: 4.5, wingAreaM2: 0.60, clMax: 1.0, airDensity: 1.115).Should().BeApproximately(11.49, 0.01);
+    }
+
+    [Fact]
+    public void Wing_area_for_a_stall_speed_is_the_stall_formula_solved_for_the_area()
+    {
+        // 1.2 kg, 10 m/s, Cl 1.0, sea level: 2·1.2·9.81 / (1.225·10²·1.0) = 0.192 m²
+        var area = AeroModel.WingAreaForStallM2(massKg: 1.2, stallSpeedMs: 10, clMax: 1.0);
+
+        area.Should().BeApproximately(0.192, 0.001);
+        AeroModel.StallSpeedMs(1.2, area, 1.0).Should().BeApproximately(10, 1e-9);
+    }
+
+    [Fact]
+    public void Thinner_air_needs_a_higher_lift_coefficient_at_the_same_speed()
+    {
+        var thin = AeroModel.Cruise(1, 15, 1.0, 0.25, 0.05, 0.8, airDensity: 1.0);
+
+        thin.Cl.Should().BeApproximately(0.2847 * 1.225, 0.0005);
+        AeroModel.LiftCoefficient(1, 15, 0.25, airDensity: 1.0).Should().BeApproximately(thin.Cl, 1e-12);
+    }
+
     [Theory]
     [InlineData(0, 15, 1.0, 0.25)]
     [InlineData(1, 0, 1.0, 0.25)]

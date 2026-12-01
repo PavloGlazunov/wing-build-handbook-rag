@@ -34,4 +34,5 @@ public sealed record BuildEstimate(
     double? RadiusKm = null,
     double? ControlRangeKm = null,
     double? VideoRangeKm = null,
-    RangeLimit? LimitingFactor = null);
+    RangeLimit? LimitingFactor = null,
+    double AirDensityKgM3 = AeroModel.AirDensity);

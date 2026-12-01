@@ -7,8 +7,9 @@ namespace FpvBuildAdvisor.Core.Agent;
 public sealed record ToolDefinition(string Name, string Description, string InputSchemaJson);
 
 /// <summary>
-/// Strict JSON schemas for the six advisor tools. Every property is required; optional arguments are
-/// nullable so the model always sends the full shape.
+/// Strict JSON schemas for the seven advisor tools. Every property is required; optional arguments are
+/// nullable so the model always sends the full shape. The API allows 16 union-typed (nullable) parameters over
+/// all strict tools together, so the newer numeric arguments are plain numbers with a stated "not given" value.
 /// </summary>
 public static class ToolSchemas
 {
@@ -16,6 +17,7 @@ public static class ToolSchemas
     public const string GetComponent = "get_component";
     public const string CheckCompatibility = "check_compatibility";
     public const string EstimateBuild = "estimate_build";
+    public const string SizePropulsion = "size_propulsion";
     public const string PlanWiring = "plan_wiring";
     public const string SearchDocs = "search_docs";
 
@@ -55,6 +57,33 @@ public static class ToolSchemas
                 ["cruiseSpeedKmh"] = Nullable(Num("Cruise speed to assume instead of the preset ratio")),
                 ["windKmh"] = Nullable(Num("Steady wind in km/h for the out-and-back radius, headwind outbound; default 0")),
                 ["controlTxPowerMw"] = Nullable(Num("Radio transmitter output power in mW for the control link; default 250")),
+                ["temperatureC"] = Num(TemperatureHelp),
+                ["altitudeM"] = Num(AltitudeHelp),
+            })),
+        new(SizePropulsion,
+            "Size the power train of an electric airplane or flying wing, also one that is not in the catalog: stall speed from the wing " +
+            "area (or the wing area a wanted stall speed needs), required static thrust and pitch speed from the mission preset, " +
+            "propeller options with the motor KV, full-throttle current and ESC rating each needs, and the battery capacity for a " +
+            "flight time. Give the numbers the user stated; catalog parts fill in the rest (weights, wing, cells, motor count), and a " +
+            "catalog motor with a propeller size is checked at full throttle. A number the user did not give is sent as 0. " +
+            "Show the returned markdown verbatim, then relay the assumptions and the verification hint from sizing.",
+            Obj(new JsonObject
+            {
+                ["parts"] = Parts("Catalog parts with quantities; an empty array when the user gave only numbers"),
+                ["auwG"] = Num("All-up weight in grams including payload; 0 = add up the parts' weights and payloadG"),
+                ["payloadG"] = Num("Extra payload in grams on top of the parts' weights; 0 = none"),
+                ["wingAreaDm2"] = Num("Wing area in dm² (100 dm² = 1 m²); 0 = take it from the airframe part or size it from targetStallKmh"),
+                ["wingspanMm"] = Num("Wingspan in mm; 0 = take it from the airframe part"),
+                ["liftCoefficient"] = Num("Maximum lift coefficient; 0 = airframe part's value or 1.0"),
+                ["targetStallKmh"] = Num("Wanted stall speed in km/h, to get the wing area it needs; 0 = not asked"),
+                ["cells"] = Int("Battery cell count (S); 0 = take it from the battery part"),
+                ["motorCount"] = Int("Number of motors sharing the thrust; 0 = quantity of the motor part, or 1"),
+                ["missionPreset"] = Nullable(EnumOf<MissionPreset>("Kind of flying; null = the airframe part's preset, or LongRange")),
+                ["targetSpeedKmh"] = Num("Wanted flight speed in km/h; 0 = preset ratio × stall speed"),
+                ["maxPropDiameterIn"] = Num("Largest propeller diameter that fits, in inches; 0 = no limit"),
+                ["flightTimeMin"] = Num("Wanted flight time in minutes, to get the battery capacity; 0 = not asked"),
+                ["temperatureC"] = Num(TemperatureHelp),
+                ["altitudeM"] = Num(AltitudeHelp),
             })),
         new(PlanWiring,
             "Plan how to wire a parts list to the flight controller: which UART pad pair each UART peripheral takes (TX and RX crossed), " +
@@ -81,10 +110,13 @@ public static class ToolSchemas
             })),
     ];
 
-    private static JsonObject Parts() => new()
+    private const string TemperatureHelp = "Air temperature at the flying site in °C; send 15 when the user gave none (15 means the standard temperature for the altitude)";
+    private const string AltitudeHelp = "Altitude of the flying site above sea level in metres; send 0 when the user gave none";
+
+    private static JsonObject Parts(string description = "Catalog parts with quantities") => new()
     {
         ["type"] = "array",
-        ["description"] = "Catalog parts with quantities",
+        ["description"] = description,
         ["items"] = new JsonObject
         {
             ["type"] = "object",

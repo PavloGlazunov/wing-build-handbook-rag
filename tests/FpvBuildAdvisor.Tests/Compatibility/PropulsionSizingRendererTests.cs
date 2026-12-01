@@ -1,0 +1,102 @@
+﻿using FluentAssertions;
+using FpvBuildAdvisor.Core.Catalog;
+using FpvBuildAdvisor.Core.Compatibility;
+
+namespace FpvBuildAdvisor.Tests.Compatibility;
+
+public class PropulsionSizingRendererTests
+{
+    // The worked example of data/guides/propulsion-sizing.md.
+    private static readonly PropulsionRequest Wing = new(AuwG: 4500, WingAreaDm2: 60, WingspanMm: 1750, Cl: 1.0, Cells: 8, CellV: 3.7,
+        MotorCount: 2, Preset: MissionPreset.Sport, FlightTimeMin: 6, TemperatureC: 25, AltitudeM: 500);
+
+    [Fact]
+    public void Summary_table_lists_the_known_figures_rounded()
+    {
+        var markdown = PropulsionSizer.Size(Wing).ToMarkdown();
+
+        markdown.Should().StartWith("**Propulsion sizing**: AUW 4500 g, 2 motors, Sport preset");
+        markdown.Should().Contain("| Air density | 1.115 kg/m³ |");
+        markdown.Should().Contain("| Wing area | 60 dm² |");
+        markdown.Should().Contain("| Wing loading | 75 g/dm² |");
+        markdown.Should().Contain("| Aspect ratio | 5.1 |");
+        markdown.Should().Contain("| Stall speed | 41.3 km/h |"); // 11.486 m/s = 41.35 km/h
+        markdown.Should().Contain("| Flight speed | 82.7 km/h |");
+        markdown.Should().Contain("| Pitch speed | 103.4 km/h |");
+        markdown.Should().Contain("| Static thrust | 3600 g (1800 g per motor) |");
+        markdown.Should().Contain("| Average current | 30.4 A |");
+        markdown.Should().Contain("| Battery for 6 min | 3800 mAh |");
+        markdown.Should().NotContain("wanted stall speed");
+    }
+
+    [Fact]
+    public void Propeller_table_has_one_row_per_option()
+    {
+        var markdown = PropulsionSizer.Size(Wing).ToMarkdown();
+
+        markdown.Should().Contain("**Propeller options** (per motor, full throttle)");
+        markdown.Should().Contain("| Propeller | RPM | Motor KV | Power | Current | ESC |");
+        markdown.Should().Contain("| 10x6 |").And.Contain("| 11x7 |").And.Contain("| 13x10 |");
+        markdown.Should().Contain("| 12x8.5 | 8130 | 335 | 603 W | 20.4 A | ≥ 26 A |");
+    }
+
+    [Fact]
+    public void Unknown_cell_count_shows_as_not_available_instead_of_a_number()
+    {
+        var markdown = PropulsionSizer.Size(Wing with { Cells = null }).ToMarkdown();
+
+        markdown.Should().Contain("| 12x8.5 | 8130 | n/a | 603 W | n/a | n/a |");
+        markdown.Should().NotContain("Average current").And.NotContain("Battery for");
+    }
+
+    [Fact]
+    public void Without_options_there_is_no_propeller_table_and_one_motor_gets_no_per_motor_figure()
+    {
+        var markdown = PropulsionSizer.Size(new PropulsionRequest(AuwG: 1000, Cells: 4)).ToMarkdown();
+
+        markdown.Should().StartWith("**Propulsion sizing**: AUW 1000 g, 1 motor, LongRange preset");
+        markdown.Should().Contain("| Static thrust | 350 g |");
+        markdown.Should().NotContain("Propeller options").And.NotContain("Stall speed").And.NotContain("Existing motor");
+    }
+
+    [Fact]
+    public void Wanted_stall_speed_adds_the_required_area_and_whether_the_wing_is_enough()
+    {
+        var markdown = PropulsionSizer.Size(new PropulsionRequest(AuwG: 1200, WingAreaDm2: 15, TargetStallKmh: 36)).ToMarkdown();
+
+        markdown.Should().Contain("| Wing area for the wanted stall speed | 19.2 dm² |");
+        markdown.Should().Contain("| Wing is large enough | no |");
+    }
+
+    [Fact]
+    public void Existing_motor_section_shows_the_figures_next_to_their_verdicts()
+    {
+        var motor = new ExistingMotor("X2216 880KV", Kv: 880, PropDiameterIn: 10, PropPitchIn: 4.7, MaxCurrentA: 20, MaxThrustG: 1650);
+        var markdown = PropulsionSizer.Size(new PropulsionRequest(AuwG: 3000, WingAreaDm2: 23, Cells: 4, CellV: 3.7, Preset: MissionPreset.Sport, Motor: motor)).ToMarkdown();
+
+        markdown.Should().Contain("**Existing motor**: X2216 880KV (per motor, full throttle)");
+        markdown.Should().Contain("| RPM | 10680 | |");
+        markdown.Should().Contain("| Static thrust | 1647 g (datasheet 1650 g) | Insufficient |");
+        markdown.Should().Contain("| Pitch speed | 76.5 km/h | Insufficient |");
+        markdown.Should().Contain("| Power | 401 W | |");
+        markdown.Should().Contain("| Current | 27.1 A | over the motor's limit |");
+    }
+
+    [Fact]
+    public void Rounded_copy_keeps_the_text_and_trims_the_numbers()
+    {
+        var sizing = PropulsionSizer.Size(Wing);
+        var rounded = sizing.Rounded();
+
+        rounded.Assumptions.Should().Equal(sizing.Assumptions);
+        rounded.VerificationHint.Should().Be(sizing.VerificationHint);
+        rounded.StallSpeedKmh.Should().Be(41.3);
+        rounded.AirDensityKgM3.Should().Be(1.115);
+        rounded.BatteryCapacityMah.Should().Be(3800);
+        var twelve = rounded.PropOptions.Single(o => o.DiameterIn == 12);
+        twelve.Rpm.Should().Be(8130);
+        twelve.MotorKv.Should().Be(335);
+        twelve.EscRatingA.Should().Be(26); // 25.5 A rounded up
+        sizing.PropOptions.Single(o => o.DiameterIn == 12).Rpm.Should().NotBe(8130); // the engine's figure is untouched
+    }
+}

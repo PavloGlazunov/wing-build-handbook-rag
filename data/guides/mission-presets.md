@@ -1,7 +1,8 @@
 # Mission presets and how the build estimate is calculated
 
 These are FpvBuildAdvisor's own rules of thumb and first-order physics for fixed-wing (airplane and flying-wing)
-builds. They sanity-check a parts list; they do not replace a proper motor/propeller calculator. Always verify
+builds. They sanity-check a parts list; they do not replace a proper motor/propeller calculator. Choosing the
+propeller, motor KV, ESC and battery size is covered in propulsion-sizing.md. Always verify
 the final motor and propeller choice in a dedicated motor/propeller calculator with the real all-up weight, wingspan, wing
 area and cell count.
 
@@ -30,6 +31,8 @@ is assumed and the assumption is reported.
 2. **Wing loading** = AUW (g) / wing area (dm²). Under ~40 g/dm² is light and slow; 60–80 g/dm² is a fast wing.
 3. **Stall speed** v = sqrt( 2 · m · g / (ρ · S · Cl) ) with m in kg, S in m², ρ = 1.225 kg/m³ and g = 9.81 m/s².
    Cl (maximum lift coefficient) defaults to 1.0 when the catalog does not give one. Convert m/s to km/h by × 3.6.
+   When the request gives the air temperature or the altitude of the flying site, ρ is recalculated for them
+   (25 °C at 500 m gives 1.115 kg/m³; formula in propulsion-sizing.md) and is used in the drag polar too.
 4. **Cruise speed** = preset cruise/stall ratio × stall speed, unless the request states a cruise speed.
 5. **Required thrust** = preset thrust/weight × AUW. The motor check compares the catalog's maximum static
    thrust (× motor count) with this: ≥ 100 % ok, 80–100 % marginal, below insufficient.

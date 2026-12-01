@@ -25,13 +25,16 @@ public static class BuildEstimator
         [ComponentType.FlightController, ComponentType.Receiver, ComponentType.Gps, ComponentType.Vtx, ComponentType.Camera];
 
     public static BuildEstimate Estimate(IReadOnlyList<PartQty> parts, double payloadG = 0, MissionPreset? preset = null, double? cruiseSpeedKmh = null,
-        double windKmh = 0, double? controlTxPowerMw = null, PowerModel? powerModel = null)
+        double windKmh = 0, double? controlTxPowerMw = null, PowerModel? powerModel = null, double? temperatureC = null, double? altitudeM = null)
     {
         if (windKmh < 0) throw new ArgumentOutOfRangeException(nameof(windKmh), windKmh, "must not be negative");
         if (controlTxPowerMw is <= 0) throw new ArgumentOutOfRangeException(nameof(controlTxPowerMw), controlTxPowerMw, "must be positive");
 
         var assumptions = new List<string>();
         var ci = CultureInfo.InvariantCulture;
+
+        var airDensity = Atmosphere.Density(temperatureC, altitudeM);
+        if (Atmosphere.Describe(airDensity, temperatureC, altitudeM) is { } air) assumptions.Add(air);
 
         var unknownWeight = parts.Where(p => p.Component.WeightGrams is null).Select(p => p.Component.Name).ToList();
         if (unknownWeight.Count > 0) assumptions.Add($"Weight unknown for {string.Join(", ", unknownWeight)}; excluded from all-up weight");
@@ -77,8 +80,7 @@ public static class BuildEstimator
                 var cl = airframe.LiftCoefficientCl ?? DefaultCl;
                 if (airframe.LiftCoefficientCl is null) assumptions.Add($"Lift coefficient unknown; using Cl = {DefaultCl}");
                 wingLoading = auwG / areaDm2;
-                var stallMs = Math.Sqrt(2 * auwKg * AeroModel.Gravity / (AeroModel.AirDensity * (areaDm2 / 100.0) * cl));
-                stall = stallMs * 3.6;
+                stall = AeroModel.StallSpeedMs(auwKg, areaDm2 / 100.0, cl, airDensity) * 3.6;
             }
             else
             {
@@ -106,7 +108,7 @@ public static class BuildEstimator
                 var cd0 = airframe.Cd0 ?? DefaultCd0;
                 var spanM = airframe.WingspanMm!.Value / 1000.0;
                 var areaM2 = airframe.WingAreaDm2!.Value / 100.0;
-                var point = AeroModel.Cruise(auwKg, cruise!.Value / 3.6, spanM, areaM2, cd0, OswaldEfficiency);
+                var point = AeroModel.Cruise(auwKg, cruise!.Value / 3.6, spanM, areaM2, cd0, OswaldEfficiency, airDensity);
                 liftToDrag = point.LiftToDrag;
                 avionicsW = AvionicsPowerW(parts, cells, cellV, assumptions);
                 power = point.AeroPowerW / PropulsionEfficiency + avionicsW;
@@ -196,7 +198,7 @@ public static class BuildEstimator
 
         return new BuildEstimate(auwG, payloadMargin, wingLoading, stall, cruise, thrust, power, cruiseCurrent,
             energyWh, flightTimeMin, rangeKm, motorCheck, assumptions, hint,
-            modelUsed, liftToDrag, avionicsW, windKmh, radiusKm, controlRangeKm, videoRangeKm, limit);
+            modelUsed, liftToDrag, avionicsW, windKmh, radiusKm, controlRangeKm, videoRangeKm, limit, airDensity);
     }
 
     /// <summary>

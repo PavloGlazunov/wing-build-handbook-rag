@@ -11,9 +11,9 @@ namespace FpvBuildAdvisor.Infrastructure.Claude;
 /// </summary>
 public static class ClaudeCompleters
 {
-    /// <summary>Completer for <see cref="SpecExtractor"/>: beta Messages call with a JSON-schema output format.</summary>
+    /// <summary>Completer for <see cref="SpecExtractor"/>: beta Messages call with the JSON-schema output format it passes.</summary>
     public static Func<string, string, string, CancellationToken, Task<string>> Spec(AnthropicClient client, ClaudeOptions options) =>
-        (system, user, _, ct) => CompleteJsonAsync(client, options, system, user, ComponentSchema.AsDictionary(), ct);
+        (system, user, schema, ct) => CompleteJsonAsync(client, options, system, user, ComponentSchema.AsDictionary(schema), ct);
 
     /// <summary>Completer for <see cref="PinoutExtractor"/>: beta Messages call with a JSON-schema output format.</summary>
     public static Func<string, string, CancellationToken, Task<string>> Pinout(AnthropicClient client, ClaudeOptions options) =>

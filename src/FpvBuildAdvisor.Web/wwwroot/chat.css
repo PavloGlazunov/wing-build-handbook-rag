@@ -196,6 +196,9 @@ code {
 
 button:disabled, input:disabled { opacity: 0.55; cursor: default; }
 
+.attach { display: inline-flex; align-items: center; }
+.composer .attach input[type=file] { display: none; }
+
 @media (max-width: 480px) {
     .msg.user { max-width: 100%; }
 }

@@ -56,12 +56,14 @@ public static class ServiceCollectionExtensions
             return new DiagramDescriber(sp.GetRequiredService<DataLayout>().CacheDir,
                 (png, ct) => ClaudeCompleters.Diagram(client.Value, options)(png, ct));
         });
-        services.AddSingleton<ISpecExtractor>(sp =>
+        services.AddSingleton(sp =>
         {
             var client = sp.GetRequiredService<Lazy<AnthropicClient>>();
             var options = sp.GetRequiredService<ClaudeOptions>();
             return new SpecExtractor((system, user, schema, ct) => ClaudeCompleters.Spec(client.Value, options)(system, user, schema, ct));
         });
+        services.AddSingleton<ISpecExtractor>(sp => sp.GetRequiredService<SpecExtractor>());
+        services.AddSingleton(sp => new UploadedDatasheetReader(sp.GetRequiredService<SpecExtractor>(), sp.GetRequiredService<DiagramDescriber>()));
         services.AddSingleton<IPinoutExtractor>(sp =>
         {
             var client = sp.GetRequiredService<Lazy<AnthropicClient>>();

@@ -90,6 +90,44 @@ public class AdvisorToolsTests
     }
 
     [Fact]
+    public async Task Uploaded_components_are_seen_by_the_tools_until_the_conversation_resets()
+    {
+        var fc = new Component { Id = "upload-stack-flightcontroller", Name = "Stack FC", Type = ComponentType.FlightController, ServoOutputs = 0, MotorOutputs = 4 };
+        var page = new DocChunk("Stack FC, 4 motor outputs", "stack.pdf", 1, 0, DocType.Datasheet, null);
+        _tools.AddUploaded(new UploadedDatasheet("stack.pdf", [fc], [page]));
+
+        (await Call("get_component", """{"id":"upload-stack-flightcontroller"}""")).GetProperty("name").GetString().Should().Be("Stack FC");
+        var check = await Call("check_compatibility", """{"parts":[{"id":"upload-stack-flightcontroller","qty":1}],"platform":"FlyingWing"}""");
+        check.GetProperty("unknownIds").GetArrayLength().Should().Be(0);
+        check.GetProperty("issues").EnumerateArray()
+            .Should().Contain(i => i.GetProperty("rule").GetString() == "platform.outputs" && i.GetProperty("severity").GetString() == "Warn");
+        var found = await Call("find_components", """{"type":"FlightController","nameContains":"stack"}""");
+        found.GetProperty("results").EnumerateArray().Select(r => r.GetProperty("id").GetString()).Should().Contain("upload-stack-flightcontroller");
+        _tools.RetrievedChunks.Should().Contain(page);
+
+        _tools.ResetConversation();
+
+        (await Call("get_component", """{"id":"upload-stack-flightcontroller"}""")).TryGetProperty("error", out _).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Attaching_the_same_file_again_replaces_it_and_another_file_keeps_its_own_components()
+    {
+        static Component Fc(string id) => new() { Id = id, Name = "Stack FC", Type = ComponentType.FlightController };
+        var page = new DocChunk("first", "a.pdf", 1, 0, DocType.Datasheet, null);
+        _tools.AddUploaded(new UploadedDatasheet("a.pdf", [Fc("upload-stack-fc-flightcontroller")], [page]));
+        _tools.AddUploaded(new UploadedDatasheet("b.pdf", [Fc("upload-stack-fc-flightcontroller-2")], []));
+
+        _tools.UploadedIdsExcept("a.pdf").Should().Equal("upload-stack-fc-flightcontroller-2");
+
+        var again = new DocChunk("second", "a.pdf", 1, 0, DocType.Datasheet, null);
+        _tools.AddUploaded(new UploadedDatasheet("A.pdf", [Fc("upload-stack-fc-flightcontroller")], [again]));
+
+        _tools.Uploaded.Select(c => c.Id).Should().BeEquivalentTo("upload-stack-fc-flightcontroller", "upload-stack-fc-flightcontroller-2");
+        _tools.RetrievedChunks.Should().Contain(again).And.NotContain(page);
+    }
+
+    [Fact]
     public async Task Estimate_build_maps_parts_preset_and_payload()
     {
         var result = await Call("estimate_build",

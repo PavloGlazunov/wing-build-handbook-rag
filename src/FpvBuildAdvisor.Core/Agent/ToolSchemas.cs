@@ -1,5 +1,6 @@
 ﻿using System.Text.Json.Nodes;
 using FpvBuildAdvisor.Core.Catalog;
+using FpvBuildAdvisor.Core.Compatibility;
 using FpvBuildAdvisor.Core.Ingest;
 
 namespace FpvBuildAdvisor.Core.Agent;
@@ -41,8 +42,14 @@ public static class ToolSchemas
             Obj(new JsonObject { ["id"] = Str("Catalog id, as returned by find_components") })),
         new(CheckCompatibility,
             "Run deterministic compatibility rules (power rails, cell count, UART count, protocols, servo/motor outputs, " +
-            "video system, take-off weight) over a set of catalog parts with quantities. Call this before recommending a parts list.",
-            Obj(new JsonObject { ["parts"] = Parts() })),
+            "video system, take-off weight) over a set of catalog parts with quantities. Call this before recommending a parts list. " +
+            "With platform FlyingWing or Plane it also checks what that aircraft asks of the flight controller and ESC on their own: " +
+            "outputs for the motor and servos, UARTs, iNav/ArduPilot support, the servo BEC, a 4-in-1 ESC.",
+            Obj(new JsonObject
+            {
+                ["parts"] = Parts(),
+                ["platform"] = EnumOf<Platform>("Aircraft the parts are for; Unspecified when the user did not say"),
+            })),
         new(EstimateBuild,
             "Estimate all-up weight, wing loading, stall and cruise speed, required thrust and cruise power (drag polar of the " +
             "airframe, or the preset W/kg when its geometry is unknown), endurance, still-air range and the out-and-back radius " +

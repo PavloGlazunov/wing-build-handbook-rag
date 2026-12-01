@@ -92,6 +92,13 @@
     </section>
 
     <form class="composer" @onsubmit="() => Send(draft)">
+        @if (Session.CanAttach)
+        {
+            <label class="ghost attach" title="Attach a PDF datasheet or stack specification">
+                📎
+                <InputFile @key="attachKey" OnChange="Attach" accept=".pdf,application/pdf" disabled="@Session.Busy" aria-label="Attach PDF" />
+            </label>
+        }
         <input type="text" @bind="draft" @bind:event="oninput" placeholder="Where do I solder the GPS on the F405-WTE?"
                autocomplete="off" disabled="@Session.Busy" aria-label="Question" />
         <button type="submit" disabled="@(Session.Busy || string.IsNullOrWhiteSpace(draft))">Send</button>
@@ -108,6 +115,7 @@
 
     private readonly CancellationTokenSource cts = new();
     private string draft = "";
+    private int attachKey;
     private IReadOnlyList<ChatEntry> entries = [];
 
     protected override void OnInitialized()
@@ -137,6 +145,30 @@
         catch (OperationCanceledException)
         {
             // The circuit went away mid-turn.
+        }
+    }
+
+    private async Task Attach(InputFileChangeEventArgs e)
+    {
+        if (Session.Busy) return;
+        if (e.File.Size > UploadedDatasheetReader.MaxBytes)
+        {
+            await Js.InvokeVoidAsync("alert", $"{e.File.Name} is larger than {UploadedDatasheetReader.MaxBytes / 1024 / 1024} MB.");
+            return;
+        }
+        try
+        {
+            await using var stream = e.File.OpenReadStream(UploadedDatasheetReader.MaxBytes, cts.Token);
+            await Session.AttachAsync(stream, e.File.Name, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // The circuit went away mid-upload.
+        }
+        finally
+        {
+            // A new element clears the browser's file choice; otherwise picking the same file again fires no change event.
+            attachKey++;
         }
     }
 

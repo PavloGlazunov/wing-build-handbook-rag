@@ -166,13 +166,26 @@ pads and UART with `[manual.pdf p.3]`-style citations. If the part is not ingest
 `plan_wiring` assigns the controller's UART pad pairs (receiver first, then the pair the controller suggests for GPS, then the rest in UART order), crosses TX and RX, picks power
 pads by voltage and returns a table plus a Mermaid diagram. See [Wiring plans](#wiring-plans).
 
+**A stack that is not in the catalog (PDF attached in the web chat)**
+
+> (📎 stack-spec.pdf) Чи підійде такий стек для дрону типу крило?
+
+The web chat accepts a PDF (up to 20 MB, 40 pages) with the specification of a flight stack. Code reads it: PdfPig text,
+Claude vision for image-only pages (at most 12), then one structured-output call extracts every board in it (FC, ESC, ...)
+as catalog components with ids `upload-<name>-<type>`. They live only in that conversation (not in `data/catalog/` or Qdrant,
+gone on *New chat*), and every tool sees them next to the catalog. The agent then calls `check_compatibility` with
+`platform` set to `FlyingWing` or `Plane`, which adds the `platform.*` rules (`outputs`, `uarts`, `firmware`, `servo-bec`, `esc`);
+a field the document does not state gives Unknown with the field to fill, never Fail. Claude only explains the verdicts.
+Cost of one such question on `claude-opus-5-5`: about $0.4 for a 12-page PDF with 4 image pages (vision, one extraction call,
+one chat turn); `Claude:ExtractionModel` on a cheaper model lowers it. Embeddings and Qdrant are not used for the upload.
+
 ## Web UI
 
 ```powershell
 dotnet run --project src/FpvBuildAdvisor.Web      # http://localhost:5099
 ```
 
-A Blazor Server chat (one conversation per browser tab) over the same Core services as the CLI; it reads the same user
+A Blazor Server chat (one conversation per browser tab; the 📎 button attaches a PDF, see above) over the same Core services as the CLI; it reads the same user
 secrets, so `Gcp:ProjectId` (and the Anthropic key, if you use that provider) is configured once. While Claude works the page lists each tool call as
 it happens; a finished answer shows the tool calls, the retrieved sources, the grounding warning and tokens, time and
 cost. Answers are rendered from markdown with raw HTML escaped, and the wiring plan's Mermaid diagram is drawn in the

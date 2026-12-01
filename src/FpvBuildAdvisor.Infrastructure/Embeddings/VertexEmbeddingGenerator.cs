@@ -2,6 +2,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FpvBuildAdvisor.Core;
 using FpvBuildAdvisor.Core.Embeddings;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -41,7 +42,7 @@ public sealed class VertexEmbeddingGenerator : IEmbeddingGenerator<string, Embed
     {
         _log = logger ?? NullLogger.Instance;
         if (string.IsNullOrWhiteSpace(options.ProjectId))
-            throw new InvalidOperationException("Gcp:ProjectId is not configured. Set it in appsettings.json, user secrets (dotnet user-secrets set \"Gcp:ProjectId\" <id>) or the Gcp__ProjectId environment variable.");
+            throw new AdvisorConfigurationException("Gcp:ProjectId is not configured. Set it in appsettings.json, user secrets (dotnet user-secrets set \"Gcp:ProjectId\" <id>) or the Gcp__ProjectId environment variable.");
 
         _http = http;
         _options = options;
@@ -93,11 +94,30 @@ public sealed class VertexEmbeddingGenerator : IEmbeddingGenerator<string, Embed
             if (!transient || attempt >= MaxAttempts)
                 throw new HttpRequestException($"Vertex predict failed ({(int)response.StatusCode}) after {attempt} attempt(s): {json}", null, response.StatusCode);
 
-            var delay = _retryDelay * Math.Pow(2, attempt - 1);
+            var delay = RetryDelay(response.Headers, _retryDelay * Math.Pow(2, attempt - 1), DateTimeOffset.UtcNow);
             _log.LogWarning("Vertex predict returned {Status}; retry {Attempt} of {MaxRetries} in {DelayMs} ms",
                 (int)response.StatusCode, attempt, MaxAttempts - 1, (long)delay.TotalMilliseconds);
             await Task.Delay(delay, ct);
         }
+    }
+
+    /// <summary>The longest a server's Retry-After is obeyed; a longer one is cut to this so an ingest does not hang.</summary>
+    public static readonly TimeSpan MaxRetryAfter = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How long to wait before the next attempt: what the server asked for in Retry-After (seconds or a date), but not
+    /// less than the <paramref name="backoff"/> and not more than <see cref="MaxRetryAfter"/>; the backoff when there is no header.
+    /// </summary>
+    public static TimeSpan RetryDelay(System.Net.Http.Headers.HttpResponseHeaders headers, TimeSpan backoff, DateTimeOffset now)
+    {
+        var asked = headers.RetryAfter switch
+        {
+            { Delta: { } delta } => delta,
+            { Date: { } date } => date - now,
+            _ => (TimeSpan?)null,
+        };
+        if (asked is not { } wait) return backoff;
+        return wait > MaxRetryAfter ? MaxRetryAfter : wait < backoff ? backoff : wait;
     }
 
     public object? GetService(Type serviceType, object? serviceKey = null) =>

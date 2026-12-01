@@ -1,4 +1,4 @@
-@page "/"
+﻿@page "/"
 @implements IDisposable
 @inject ChatSession Session
 @inject IJSRuntime Js
@@ -74,7 +74,15 @@
         @if (Session.Busy)
         {
             <div class="msg assistant pending">
-                <span class="dots">Working</span>
+                @if (Session.PendingText.Length > 0)
+                {
+                    @* Plain text on purpose: a half-written mermaid block or table would render as an error until it is complete. *@
+                    <div class="stream">@Session.PendingText</div>
+                }
+                else
+                {
+                    <span class="dots">Working</span>
+                }
                 @foreach (var call in Session.PendingToolCalls)
                 {
                     <div class="tool">⚙ <b>@call.Name</b> <code>@Shorten(call.CompactInput)</code></div>

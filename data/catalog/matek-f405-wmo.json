@@ -1,0 +1,52 @@
+{
+  "id": "matek-f405-wmo",
+  "name": "Matek Flight Controller F405-WMO",
+  "manufacturer": "Matek Systems",
+  "type": "FlightController",
+  "weightGrams": null,
+  "powerInput": "BatteryDirect",
+  "cellsMin": 2,
+  "cellsMax": 6,
+  "inputVoltageMinV": 5.4,
+  "inputVoltageMaxV": 30,
+  "currentDrawA": null,
+  "uartCount": 4,
+  "needsUart": false,
+  "servoOutputs": null,
+  "motorOutputs": null,
+  "protocols": ["CRSF", "SBUS"],
+  "frequencyBand": null,
+  "outputPowerMw": null,
+  "videoSystem": "None",
+  "becOutputs": [
+    {
+      "voltage": 5,
+      "maxCurrentA": 4.5
+    },
+    {
+      "voltage": 4.5,
+      "maxCurrentA": 2
+    },
+    {
+      "voltage": 3.3,
+      "maxCurrentA": 0.2
+    }
+  ],
+  "capacityMah": null,
+  "chemistry": null,
+  "nominalCellV": null,
+  "kv": null,
+  "maxCurrentA": null,
+  "maxThrustG": null,
+  "propDiameterIn": null,
+  "propPitchIn": null,
+  "wingspanMm": null,
+  "wingAreaDm2": null,
+  "liftCoefficientCl": null,
+  "maxTakeoffWeightG": null,
+  "emptyWeightG": null,
+  "missionPreset": null,
+  "features": ["STM32F405 MCU", "UART2-UART5", "S1-S9 outputs plus LED", "1x I2C for compass / digital airspeed", "132A range, 90A continuous current sense", "SBUS input with inverter on UART2"],
+  "notes": "Hand-written from the manufacturer manual (AUG.2025 Rev 1.0); not verified against the part. Fields the page does not state are null. Weight is not stated. Vx servo BEC default 5V (6V by jumper), 4.5A cont. 7A peak; 4V5 pad 4.4-5V 2A cont.; the 5V regulator current is not listed. Servo and motor output counts are not stated.",
+  "sourceFile": "F405-WMO_Manual.pdf"
+}

@@ -6,12 +6,34 @@ using FpvBuildAdvisor.Infrastructure.VectorStore;
 namespace FpvBuildAdvisor.Tests.VectorStore;
 
 /// <summary>Runs only with FPV_QDRANT_TEST=1 and a local Qdrant (podman/qdrant.ps1).</summary>
-public class QdrantDocStoreIntegrationTests
+public class QdrantDocStoreIntegrationTests : IAsyncLifetime
 {
     private static bool Enabled => Environment.GetEnvironmentVariable("FPV_QDRANT_TEST") == "1";
 
-    private static QdrantOptions Options(string collection, int size = 8) =>
-        new() { Host = "localhost", Port = 6334, Collection = collection, VectorSize = size };
+    /// <summary>Collections the test created; deleted afterwards so runs do not pile up t_* collections in Qdrant.</summary>
+    private readonly List<string> _created = [];
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
+    {
+        if (_created.Count == 0) return;
+        var client = new Qdrant.Client.QdrantClient("localhost", 6334);
+        foreach (var name in _created.Distinct().Where(n => n.StartsWith("t_", StringComparison.Ordinal)))
+        {
+            try { await client.DeleteCollectionAsync(name); }
+            catch (Exception e) when (e is Grpc.Core.RpcException or Qdrant.Client.QdrantException)
+            {
+                // Already gone, or Qdrant stopped: nothing left to clean.
+            }
+        }
+    }
+
+    private QdrantOptions Options(string collection, int size = 8)
+    {
+        _created.Add(collection);
+        return new() { Host = "localhost", Port = 6334, Collection = collection, VectorSize = size };
+    }
 
     private static float[] Vec(int size, float seed) => Enumerable.Range(0, size).Select(i => seed + i * 0.01f).ToArray();
 
@@ -134,6 +156,7 @@ public class QdrantDocStoreIntegrationTests
     {
         Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
         var name = $"t_old_{Guid.NewGuid():N}";
+        _created.Add(name);
         using var http = new HttpClient();
         (await http.PutAsync($"http://localhost:6333/collections/{name}",
             new StringContent("""{"vectors":{"size":8,"distance":"Cosine"}}""", System.Text.Encoding.UTF8, "application/json"))).EnsureSuccessStatusCode();

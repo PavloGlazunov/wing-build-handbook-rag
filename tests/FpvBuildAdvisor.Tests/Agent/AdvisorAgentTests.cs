@@ -76,8 +76,63 @@ public class AdvisorAgentTests
 
         var request = sent.Single();
         request.CacheControl.Should().NotBeNull("the top-level breakpoint moves to the last message so history is read from cache");
-        request.Tools!.Last().TryPickBetaTool(out var lastTool).Should().BeTrue();
-        lastTool!.CacheControl.Should().NotBeNull();
+        request.System!.TryPickBetaTextBlockParams(out var system).Should().BeTrue();
+        system!.Single().CacheControl.Should().NotBeNull("one breakpoint on the system block caches the tools in front of it too");
+        request.Tools!.Select(t => t.TryPickBetaTool(out var tool) ? tool!.CacheControl : null).Should().AllSatisfy(c => c.Should().BeNull());
+    }
+
+    [Theory]
+    [InlineData("5m")]
+    [InlineData("1h")]
+    public async Task Cache_lifetime_of_history_and_system_follows_the_option(string ttl)
+    {
+        var sent = new List<MessageCreateParams>();
+        var options = new ClaudeOptions { HistoryCacheTtl = ttl };
+        var agent = new AdvisorAgent(Tools(), options, (p, _) =>
+        {
+            sent.Add(p);
+            return Task.FromResult(Message("end_turn", """[{"type":"text","text":"ok"}]"""));
+        });
+
+        await agent.AskAsync("q", CancellationToken.None);
+
+        var expected = ttl == "1h" ? Anthropic.Models.Beta.Messages.Ttl.Ttl1h : Anthropic.Models.Beta.Messages.Ttl.Ttl5m;
+        sent.Single().CacheControl!.Ttl!.Value().Should().Be(expected);
+        sent.Single().System!.TryPickBetaTextBlockParams(out var system).Should().BeTrue();
+        system!.Single().CacheControl!.Ttl!.Value().Should().Be(expected, "a longer entry may not come after a shorter one");
+    }
+
+    [Fact]
+    public void Invalid_cache_lifetime_or_effort_is_rejected()
+    {
+        var ttl = () => new ClaudeOptions { HistoryCacheTtl = "2h" }.CacheTtl;
+        var effort = () => new ClaudeOptions { Effort = "max" }.ChatEffort;
+
+        ttl.Should().Throw<InvalidOperationException>().WithMessage("*5m or 1h*");
+        new ClaudeOptions { HistoryCacheTtl = " 1H " }.CacheTtl.Should().Be(Anthropic.Models.Beta.Messages.Ttl.Ttl1h);
+        effort.Should().Throw<InvalidOperationException>().WithMessage("*low, medium or high*");
+    }
+
+    [Fact]
+    public async Task Fallback_block_stays_in_the_assistant_turn_that_is_sent_back()
+    {
+        var sent = new List<MessageCreateParams>();
+        var responses = new Queue<BetaMessage>(
+        [
+            Message("tool_use", """
+                [{"type":"fallback","from":{"model":"claude-opus-5-5"},"to":{"model":"claude-opus-4-8"},"trigger":{"type":"refusal","category":"cyber"}},
+                 {"type":"tool_use","id":"tu_1","name":"get_component","input":{"id":"matek-f405-wte"}}]
+                """),
+            Message("end_turn", """[{"type":"text","text":"Done."}]"""),
+        ]);
+
+        await Agent(responses, sent).AskAsync("q", CancellationToken.None);
+
+        var assistant = JsonSerializer.SerializeToElement(sent[1].Messages[1]).GetProperty("content");
+        assistant[0].GetProperty("type").GetString().Should().Be("fallback");
+        assistant[0].GetProperty("from").GetProperty("model").GetString().Should().Be("claude-opus-5-5");
+        assistant[0].GetProperty("to").GetProperty("model").GetString().Should().Be("claude-opus-4-8");
+        assistant[1].GetProperty("type").GetString().Should().Be("tool_use");
     }
 
     [Fact]

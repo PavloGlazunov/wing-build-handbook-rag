@@ -12,6 +12,7 @@ namespace FpvBuildAdvisor.Tests.Agent;
 public class AdvisorToolsTests
 {
     private readonly FakeDocStore _store = new();
+    private readonly FakeEmbeddingGenerator _embedder = new();
     private readonly AdvisorTools _tools;
 
     public AdvisorToolsTests()
@@ -23,7 +24,7 @@ public class AdvisorToolsTests
             new("ELRS 900 MHz for long range", "elrs.md", null, 0, DocType.Guide, null),
         };
         _store.UpsertAsync(chunks, chunks.Select(_ => new float[8]).ToList(), CancellationToken.None).Wait();
-        _tools = new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), _store, new FakeEmbeddingGenerator());
+        _tools = new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), _store, _embedder);
     }
 
     private async Task<JsonElement> Call(string tool, string inputJson) =>
@@ -113,6 +114,25 @@ public class AdvisorToolsTests
         diagram.GetProperty("results").GetArrayLength().Should().Be(1);
         _tools.LastSources.Should().HaveCount(2);
         _tools.LastSources.Should().Contain(s => s.Source == "elrs.md" && s.Page == null);
+    }
+
+    [Fact]
+    public async Task Search_docs_searches_the_english_wording_and_keeps_the_users_as_a_fallback()
+    {
+        await Call("search_docs", """{"query":"куди паяти GPS","englishQuery":"GPS UART pads wiring","docType":null,"componentId":null,"topK":null}""");
+        await Call("search_docs", """{"query":"куди паяти GPS","englishQuery":"  ","docType":null,"componentId":null,"topK":null}""");
+        await Call("search_docs", """{"query":"4V5 pad"}""");
+
+        _embedder.Inputs.Should().Equal("GPS UART pads wiring", "куди паяти GPS", "4V5 pad");
+    }
+
+    [Fact]
+    public void Search_docs_schema_asks_for_both_wordings()
+    {
+        var schema = JsonDocument.Parse(ToolSchemas.All.Single(t => t.Name == "search_docs").InputSchemaJson).RootElement;
+
+        schema.GetProperty("required").EnumerateArray().Select(e => e.GetString()).Should().Contain(["query", "englishQuery"]);
+        schema.GetProperty("properties").GetProperty("englishQuery").GetProperty("type").GetString().Should().Be("string");
     }
 
     [Fact]

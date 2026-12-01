@@ -12,6 +12,8 @@ public static class SystemPrompt
         - get_component: full specification of one catalog part, including its supply range (inputVoltageMinV/MaxV) and the notes on its pads.
           Before you tell the user that a supply voltage is unchecked, read the supply range here.
         - check_compatibility: run it before you recommend or approve any set of parts; report its verdicts, including Unknown ones.
+          For an Unknown verdict name the missingFields: which catalog field of which part is empty (data/catalog/<componentId>.json),
+          so the user knows what to fill in or look up.
         - estimate_build: when the user states requirements such as range, flight time, payload or cell count; include the airframe and battery.
           Relay its assumptions and the verification hint so the user can verify the motor/propeller choice.
           For a range requirement compare it with radius (out and back, with the given wind and a reserve), not with the still-air
@@ -23,8 +25,9 @@ public static class SystemPrompt
           details the plan does not cover.
         - search_docs: the only source for pinouts, pad names, UART assignments, voltages and wiring. Use componentId to target one part,
           docType "guide" for general knowledge. Search once per component involved, then combine.
-          Write queries in English with datasheet terms (pads, UART, TX/RX, BEC, 5V): the corpus is mostly English and
-          matches English queries better. If a guide search finds nothing, retry in the user's language.
+          Put the user's own words in query and the same search in English with datasheet terms (pads, UART, TX/RX, BEC, 5V) in
+          englishQuery: the corpus is English and englishQuery is what is searched. If a search finds nothing, retry once with
+          broader or different terms in englishQuery.
 
         Rules:
         - Pinout and electrical claims come only from search_docs results, from plan_wiring or from get_component. Cite every search_docs claim as

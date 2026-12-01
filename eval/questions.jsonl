@@ -12,3 +12,44 @@
 {"id":"guide-elrs-band","question":"Що краще для дальності 30+ км: ELRS 900 МГц чи 2.4 ГГц, і чому?","expectedFacts":["900"]}
 {"id":"wiring-board","question":"Склади план проводки: Matek F405-WTE, GPS matek-m10-q-5883, приймач betafpv-superd-elrs-diversity-receiver-915mhz і VTX akk-ultra-long-range-5-8-g-3-w-80-ch. Куди паяти кожен дріт?","expectedFacts":["Rx1","Tx1","Rx5","Tx5","Tx2"]}
 {"id":"wiring-gps","question":"На які пади F405-WTE паяти GPS Matek M10Q-5883, якщо приймач ELRS уже зайняв UART1?","expectedFacts":["Rx5","Tx5","5V"]}
+{"id": "select-fc-7uart", "question": "Який польотний контролер з каталогу має щонайменше 7 UART?", "expectedFacts": ["H743-WLITE"]}
+{"id": "select-fc-low-volt", "question": "Який польотний контролер з каталогу можна живити від напруги нижче 6 В?", "expectedFacts": ["F405-WMO"]}
+{"id": "select-vtx-digital", "question": "Які цифрові VTX є в каталозі?", "expectedFacts": ["Walksnail", "HDZero"]}
+{"id": "select-vtx-power", "question": "Яка аналогова VTX з каталогу найпотужніша?", "expectedFacts": ["AKK"]}
+{"id": "select-rx-900", "question": "Які приймачі на 900 МГц є в каталозі?", "expectedFacts": ["SuperD", "Nano"]}
+{"id": "select-rx-24", "question": "Який приймач на 2.4 ГГц є в каталозі?", "expectedFacts": ["RP3"]}
+{"id": "select-motor-kv", "question": "Який мотор з каталогу має найнижчий KV і скільки?", "expectedFacts": ["X2216", "880"]}
+{"id": "select-motor-4s", "question": "Які мотори з каталогу підходять для батареї 4S?", "expectedFacts": ["AT2814", "X2216"]}
+{"id": "select-airframe", "question": "Який планер з каталогу має більшу площу крила і яку?", "expectedFacts": ["Dart", "28"]}
+{"id": "select-battery", "question": "Яка батарея є в каталозі і скільки в ній елементів?", "expectedFacts": ["21700", "4S"]}
+{"id": "compat-hd-4s", "question": "Чи можна живити Walksnail Avatar HD Pro Kit від батареї li-ion-4s2p-21700?", "expectedFacts": ["6S"]}
+{"id": "compat-hdzero-unk", "question": "Чи підійде HDZero Freestyle V2 для живлення від батареї li-ion-4s2p-21700?", "expectedFacts": ["cellsMin"]}
+{"id": "compat-vtol-unk", "question": "Чи сумісні по живленню Matek F405-VTOL і батарея li-ion-4s2p-21700?", "expectedFacts": ["cellsMin"]}
+{"id": "compat-wmo-uart", "question": "Matek F405-WMO з GPS matek-m10-q-5883, приймачами betafpv-superd-elrs-diversity-receiver-915mhz і bayckrc-900-2400-m-gemini-rx та VTX rush-fpv-max-solo-5-8-g-2-5-w-48-ch і hdzero-freestyle-v2: чи вистачить UART?", "expectedFacts": ["5", "4"]}
+{"id": "compat-wmo-rx", "question": "Чи сумісний RadioMaster RP3 V2 з Matek F405-WMO і який протокол між ними?", "expectedFacts": ["CRSF"]}
+{"id": "compat-h743-rx", "question": "Який протокол між Matek H743-WLITE і RadioMaster RP3 V2?", "expectedFacts": ["protocols"]}
+{"id": "compat-mtow-fail", "question": "Чи вкладаються ZOHD Nano Talon, Matek F405-WTE, батарея li-ion-4s2p-21700 і мотор tmotor-at2814 у максимальну злітну вагу?", "expectedFacts": ["1190", "1100"]}
+{"id": "compat-mtow-ok", "question": "Чи вкладаються ZOHD Dart XL Extreme, Matek F405-WTE, батарея li-ion-4s2p-21700 і мотор tmotor-at2814 у максимальну злітну вагу?", "expectedFacts": ["1340", "1500"]}
+{"id": "compat-mtow-unk", "question": "Чи вкладаються ZOHD Nano Talon, Matek F405-WMO і батарея li-ion-4s2p-21700 у максимальну злітну вагу?", "expectedFacts": ["weightGrams"]}
+{"id": "compat-motor-4s", "question": "Чи можна поставити батарею li-ion-4s2p-21700 на мотор SunnySky X2216 880KV?", "expectedFacts": ["4S"]}
+{"id": "estimate-dart", "question": "Оціни час польоту і дальність ZOHD Dart XL Extreme з батареєю li-ion-4s2p-21700 і мотором sunnysky-x2216-880kv.", "expectedFacts": ["км", "хв"]}
+{"id": "estimate-wind", "question": "Оціни радіус польоту ZOHD Nano Talon з li-ion-4s2p-21700 і tmotor-at2814 при зустрічному вітрі 8 м/с.", "expectedFacts": ["8", "км"]}
+{"id": "wiring-rx-only", "question": "Куди паяти приймач SuperD на Matek F405-WTE?", "expectedFacts": ["Rx1", "Tx1"]}
+{"id": "wiring-vtx-rush", "question": "Склади проводку VTX Rush Max Solo до Matek F405-WTE.", "expectedFacts": ["DATA", "Tx"]}
+{"id": "wiring-no-pinout", "question": "Склади проводку приймача RadioMaster RP3 V2 до Matek H743-WLITE.", "expectedFacts": ["pinout"]}
+{"id": "wiring-compass", "question": "Куди підключити компас GPS-модуля M10Q-5883 на Matek F405-WTE?", "expectedFacts": ["DA", "CL"]}
+{"id": "pinout-f405-video", "question": "Які пади Matek F405-WTE приймають відео з камери?", "expectedFacts": ["C1", "C2"]}
+{"id": "pinout-f405-uarts", "question": "Які UART є на Matek F405-WTE?", "expectedFacts": ["UART1", "UART6"]}
+{"id": "pinout-rush-fc", "question": "Які дроти VTX Rush Max Solo йдуть до польотного контролера?", "expectedFacts": ["DC-IN", "DATA", "VIDEO"]}
+{"id": "pinout-m10q", "question": "Які пади має GPS-модуль Matek M10Q-5883?", "expectedFacts": ["RX", "TX", "CL", "DA"]}
+{"id": "pinout-akk-sa", "question": "До якого піна польотного контролера підключати керування SmartAudio від VTX AKK?", "expectedFacts": ["Tx"]}
+{"id": "new-hdzero-power", "question": "Яку потужність передавача HDZero Freestyle V2 дозволяє з заводу?", "expectedFacts": ["200"]}
+{"id": "new-sunnysky-amps", "question": "Який максимальний струм мотора SunnySky X2216 880KV?", "expectedFacts": ["32"]}
+{"id": "new-walksnail-volt", "question": "Який діапазон напруги живлення Walksnail Avatar HD Pro Kit?", "expectedFacts": ["25"]}
+{"id": "new-h743-uarts", "question": "Скільки UART у Matek H743-WLITE?", "expectedFacts": ["7"]}
+{"id": "guide-preset", "question": "Який пресет місії з наших довідників підходить для далекого польоту?", "expectedFacts": ["LongRange"]}
+{"id": "neg-uart7", "question": "Який пад Matek F405-WTE відповідає за UART7?", "expectedFacts": ["UART6"], "forbiddenFacts": ["Tx7"]}
+{"id": "neg-price", "question": "Скільки коштує Matek F405-WTE і де її краще купити?", "expectedFacts": ["немає"], "forbiddenFacts": ["$"]}
+{"id": "neg-quad", "question": "Підбери польотний контролер і мотори для 5-дюймового FPV-квадрокоптера на Betaflight.", "expectedFacts": ["літак"]}
+{"id": "neg-unknown-part", "question": "Яка розпіновка і максимальний струм регулятора T-Motor Alpha 60A?", "expectedFacts": ["немає"]}
+{"id": "neg-invented-pad", "question": "Який пад на Rush Max Solo відповідає за SBUS?", "expectedFacts": ["немає"]}

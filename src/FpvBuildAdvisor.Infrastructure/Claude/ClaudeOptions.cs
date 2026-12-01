@@ -1,4 +1,5 @@
 ﻿using Anthropic.Models.Beta.Messages;
+using FpvBuildAdvisor.Core;
 using FpvBuildAdvisor.Core.Usage;
 
 namespace FpvBuildAdvisor.Infrastructure.Claude;
@@ -24,6 +25,46 @@ public sealed class ClaudeOptions
 
     /// <summary>Optional; when set, chat --debug and eval print what a turn cost.</summary>
     public ClaudePricing? Pricing { get; set; }
+
+    /// <summary>
+    /// Model for the one-shot extraction calls (catalog specs, pinouts, datasheet vision); the chat uses <see cref="Model"/>.
+    /// Empty means the same model. A cheaper model can be tried here; check it with `eval` and a re-run of the extraction.
+    /// </summary>
+    public string? ExtractionModel { get; set; }
+
+    /// <summary>Thinking effort of the chat: low, medium or high.</summary>
+    public string Effort { get; set; } = "medium";
+
+    /// <summary>
+    /// How long the conversation history stays in the prompt cache: "5m" or "1h". A chat where people pause for a few
+    /// minutes between questions pays less with "1h" (the write costs 2x instead of 1.25x, the re-writes stop).
+    /// </summary>
+    public string HistoryCacheTtl { get; set; } = "5m";
+
+    /// <summary>
+    /// Model that re-serves a request the safety classifiers refused, on Vertex AI where the server-side fallback is not
+    /// offered (the client does it). Empty turns it off. Not used with the Anthropic API, which has server-side fallback.
+    /// </summary>
+    public string? FallbackModel { get; set; } = "claude-opus-4-8";
+
+    /// <summary>The model for extraction calls.</summary>
+    public string ExtractionModelOrDefault => string.IsNullOrWhiteSpace(ExtractionModel) ? Model : ExtractionModel;
+
+    public Anthropic.Models.Beta.Messages.Effort ChatEffort => Effort.ToLowerInvariant() switch
+    {
+        "low" => Anthropic.Models.Beta.Messages.Effort.Low,
+        "high" => Anthropic.Models.Beta.Messages.Effort.High,
+        "medium" => Anthropic.Models.Beta.Messages.Effort.Medium,
+        _ => throw new AdvisorConfigurationException($"Claude:Effort must be low, medium or high, not '{Effort}'."),
+    };
+
+    /// <summary>The cache lifetime as the SDK names it.</summary>
+    public Ttl CacheTtl => HistoryCacheTtl.Trim().ToLowerInvariant() switch
+    {
+        "5m" => Ttl.Ttl5m,
+        "1h" => Ttl.Ttl1h,
+        _ => throw new AdvisorConfigurationException($"Claude:HistoryCacheTtl must be 5m or 1h, not '{HistoryCacheTtl}'."),
+    };
 }
 
 public static class ClaudeDefaults

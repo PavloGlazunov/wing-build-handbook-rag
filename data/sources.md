@@ -19,3 +19,20 @@ corpus, download each file into the folder shown; the folder name is the catalog
 | | `mission-presets.md` | in git (own document) |
 
 After downloading: `dotnet run --project src/FpvBuildAdvisor.Cli -- ingest --vision-all`.
+
+## Catalog entries written from vendor pages
+
+These catalog files were written by hand from the vendor pages below (nothing from memory; a field the page does not state is `null`).
+They are not verified against the parts. The three Matek manuals are PDFs: to search them and get pinouts, download each file into
+the folder shown and run `ingest --vision-all` and `extract-pinouts`.
+
+| Catalog id | Source | Datasheet folder and file |
+|---|---|---|
+| `matek-h743-wlite` | http://www.mateksys.com/downloads/Manual/H743-WLITE_Manual.pdf | `data/datasheets/matek-h743-wlite/H743-WLITE_Manual.pdf` |
+| `matek-f405-vtol` | https://www.mateksys.com/downloads/Manual/F405-VTOL_Manual.pdf | `data/datasheets/matek-f405-vtol/F405-VTOL_Manual.pdf` |
+| `matek-f405-wmo` | https://www.mateksys.com/downloads/Manual/F405-WMO_Manual.pdf | `data/datasheets/matek-f405-wmo/F405-WMO_Manual.pdf` |
+| `radiomaster-rp3-v2` | https://radiomasterrc.com/products/rp3-expresslrs-2-4ghz-nano-receiver | |
+| `betafpv-elrs-nano-915mhz` | https://betafpv.com/products/elrs-nano-receiver | |
+| `walksnail-avatar-hd-pro-kit` | https://www.caddxfpv.com/products/walksnail-avatar-hd-pro-kit | |
+| `hdzero-freestyle-v2` | https://docs.hd-zero.com/freestyle-v2 | |
+| `sunnysky-x2216-880kv` | https://sunnyskyusa.com/products/sunnysky-x2216 | |

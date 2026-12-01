@@ -73,6 +73,15 @@ public class CompatibilityCheckerTests
     public void Bec_unknown_current_is_unknown() =>
         Rule(CompatibilityChecker.Check([Fc(becs: Bec5()).X(), Servo(currentA: null).X()]), "power.bec").Severity.Should().Be(Severity.Unknown);
 
+    [Fact]
+    public void Bec_fail_does_not_ask_for_missing_fields_of_another_rail()
+    {
+        var issue = Rule(CompatibilityChecker.Check([Fc(becs: Bec5()).X(), Servo(currentA: null).X(), Servo(PowerInput.Bec6V).X()]), "power.bec");
+
+        issue.Severity.Should().Be(Severity.Fail);
+        issue.MissingFields.Should().BeNull();
+    }
+
     // uart.count
     [Fact]
     public void Uart_peripherals_fit() =>
@@ -185,4 +194,58 @@ public class CompatibilityCheckerTests
 
     [Fact]
     public void Empty_parts_give_no_issues() => CompatibilityChecker.Check([]).Should().BeEmpty();
+
+    // missing fields of Unknown verdicts
+    [Fact]
+    public void Unknown_battery_direct_names_the_part_and_the_cell_fields_that_are_empty()
+    {
+        var issue = Rule(CompatibilityChecker.Check([Fc(cellsMin: null, cellsMax: 6).X(), Battery(4).X()]), "power.battery-direct");
+
+        issue.MissingFields.Should().BeEquivalentTo([new MissingField("fc", "cellsMin")]);
+    }
+
+    [Fact]
+    public void Unknown_uart_count_names_the_controller_field() =>
+        Rule(CompatibilityChecker.Check([Fc(uarts: null).X(), Gps().X()]), "uart.count")
+            .MissingFields.Should().BeEquivalentTo([new MissingField("fc", "uartCount")]);
+
+    [Fact]
+    public void Unknown_protocols_name_every_part_that_has_none() =>
+        Rule(CompatibilityChecker.Check([Fc().X(), Rx([]).X()]), "protocol.rx-fc")
+            .MissingFields.Should().BeEquivalentTo([new MissingField("rx", "protocols")]);
+
+    [Fact]
+    public void Unknown_output_count_names_servoOutputs_or_motorOutputs()
+    {
+        Rule(CompatibilityChecker.Check([Fc(motorOutputs: null).X(), Motor().X()]), "outputs.motor")
+            .MissingFields.Should().BeEquivalentTo([new MissingField("fc", "motorOutputs")]);
+    }
+
+    [Fact]
+    public void Unknown_bec_load_names_the_parts_without_a_current_draw() =>
+        Rule(CompatibilityChecker.Check([Fc(becs: Bec5()).X(), Servo(currentA: null).X()]), "power.bec")
+            .MissingFields.Should().BeEquivalentTo([new MissingField("servo", "currentDrawA")]);
+
+    [Fact]
+    public void Unknown_weight_names_the_airframe_limit_or_the_parts_without_weight()
+    {
+        Rule(CompatibilityChecker.Check([Airframe(mtow: null).X(), Battery().X()]), "weight.mtow")
+            .MissingFields.Should().BeEquivalentTo([new MissingField("wing", "maxTakeoffWeightG")]);
+        Rule(CompatibilityChecker.Check([Airframe().X(), new Component { Id = "x", Name = "X", Type = ComponentType.Other }.X()]), "weight.mtow")
+            .MissingFields.Should().BeEquivalentTo([new MissingField("x", "weightGrams")]);
+    }
+
+    [Fact]
+    public void A_verdict_that_is_not_unknown_has_no_missing_fields() =>
+        CompatibilityChecker.Check([Fc().X(), Battery(4).X()]).Should().OnlyContain(i => i.MissingFields == null);
+
+    [Fact]
+    public void Missing_fields_are_written_in_the_tool_result_only_when_there_are_some()
+    {
+        var unknown = System.Text.Json.JsonSerializer.Serialize(Rule(CompatibilityChecker.Check([Fc(uarts: null).X(), Gps().X()]), "uart.count"));
+        var ok = System.Text.Json.JsonSerializer.Serialize(Rule(CompatibilityChecker.Check([Fc().X(), Gps().X()]), "uart.count"));
+
+        unknown.Should().Contain("\"MissingFields\":[{\"ComponentId\":\"fc\",\"Field\":\"uartCount\"}]");
+        ok.Should().NotContain("MissingFields");
+    }
 }

@@ -126,6 +126,38 @@ public class VertexEmbeddingGeneratorTests
             "Vertex predict returned 503; retry 2 of 2 in 0 ms");
     }
 
+    [Theory]
+    [InlineData("5", 5)]
+    [InlineData("0", 1)]
+    [InlineData("120", 30)]
+    public void Retry_after_in_seconds_is_obeyed_between_the_backoff_and_thirty_seconds(string header, double expectedSeconds)
+    {
+        using var response = new HttpResponseMessage();
+        response.Headers.TryAddWithoutValidation("Retry-After", header);
+
+        var delay = VertexEmbeddingGenerator.RetryDelay(response.Headers, TimeSpan.FromSeconds(1), DateTimeOffset.UtcNow);
+
+        delay.Should().Be(TimeSpan.FromSeconds(expectedSeconds));
+    }
+
+    [Fact]
+    public void Retry_after_as_a_date_is_counted_from_now()
+    {
+        var now = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+        using var response = new HttpResponseMessage();
+        response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(now.AddSeconds(10));
+
+        VertexEmbeddingGenerator.RetryDelay(response.Headers, TimeSpan.FromSeconds(1), now).Should().Be(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void Without_retry_after_the_backoff_is_used()
+    {
+        using var response = new HttpResponseMessage();
+
+        VertexEmbeddingGenerator.RetryDelay(response.Headers, TimeSpan.FromSeconds(2), DateTimeOffset.UtcNow).Should().Be(TimeSpan.FromSeconds(2));
+    }
+
     [Fact]
     public async Task Gives_up_after_three_attempts()
     {

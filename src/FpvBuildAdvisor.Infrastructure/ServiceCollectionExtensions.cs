@@ -35,10 +35,15 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(sp =>
         {
             var factory = sp.GetRequiredService<IHttpClientFactory>();
-            return new VertexEmbeddingGenerator(() => factory.CreateClient(VertexHttpClient), sp.GetRequiredService<VertexOptions>(), GoogleAccessToken.FromAdc(),
+            var vertex = sp.GetRequiredService<VertexOptions>();
+            var generator = new VertexEmbeddingGenerator(() => factory.CreateClient(VertexHttpClient), vertex, GoogleAccessToken.FromAdc(),
                 logger: sp.GetRequiredService<ILoggerFactory>().CreateLogger<VertexEmbeddingGenerator>());
+            // Search queries are remembered on disk; the key names the model, so a changed model starts a new cache.
+            return new QueryEmbeddingCache(generator, Path.Combine(sp.GetRequiredService<DataLayout>().CacheDir, "embeddings"),
+                $"vertex|{vertex.EmbeddingModel}|{vertex.OutputDimensionality}");
         });
-        services.AddSingleton<IDocStore>(sp => new QdrantDocStore(sp.GetRequiredService<QdrantOptions>()));
+        services.AddSingleton<IDocStore>(sp => new QdrantDocStore(sp.GetRequiredService<QdrantOptions>(),
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger<QdrantDocStore>()));
         services.AddSingleton(new TextChunker());
 
         // Claude is created on first use so md-only ingest and search work without Claude credentials.

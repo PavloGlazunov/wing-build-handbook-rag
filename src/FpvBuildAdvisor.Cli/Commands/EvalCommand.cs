@@ -33,12 +33,12 @@ public static class EvalCommand
         var passed = 0;
         var totalUsage = new TokenUsage();
         // "ungr" counts citations and pad names the retrieved chunks do not back up; it does not affect pass/fail.
-        Console.WriteLine($"{"id",-18} {"pass",-5} {"ungr",-5} missing facts");
+        Console.WriteLine($"{"id",-22} {"pass",-5} {"ungr",-5} missing facts");
         foreach (var (evalCase, index) in cases.Select((c, i) => (c, i + 1)))
         {
             agent.Reset();
             // Overwritten by the result line; a case takes 30–60 s, so show which one is running.
-            Console.Write($"{evalCase.Id,-18} running {index}/{cases.Count}…\r");
+            Console.Write($"{evalCase.Id,-22} running {index}/{cases.Count}…\r");
             string answer;
             try
             {
@@ -46,16 +46,18 @@ public static class EvalCommand
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                Console.WriteLine($"{evalCase.Id,-18} {"ERR",-5} {"",-5} {e.Message}");
+                Console.WriteLine($"{evalCase.Id,-22} {"ERR",-5} {"",-5} {e.Message}");
                 continue;
             }
 
             totalUsage += agent.TurnUsage;
-            var (pass, missing) = EvalScorer.Score(answer, evalCase.ExpectedFacts);
+            var result = EvalScorer.ScoreCase(answer, evalCase);
+            var pass = result.Pass;
             if (pass) passed++;
+            var problems = result.Missing.Concat(result.Forbidden.Select(f => $"(forbidden) {f}"));
             var grounding = agent.LastGrounding;
             var ungrounded = (grounding?.UnresolvedCitations.Count ?? 0) + (grounding?.UnsupportedTokens.Count ?? 0);
-            Console.WriteLine($"{evalCase.Id,-18} {(pass ? "ok" : "FAIL"),-5} {ungrounded,-5} {string.Join(", ", missing),-12}");
+            Console.WriteLine($"{evalCase.Id,-22} {(pass ? "ok" : "FAIL"),-5} {ungrounded,-5} {string.Join(", ", problems),-12}");
             if (args.Contains("--verbose") && grounding is { IsClean: false })
                 Console.WriteLine("  ungrounded: " + string.Join(", ", grounding.UnresolvedCitations.Concat(grounding.UnsupportedTokens)));
             if (args.Contains("--verbose"))

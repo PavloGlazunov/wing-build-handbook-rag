@@ -62,7 +62,8 @@ dotnet user-secrets set "Gcp:ProjectId" "<your-gcp-project>" --project src/FpvBu
 #      dotnet user-secrets set "Anthropic:ApiKey" "sk-ant-..." --project src/FpvBuildAdvisor.Cli
 #    ANTHROPIC_API_KEY, when set, takes precedence. Prefer user secrets if you also run Claude Code:
 #    a global ANTHROPIC_API_KEY makes Claude Code use that key instead of your subscription login.
-#    Server-side fallback on refusals is requested only from the Anthropic API; Vertex does not offer it.
+#    A request the safety classifiers refuse is re-served on another model: by the API itself on the Anthropic API, by the
+#    SDK on Vertex (Claude:FallbackModel, default claude-opus-4-8, empty turns it off).
 
 # 3. Corpus (file list in data/sources.md): put manufacturer manuals under data/datasheets/<component-folder>/ and guides under data/guides/.
 #    The folder name becomes the catalog id: "Matek F405 WTE" -> matek-f405-wte.
@@ -71,6 +72,31 @@ dotnet user-secrets set "Gcp:ProjectId" "<your-gcp-project>" --project src/FpvBu
 # 4. Build and test
 dotnet test
 ```
+
+## Claude settings
+
+`Claude:*` in `appsettings.json`, user secrets or `--Claude:<Name>` on the command line:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Provider` | `Vertex` | `Vertex` or `Anthropic`. |
+| `Model` | `claude-opus-5-5` | Model of the chat. |
+| `Effort` | `medium` | Thinking effort of the chat: `low`, `medium` or `high`. |
+| `ExtractionModel` | same as `Model` | Model of the one-shot calls: catalog extraction, pinout extraction, datasheet vision. |
+| `HistoryCacheTtl` | `5m` (the web app sets `1h`) | How long the conversation stays in the prompt cache. A chat where people pause for minutes pays less with `1h`: the write costs 2x instead of 1.25x, but it is not repeated after every pause. |
+| `FallbackModel` | `claude-opus-4-8` | On Vertex, the model that re-serves a refused request; empty turns it off. |
+| `Pricing:*` | unset | Prices for the cost lines, see below. |
+
+To see whether a cheaper setting holds quality, run the same cases with each and compare the pass counts and the cost line,
+for example `Claude:Effort=low`, or `Claude:Model=claude-sonnet-5-5` (prices of the model go in `Claude:Pricing`):
+
+```powershell
+dotnet run --project src/FpvBuildAdvisor.Cli -- eval --Claude:Effort=low
+dotnet run --project src/FpvBuildAdvisor.Cli -- eval --Claude:Model=claude-sonnet-5-5
+```
+
+`ExtractionModel` is worth testing the same way on `extract-pinouts --force` and a vision re-run: a smaller model can misread tiny silkscreen labels.
+Search queries are embedded once and remembered in `data/.cache/embeddings/`.
 
 ## Commands
 
@@ -82,6 +108,11 @@ dotnet run --project src/FpvBuildAdvisor.Cli -- eval-retrieval [--mode dense|hyb
 dotnet run --project src/FpvBuildAdvisor.Cli -- chat [--debug]      # /reset, /sources, /quit; --debug: tokens, time, cost per turn, a log line per Claude round and tool call
 dotnet run --project src/FpvBuildAdvisor.Cli -- eval [eval/questions.jsonl] [--verbose]
 ```
+
+`eval/questions.jsonl` holds the end-to-end cases (selection, compatibility with Fail and Unknown verdicts, estimates, wiring plans,
+pads, new catalog entries, guides) and `neg-*` cases the advisor must not answer from memory (a part or price that is not in the catalog,
+a pad that does not exist, a quadcopter). A case lists `expectedFacts` (tokens the answer must contain) and optionally `forbiddenFacts`
+(tokens it must not). A run calls Claude for every case: use `--only id1,id2` for a few.
 
 `ingest` is idempotent: chunk ids are derived from component, file and chunk index, and catalog JSON is
 only written when missing (edit it freely; `--force-catalog` regenerates). Each document's chunks are stored with a
@@ -145,8 +176,8 @@ A Blazor Server chat (one conversation per browser tab) over the same Core servi
 secrets, so `Gcp:ProjectId` (and the Anthropic key, if you use that provider) is configured once. While Claude works the page lists each tool call as
 it happens; a finished answer shows the tool calls, the retrieved sources, the grounding warning and tokens, time and
 cost. Answers are rendered from markdown with raw HTML escaped, and the wiring plan's Mermaid diagram is drawn in the
-browser (the only JavaScript in the app, Mermaid itself is loaded from a CDN). The page waits for the finished answer, as
-the CLI does.
+browser (the only JavaScript in the app, Mermaid itself is loaded from a CDN). The answer is written to the page as the model
+produces it (plain text, rendered as markdown with the diagram once it is complete); the CLI streams it to the terminal.
 
 ## Demo
 
@@ -259,7 +290,8 @@ cents. Corpus: 9 documents, 216 chunks, top 5.
   the preset as optimistic), take-off and climb energy are not counted, link ranges are free-space upper bounds with
   typical receiver sensitivities, not datasheet values.
 - Hand-written catalog entries carry community figures; treat them as starting points.
-- Answers arrive when the tool loop finishes (no token streaming yet, in the CLI and in the web UI).
+- Text streams while the model writes it, but the tool rounds before it still run to completion first, so a question
+  that needs several tools shows only the tool calls for a while.
 - No prices or availability, no quadcopter / Betaflight specifics.
 
 ## Layout

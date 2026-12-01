@@ -1,5 +1,7 @@
 ﻿using Anthropic;
+using Anthropic.Helpers;
 using Anthropic.Vertex;
+using FpvBuildAdvisor.Core;
 
 namespace FpvBuildAdvisor.Infrastructure.Claude;
 
@@ -19,16 +21,29 @@ public static class ClaudeClientFactory
             return new AnthropicClient { ApiKey = ResolveApiKey(Environment.GetEnvironmentVariable(EnvironmentVariable), configuredKey) };
 
         if (string.IsNullOrWhiteSpace(gcpProjectId))
-            throw new InvalidOperationException(
+            throw new AdvisorConfigurationException(
                 "Claude on Vertex needs a GCP project. Set Gcp:ProjectId, or set Claude:Provider to Anthropic and use an API key.");
-        return new AnthropicVertexClient(new AnthropicVertexCredentials(options.Region, gcpProjectId));
+        var credentials = new AnthropicVertexCredentials(options.Region, gcpProjectId);
+        var handler = CreateFallbackHandler(options);
+        return handler is null
+            ? new AnthropicVertexClient(credentials)
+            : new AnthropicVertexClient(credentials) { Handlers = [handler] };
     }
+
+    /// <summary>
+    /// Vertex does not offer server-side fallback, so the SDK handler re-serves a refused request on another model.
+    /// Null when <see cref="ClaudeOptions.FallbackModel"/> is blank. Split out so tests need no Application Default Credentials.
+    /// </summary>
+    public static BetaRefusalFallbackHandler? CreateFallbackHandler(ClaudeOptions options) =>
+        string.IsNullOrWhiteSpace(options.FallbackModel)
+            ? null
+            : new BetaRefusalFallbackHandler { Fallbacks = [new(options.FallbackModel)] };
 
     public static string ResolveApiKey(string? environmentKey, string? configuredKey)
     {
         if (!string.IsNullOrWhiteSpace(environmentKey)) return environmentKey;
         if (!string.IsNullOrWhiteSpace(configuredKey)) return configuredKey;
-        throw new InvalidOperationException(
+        throw new AdvisorConfigurationException(
             $"No Anthropic API key. Set the {EnvironmentVariable} environment variable, or run " +
             $"`dotnet user-secrets set {ConfigurationKey} <key> --project src/FpvBuildAdvisor.Cli`.");
     }

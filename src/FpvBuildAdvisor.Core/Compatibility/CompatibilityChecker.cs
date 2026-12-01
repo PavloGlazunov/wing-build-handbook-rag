@@ -42,7 +42,7 @@ public static class CompatibilityChecker
         const string rule = "power.battery-direct";
         if (battery.CellsMin is not { } cells)
         {
-            yield return new(Severity.Unknown, rule, $"{battery.Name}: cell count unknown", [battery.Id]);
+            yield return new(Severity.Unknown, rule, $"{battery.Name}: cell count unknown", [battery.Id], [new(battery.Id, "cellsMin")]);
             yield break;
         }
 
@@ -54,7 +54,8 @@ public static class CompatibilityChecker
                 failed.Select(c => c.Id).ToList());
         else if (unknown.Count > 0)
             yield return new(Severity.Unknown, rule,
-                $"Cell range unknown for: {string.Join(", ", unknown.Select(c => c.Name))}", unknown.Select(c => c.Id).ToList());
+                $"Cell range unknown for: {string.Join(", ", unknown.Select(c => c.Name))}", unknown.Select(c => c.Id).ToList(),
+                unknown.SelectMany(c => Missing(c, (c.CellsMin, "cellsMin"), (c.CellsMax, "cellsMax"))).ToList());
         else
             yield return new(Severity.Ok, rule, $"All battery-powered parts accept {cells}S", consumers.Select(c => c.Id).ToList());
     }
@@ -69,6 +70,7 @@ public static class CompatibilityChecker
         var worst = Severity.Ok;
         var messages = new List<string>();
         var ids = new List<string>();
+        var missing = new List<MissingField>();
 
         foreach (var group in consumers.GroupBy(p => BecVoltage(p.Component.PowerInput)!.Value))
         {
@@ -88,6 +90,7 @@ public static class CompatibilityChecker
             {
                 worst = Worst(worst, Severity.Unknown);
                 messages.Add($"{voltage:0.#} V rail: current draw unknown for {string.Join(", ", group.Where(p => p.Component.CurrentDrawA is null).Select(p => p.Component.Name))}");
+                missing.AddRange(group.Where(p => p.Component.CurrentDrawA is null).Select(p => new MissingField(p.Component.Id, "currentDrawA")));
                 continue;
             }
 
@@ -111,7 +114,7 @@ public static class CompatibilityChecker
             }
         }
 
-        yield return new(worst, rule, string.Join("; ", messages), ids.Distinct().ToList());
+        yield return new(worst, rule, string.Join("; ", messages), ids.Distinct().ToList(), worst == Severity.Unknown && missing.Count > 0 ? missing.Distinct().ToList() : null);
     }
 
     private static IEnumerable<CompatibilityIssue> UartCount(IReadOnlyList<PartQty> parts, Component fc)
@@ -123,7 +126,7 @@ public static class CompatibilityChecker
         var needed = peripherals.Sum(p => p.Qty);
         var ids = peripherals.Select(p => p.Component.Id).Prepend(fc.Id).ToList();
         if (fc.UartCount is not { } uarts)
-            yield return new(Severity.Unknown, rule, $"{fc.Name}: UART count unknown; {needed} UART peripheral(s) requested", ids);
+            yield return new(Severity.Unknown, rule, $"{fc.Name}: UART count unknown; {needed} UART peripheral(s) requested", ids, [new(fc.Id, "uartCount")]);
         else if (needed > uarts)
             yield return new(Severity.Fail, rule, $"{needed} UART peripherals ({Names(peripherals)}) but {fc.Name} has {uarts} UARTs", ids);
         else
@@ -138,7 +141,8 @@ public static class CompatibilityChecker
         var ids = new[] { fc.Id, other.Id };
         if (fc.Protocols.Count == 0 || other.Protocols.Count == 0)
         {
-            yield return new(Severity.Unknown, rule, $"Protocols unknown for {(other.Protocols.Count == 0 ? other.Name : fc.Name)}", ids);
+            yield return new(Severity.Unknown, rule, $"Protocols unknown for {(other.Protocols.Count == 0 ? other.Name : fc.Name)}", ids,
+                new[] { other, fc }.Where(c => c.Protocols.Count == 0).Select(c => new MissingField(c.Id, "protocols")).ToList());
             yield break;
         }
 
@@ -155,7 +159,7 @@ public static class CompatibilityChecker
 
         var ids = parts.Where(p => p.Component.Type == type).Select(p => p.Component.Id).Prepend(fc.Id).ToList();
         if (available is not { } outputs)
-            yield return new(Severity.Unknown, rule, $"{fc.Name}: {label} output count unknown; {needed} needed", ids);
+            yield return new(Severity.Unknown, rule, $"{fc.Name}: {label} output count unknown; {needed} needed", ids, [new(fc.Id, $"{label}Outputs")]);
         else if (needed > outputs)
             yield return new(Severity.Fail, rule, $"{needed} {label} outputs needed but {fc.Name} has {outputs}", ids);
         else
@@ -171,7 +175,8 @@ public static class CompatibilityChecker
         const string rule = "video.system";
         var ids = new[] { camera.Id, vtx.Id };
         if (camera.VideoSystem == VideoSystem.None || vtx.VideoSystem == VideoSystem.None)
-            yield return new(Severity.Unknown, rule, "Video system not specified for camera or VTX", ids);
+            yield return new(Severity.Unknown, rule, "Video system not specified for camera or VTX", ids,
+                new[] { camera, vtx }.Where(c => c.VideoSystem == VideoSystem.None).Select(c => new MissingField(c.Id, "videoSystem")).ToList());
         else if (camera.VideoSystem == vtx.VideoSystem)
             yield return new(Severity.Ok, rule, $"Camera and VTX are both {camera.VideoSystem}", ids);
         else
@@ -184,14 +189,15 @@ public static class CompatibilityChecker
         var ids = parts.Select(p => p.Component.Id).ToList();
         if (airframe.MaxTakeoffWeightG is not { } mtow)
         {
-            yield return new(Severity.Unknown, rule, $"{airframe.Name}: maximum take-off weight unknown", [airframe.Id]);
+            yield return new(Severity.Unknown, rule, $"{airframe.Name}: maximum take-off weight unknown", [airframe.Id], [new(airframe.Id, "maxTakeoffWeightG")]);
             yield break;
         }
 
         var unknown = parts.Where(p => p.Component.WeightGrams is null).Select(p => p.Component.Name).ToList();
         if (unknown.Count > 0)
         {
-            yield return new(Severity.Unknown, rule, $"Weight unknown for: {string.Join(", ", unknown)}", ids);
+            yield return new(Severity.Unknown, rule, $"Weight unknown for: {string.Join(", ", unknown)}", ids,
+                parts.Where(p => p.Component.WeightGrams is null).Select(p => new MissingField(p.Component.Id, "weightGrams")).Distinct().ToList());
             yield break;
         }
 
@@ -200,6 +206,10 @@ public static class CompatibilityChecker
             ? new(Severity.Fail, rule, $"Total {total:0} g exceeds the {mtow:0} g MTOW of {airframe.Name}", ids)
             : new(Severity.Ok, rule, $"Total {total:0} g within the {mtow:0} g MTOW ({mtow - total:0} g margin)", ids);
     }
+
+    /// <summary>The fields among the given pairs (value, JSON name) that are empty, as missing fields of <paramref name="component"/>.</summary>
+    private static IEnumerable<MissingField> Missing(Component component, params (object? Value, string Field)[] fields) =>
+        fields.Where(f => f.Value is null).Select(f => new MissingField(component.Id, f.Field));
 
     private static double? BecVoltage(PowerInput input) => input switch
     {

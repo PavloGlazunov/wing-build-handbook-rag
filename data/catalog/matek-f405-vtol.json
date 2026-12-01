@@ -1,0 +1,52 @@
+{
+  "id": "matek-f405-vtol",
+  "name": "Matek Flight Controller F405-VTOL",
+  "manufacturer": "Matek Systems",
+  "type": "FlightController",
+  "weightGrams": 25,
+  "powerInput": "BatteryDirect",
+  "cellsMin": null,
+  "cellsMax": null,
+  "inputVoltageMinV": 6.8,
+  "inputVoltageMaxV": 30,
+  "currentDrawA": null,
+  "uartCount": 6,
+  "needsUart": false,
+  "servoOutputs": null,
+  "motorOutputs": null,
+  "protocols": [],
+  "frequencyBand": null,
+  "outputPowerMw": null,
+  "videoSystem": "None",
+  "becOutputs": [
+    {
+      "voltage": 5,
+      "maxCurrentA": 2
+    },
+    {
+      "voltage": 5,
+      "maxCurrentA": 8
+    },
+    {
+      "voltage": 4.5,
+      "maxCurrentA": 0.8
+    }
+  ],
+  "capacityMah": null,
+  "chemistry": null,
+  "nominalCellV": null,
+  "kv": null,
+  "maxCurrentA": null,
+  "maxThrustG": null,
+  "propDiameterIn": null,
+  "propPitchIn": null,
+  "wingspanMm": null,
+  "wingAreaDm2": null,
+  "liftCoefficientCl": null,
+  "maxTakeoffWeightG": null,
+  "emptyWeightG": null,
+  "missionPreset": null,
+  "features": ["STM32F405RGT6 MCU", "UART1-UART6", "11x S outputs plus LED", "1x I2C for compass / digital airspeed", "100A continuous / 220A peak current sense", "Switchable 9V (12V option) VTX power"],
+  "notes": "Hand-written from the manufacturer manual (Oct.2022 Rev 1.0); not verified against the part. Fields the page does not state are null. Weight 25g with USB extender. The manual gives the input as 6.8-30V without a cell count. 5V BEC 2A cont. max 3A; Vx servo BEC 5V/6V/7.2V, default 5V, 8A cont. 10A peak; 4V5 pad 4.4-4.8V max 800mA. The 9V BEC current is not listed (the manual line for it reads like a typo), so it is left out. Servo and motor output counts are not stated. INAV does not support VTOL; the board works as a normal fixed-wing controller. Do not connect the ESC BEC output to the Vx pad.",
+  "sourceFile": "F405-VTOL_Manual.pdf"
+}

@@ -1,0 +1,60 @@
+{
+  "id": "matek-h743-wlite",
+  "name": "Matek Flight Controller H743-WLITE",
+  "manufacturer": "Matek Systems",
+  "type": "FlightController",
+  "weightGrams": 22,
+  "powerInput": "BatteryDirect",
+  "cellsMin": 2,
+  "cellsMax": 6,
+  "inputVoltageMinV": 6.8,
+  "inputVoltageMaxV": 30,
+  "currentDrawA": null,
+  "uartCount": 7,
+  "needsUart": false,
+  "servoOutputs": null,
+  "motorOutputs": null,
+  "protocols": [],
+  "frequencyBand": null,
+  "outputPowerMw": null,
+  "videoSystem": "None",
+  "becOutputs": [
+    {
+      "voltage": 5,
+      "maxCurrentA": 2
+    },
+    {
+      "voltage": 9,
+      "maxCurrentA": 2
+    },
+    {
+      "voltage": 5,
+      "maxCurrentA": 8
+    },
+    {
+      "voltage": 3.3,
+      "maxCurrentA": 0.2
+    },
+    {
+      "voltage": 4.5,
+      "maxCurrentA": 0.5
+    }
+  ],
+  "capacityMah": null,
+  "chemistry": null,
+  "nominalCellV": null,
+  "kv": null,
+  "maxCurrentA": null,
+  "maxThrustG": null,
+  "propDiameterIn": null,
+  "propPitchIn": null,
+  "wingspanMm": null,
+  "wingAreaDm2": null,
+  "liftCoefficientCl": null,
+  "maxTakeoffWeightG": null,
+  "emptyWeightG": null,
+  "missionPreset": null,
+  "features": ["STM32H743VIH6 480MHz MCU", "ICM42688-P IMU", "DPS310 barometer", "7x UART (1,2,3,4,6,7,8) with built-in inversion", "13x PWM outputs (S1-S12 and LED), all DShot capable", "2x I2C (I2C1 for compass)", "CAN", "Switchable 9V (12V option) VTX power", "90A continuous / 220A peak current sense"],
+  "notes": "Hand-written from the manufacturer manual (APR.2022 Rev 1.0); not verified against the part. Fields the page does not state are null. Weight 22g with USB extender, size 44x29x14.5mm. 5V BEC 2A cont. max 3A; 9V BEC 2A (12V with the jumper bridged); Vx servo BEC 5V/6V/7.2V, default 5V, 8A cont. 10A peak; 4V5 pad 4.4-4.8V max 500mA. Servo and motor output counts are not stated (they depend on the firmware target). Rx4 is for ESC telemetry: do not connect the ESC BEC output to it.",
+  "sourceFile": "H743-WLITE_Manual.pdf"
+}

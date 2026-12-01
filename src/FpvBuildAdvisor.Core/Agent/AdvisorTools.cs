@@ -169,13 +169,15 @@ public sealed class AdvisorTools(
 
     private async Task<object> SearchDocsAsync(JsonElement input, CancellationToken ct)
     {
-        var query = Arg.String(input, "query") ?? throw new ArgumentException("'query' is required");
+        var query = Arg.String(input, "query") ?? Arg.String(input, "englishQuery") ?? throw new ArgumentException("'query' is required");
+        // The documents are English, so the English wording is what gets searched; the user's own wording is the fallback.
+        var searched = string.IsNullOrWhiteSpace(Arg.String(input, "englishQuery")) ? query : Arg.String(input, "englishQuery")!.Trim();
         var docType = Arg.Enum<DocType>(input, "docType");
         var componentId = Arg.String(input, "componentId");
         var topK = Math.Clamp(Arg.Int(input, "topK") ?? DefaultTopK, 1, MaxTopK);
 
-        var vector = await embedder.EmbedQueryAsync(query, ct);
-        var hits = await docStore.SearchAsync(new SearchQuery(vector, query, docType, componentId, topK), ct);
+        var vector = await embedder.EmbedQueryAsync(searched, ct);
+        var hits = await docStore.SearchAsync(new SearchQuery(vector, searched, docType, componentId, topK), ct);
         _sources.AddRange(hits.Select(h => new SourceRef(h.Chunk.Source, h.Chunk.Page, h.Chunk.ComponentId)));
         _retrieved.AddRange(hits.Select(h => h.Chunk));
 

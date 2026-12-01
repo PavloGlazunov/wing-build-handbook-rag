@@ -16,8 +16,22 @@ public static class ChatCommand
         var tools = services.GetRequiredService<AdvisorTools>();
         var client = services.GetRequiredService<Lazy<AnthropicClient>>().Value;
         var options = services.GetRequiredService<ClaudeOptions>();
-        var agent = AdvisorAgent.Create(client, options, tools, call => Dim($"  ⚙ {call.Name} {Shorten(call.CompactInput)}"),
-            services.GetRequiredService<ILoggerFactory>().CreateLogger<AdvisorAgent>());
+        // The answer streams to the console as it is written; this is the text of the round in progress.
+        var streamed = new System.Text.StringBuilder();
+        var agent = AdvisorAgent.Create(client, options, tools,
+            call =>
+            {
+                // The text so far was the lead-in to this call.
+                if (streamed.Length > 0 && streamed[^1] != '\n') Console.WriteLine();
+                streamed.Clear();
+                Dim($"  ⚙ {call.Name} {Shorten(call.CompactInput)}");
+            },
+            services.GetRequiredService<ILoggerFactory>().CreateLogger<AdvisorAgent>(),
+            onText: piece =>
+            {
+                streamed.Append(piece);
+                Console.Write(piece);
+            });
 
         Console.WriteLine("FpvBuildAdvisor chat. /reset clears history, /sources lists retrieved chunks, /quit exits.");
         while (!ct.IsCancellationRequested)
@@ -46,10 +60,15 @@ public static class ChatCommand
             try
             {
                 var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+                streamed.Clear();
                 var answer = await agent.AskAsync(line, ct);
                 stopwatch.Stop();
+                // What was streamed is already on screen; print only what the agent added (a "[truncated]" or "[declined]" note).
+                var shown = streamed.ToString().Trim();
                 Console.WriteLine();
-                Console.WriteLine(answer);
+                answer = answer.Trim();
+                var rest = answer.StartsWith(shown, StringComparison.Ordinal) ? answer[shown.Length..].Trim() : answer;
+                if (rest.Length > 0) Console.WriteLine(rest);
                 if (agent.LastGrounding is { IsClean: false } grounding)
                     Dim($"  ⚠ not found in retrieved sources: {string.Join(", ", grounding.UnresolvedCitations.Concat(grounding.UnsupportedTokens))}");
                 if (debug)

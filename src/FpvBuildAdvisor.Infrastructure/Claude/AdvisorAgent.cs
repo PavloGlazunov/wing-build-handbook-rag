@@ -30,9 +30,11 @@ public sealed class AdvisorAgent(
     private readonly ILogger _log = logger ?? NullLogger.Instance;
     private int _rounds;
 
+    /// <param name="onText">Receives the answer's text while it is written; without it the request is not streamed.</param>
     public static AdvisorAgent Create(
-        AnthropicClient client, ClaudeOptions options, AdvisorTools tools, Action<ToolCall>? onToolCall = null, ILogger? logger = null) =>
-        new(tools, options, (p, ct) => client.Beta.Messages.Create(p, ct), onToolCall, logger);
+        AnthropicClient client, ClaudeOptions options, AdvisorTools tools, Action<ToolCall>? onToolCall = null, ILogger? logger = null,
+        Action<string>? onText = null) =>
+        new(tools, options, (p, ct) => ClaudeStreaming.SendAsync(client, p, onText, ct), onToolCall, logger);
 
     /// <summary>Usage of the last API response (cache_read_input_tokens verifies caching).</summary>
     public BetaUsage? LastUsage { get; private set; }
@@ -145,13 +147,15 @@ public sealed class AdvisorAgent(
     {
         Model = options.Model,
         MaxTokens = ClaudeDefaults.MaxTokens,
-        OutputConfig = new BetaOutputConfig { Effort = Effort.Medium },
+        OutputConfig = new BetaOutputConfig { Effort = options.ChatEffort },
         // Top-level breakpoint lands on the last message, so each tool round and each later turn reads the
         // history already sent from cache instead of paying for it again.
-        CacheControl = new BetaCacheControlEphemeral(),
+        CacheControl = new BetaCacheControlEphemeral { Ttl = options.CacheTtl },
         System = new List<BetaTextBlockParam>
         {
-            new() { Text = SystemPrompt.Text, CacheControl = new BetaCacheControlEphemeral() },
+            // One breakpoint here caches tools and system together; it carries the same lifetime as the history, since a
+            // longer entry may not come after a shorter one.
+            new() { Text = SystemPrompt.Text, CacheControl = new BetaCacheControlEphemeral { Ttl = options.CacheTtl } },
         },
         Tools = _toolDefinitions.ToList(),
         Messages = _history.ToList(),
@@ -179,6 +183,16 @@ public sealed class AdvisorAgent(
             {
                 blocks.Add(new BetaRedactedThinkingBlockParam { Data = redacted.Data });
             }
+            else if (block.TryPickFallback(out var fallback))
+            {
+                // Marks where a fallback model took over; the API wants it back in its original position.
+                // The trigger is accepted and ignored by the server, so it is not echoed.
+                blocks.Add(new BetaFallbackBlockParam
+                {
+                    From = new BetaFallbackInfoParam { Model = fallback.From.Model },
+                    To = new BetaFallbackInfoParam { Model = fallback.To.Model },
+                });
+            }
             else if (block.TryPickToolUse(out var toolUse))
             {
                 blocks.Add(new BetaToolUseBlockParam { ID = toolUse.ID, Name = toolUse.Name, Input = toolUse.Input });
@@ -194,19 +208,17 @@ public sealed class AdvisorAgent(
     private static List<BetaToolUnion> BuildTools()
     {
         var list = new List<BetaToolUnion>();
-        foreach (var (definition, index) in ToolSchemas.All.Select((d, i) => (d, i)))
+        foreach (var definition in ToolSchemas.All)
         {
             var raw = JsonDocument.Parse(definition.InputSchemaJson).RootElement.EnumerateObject()
                 .ToDictionary(p => p.Name, p => p.Value.Clone());
-            var isLast = index == ToolSchemas.All.Count - 1;
+            // No breakpoint here: the one on the system block already caches the tools in front of it.
             list.Add(new BetaTool
             {
                 Name = definition.Name,
                 Description = definition.Description,
                 InputSchema = InputSchema.FromRawUnchecked(raw),
                 Strict = true,
-                // One breakpoint on the last tool caches system + tools as a unit.
-                CacheControl = isLast ? new BetaCacheControlEphemeral() : null,
             });
         }
         return list;

@@ -1,11 +1,13 @@
-﻿using FpvBuildAdvisor.Core.Ingest;
+﻿using FpvBuildAdvisor.Core;
+using FpvBuildAdvisor.Core.Ingest;
 using FpvBuildAdvisor.Core.VectorStore;
+using Microsoft.Extensions.Logging;
 using Qdrant.Client;
 using Qdrant.Client.Grpc;
 
 namespace FpvBuildAdvisor.Infrastructure.VectorStore;
 
-public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
+public sealed class QdrantDocStore(QdrantOptions options, ILogger? logger = null, TimeSpan? retryDelay = null) : IDocStore
 {
     private const string TextKey = "text", SourceKey = "source", PageKey = "page", ChunkIndexKey = "chunkIndex",
         DocTypeKey = "docType", ComponentIdKey = "componentId", ContentHashKey = "contentHash";
@@ -18,29 +20,35 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
 
     private readonly QdrantClient _client = new(options.Host, options.Port);
 
+    /// <summary>Runs a call that is safe to repeat (a read, or a write with fixed ids) again when Qdrant is busy or restarting.</summary>
+    private Task<T> Retry<T>(Func<Task<T>> call, CancellationToken ct) =>
+        QdrantRetry.RunAsync(call, retryDelay ?? QdrantRetry.DefaultDelay, logger, ct);
+
+    private Task Retry(Func<Task> call, CancellationToken ct) =>
+        QdrantRetry.RunAsync(call, retryDelay ?? QdrantRetry.DefaultDelay, logger, ct);
+
     public async Task EnsureCollectionAsync(CancellationToken ct)
     {
-        if (await _client.CollectionExistsAsync(options.Collection, ct))
+        if (await Retry(() => _client.CollectionExistsAsync(options.Collection, ct), ct))
         {
-            var info = await _client.GetCollectionInfoAsync(options.Collection, ct);
+            var info = await Retry(() => _client.GetCollectionInfoAsync(options.Collection, ct), ct);
             var vectors = info.Config.Params.VectorsConfig;
             if (vectors.ConfigCase != VectorsConfig.ConfigOneofCase.ParamsMap || !vectors.ParamsMap.Map.ContainsKey(DenseVector))
-                throw new InvalidOperationException(
+                throw new AdvisorConfigurationException(
                     $"Collection '{options.Collection}' uses the old single-vector layout. Use a new collection name (Qdrant:Collection) and re-ingest; vision descriptions come from the cache.");
             var existing = (int)vectors.ParamsMap.Map[DenseVector].Size;
             if (existing != options.VectorSize)
-                throw new InvalidOperationException(
+                throw new AdvisorConfigurationException(
                     $"Collection '{options.Collection}' has vector size {existing} but configured size is {options.VectorSize}. Drop the collection or change the embedding model.");
             return;
         }
 
-        await _client.CreateCollectionAsync(options.Collection,
+        await Retry(() => _client.CreateCollectionAsync(options.Collection,
             vectorsConfig: new VectorParamsMap { Map = { [DenseVector] = new VectorParams { Size = (ulong)options.VectorSize, Distance = Distance.Cosine } } },
             sparseVectorsConfig: new SparseVectorConfig { Map = { [SparseVectorName] = new SparseVectorParams { Modifier = Modifier.Idf } } },
-            cancellationToken: ct);
-        await _client.CreatePayloadIndexAsync(options.Collection, DocTypeKey, PayloadSchemaType.Keyword, cancellationToken: ct);
-        await _client.CreatePayloadIndexAsync(options.Collection, ComponentIdKey, PayloadSchemaType.Keyword, cancellationToken: ct);
-        await _client.CreatePayloadIndexAsync(options.Collection, SourceKey, PayloadSchemaType.Keyword, cancellationToken: ct);
+            cancellationToken: ct), ct);
+        foreach (var key in new[] { DocTypeKey, ComponentIdKey, SourceKey })
+            await Retry(() => _client.CreatePayloadIndexAsync(options.Collection, key, PayloadSchemaType.Keyword, cancellationToken: ct), ct);
     }
 
     public async Task UpsertAsync(IReadOnlyList<DocChunk> chunks, IReadOnlyList<float[]> vectors, CancellationToken ct, string? contentHash = null)
@@ -70,16 +78,16 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
             return point;
         }).ToList();
 
-        await _client.UpsertAsync(options.Collection, points, cancellationToken: ct);
+        await Retry(() => _client.UpsertAsync(options.Collection, points, cancellationToken: ct), ct);
     }
 
     public async Task DeleteDocumentAsync(string source, string? componentId, CancellationToken ct) =>
-        await _client.DeleteAsync(options.Collection, DocumentFilter(source, componentId), cancellationToken: ct);
+        await Retry(() => _client.DeleteAsync(options.Collection, DocumentFilter(source, componentId), cancellationToken: ct), ct);
 
     public async Task<string?> GetDocumentHashAsync(string source, string? componentId, CancellationToken ct)
     {
-        var response = await _client.ScrollAsync(options.Collection, DocumentFilter(source, componentId), limit: 1,
-            payloadSelector: new WithPayloadSelector { Include = new PayloadIncludeSelector { Fields = { ContentHashKey } } }, cancellationToken: ct);
+        var response = await Retry(() => _client.ScrollAsync(options.Collection, DocumentFilter(source, componentId), limit: 1,
+            payloadSelector: new WithPayloadSelector { Include = new PayloadIncludeSelector { Fields = { ContentHashKey } } }, cancellationToken: ct), ct);
         return response.Result.FirstOrDefault()?.Payload.TryGetValue(ContentHashKey, out var hash) == true
                && hash.KindCase == Value.KindOneofCase.StringValue
             ? hash.StringValue
@@ -98,7 +106,7 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
     {
         try
         {
-            return await QueryAsync(query, ct);
+            return await Retry(() => QueryAsync(query, ct), ct);
         }
         catch (Grpc.Core.RpcException e) when (e.StatusCode != Grpc.Core.StatusCode.Cancelled)
         {
@@ -137,7 +145,7 @@ public sealed class QdrantDocStore(QdrantOptions options) : IDocStore
     }
 
     public async Task<ulong> CountAsync(CancellationToken ct) =>
-        await _client.CountAsync(options.Collection, exact: true, cancellationToken: ct);
+        await Retry(() => _client.CountAsync(options.Collection, exact: true, cancellationToken: ct), ct);
 
     private static string DocTypeName(DocType type) => type.ToString().ToLowerInvariant();
 

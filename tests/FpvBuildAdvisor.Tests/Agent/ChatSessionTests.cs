@@ -1,6 +1,7 @@
 ﻿using System.Text.Json;
 using Anthropic.Models.Beta.Messages;
 using FluentAssertions;
+using FpvBuildAdvisor.Core;
 using FpvBuildAdvisor.Core.Agent;
 using FpvBuildAdvisor.Core.Catalog;
 using FpvBuildAdvisor.Core.Usage;
@@ -95,7 +96,7 @@ public class ChatSessionTests
     {
         var attempts = 0;
         var session = Session((_, _) => attempts++ == 0
-            ? throw new InvalidOperationException("no api key")
+            ? throw new AdvisorConfigurationException("no api key")
             : Task.FromResult(Message("end_turn", """[{"type":"text","text":"back"}]""")));
 
         await session.AskAsync("first", CancellationToken.None);
@@ -104,6 +105,16 @@ public class ChatSessionTests
         session.Entries.Select(e => e.Role).Should().Equal(ChatRole.User, ChatRole.Error, ChatRole.User, ChatRole.Assistant);
         session.Entries[1].Text.Should().Contain("no api key");
         session.Busy.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Only_configuration_errors_are_shown_as_they_are_and_http_errors_show_their_status()
+    {
+        ChatSession.UserMessage(new AdvisorConfigurationException("set Gcp:ProjectId")).Should().Be("set Gcp:ProjectId");
+        ChatSession.UserMessage(new HttpRequestException("body with secrets", null, System.Net.HttpStatusCode.Forbidden))
+            .Should().Contain("HTTP 403").And.NotContain("secrets");
+        ChatSession.UserMessage(new InvalidOperationException("body with secrets"))
+            .Should().Contain("InvalidOperationException").And.NotContain("secrets");
     }
 
     [Fact]
@@ -159,5 +170,73 @@ public class ChatSessionTests
         await act.Should().ThrowAsync<OperationCanceledException>();
         session.Entries.Should().NotContain(e => e.Role == ChatRole.Error);
         session.Busy.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_provider_error_is_logged_and_its_body_is_not_shown()
+    {
+        var logger = new ListLogger();
+        var session = new ChatSession(
+            new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator()),
+            new ClaudeOptions(),
+            (_, _) => throw new HttpRequestException("Vertex predict failed (403): {\"project\":\"my-secret-project\"}"),
+            logger);
+
+        await session.AskAsync("q", CancellationToken.None);
+
+        var error = session.Entries.Single(e => e.Role == ChatRole.Error).Text;
+        error.Should().Contain("HttpRequestException").And.Contain("server log").And.NotContain("my-secret-project");
+        logger.Entries.Should().ContainSingle(e => e.Level == Microsoft.Extensions.Logging.LogLevel.Error)
+            .Which.Exception!.Message.Should().Contain("my-secret-project");
+    }
+
+    [Fact]
+    public async Task Streamed_text_is_visible_while_the_turn_runs_and_gone_when_it_ends()
+    {
+        var release = new TaskCompletionSource();
+        var session = new ChatSession(
+            new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator()),
+            new ClaudeOptions(),
+            async (_, onText, _) =>
+            {
+                onText("Use ");
+                onText("UART2.");
+                await release.Task;
+                return Message("end_turn", """[{"type":"text","text":"Use UART2."}]""");
+            });
+
+        var turn = session.AskAsync("where?", CancellationToken.None);
+        SpinWait.SpinUntil(() => session.PendingText == "Use UART2.", TimeSpan.FromSeconds(2)).Should().BeTrue();
+        release.SetResult();
+        await turn;
+
+        session.PendingText.Should().BeEmpty();
+        session.Entries.Last().Text.Should().Be("Use UART2.");
+    }
+
+    [Fact]
+    public async Task Text_written_before_a_tool_call_is_dropped_from_the_pending_text()
+    {
+        var calls = 0;
+        var seen = new List<string>();
+        ChatSession? session = null;
+        session = new ChatSession(
+            new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator()),
+            new ClaudeOptions(),
+            (_, onText, _) =>
+            {
+                if (calls++ == 0)
+                {
+                    onText("Looking it up.");
+                    return Task.FromResult(Message("tool_use", """[{"type":"tool_use","id":"tu_1","name":"get_component","input":{"id":"matek-f405-wte"}}]"""));
+                }
+                seen.Add(session!.PendingText);
+                onText("Answer.");
+                return Task.FromResult(Message("end_turn", """[{"type":"text","text":"Answer."}]"""));
+            });
+
+        await session.AskAsync("q", CancellationToken.None);
+
+        seen.Should().Equal("");
     }
 }

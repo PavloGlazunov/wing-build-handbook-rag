@@ -78,7 +78,7 @@ Hand-editable. Optional `pinout` (pads with label/function/group/voltage/note, o
 
 **Deterministic engines**:
 - `Compatibility/CompatibilityChecker` — one verdict per rule (`uart.count`, `protocol.rx-fc`, `power.bec`, ...)
-  with Pass/Fail/Unknown; Unknown names the missing catalog field.
+  with Pass/Fail/Unknown; an Unknown issue carries `MissingFields` (component id and catalog JSON field to fill in).
 - `Compatibility/BuildEstimator` — first-order aero (drag polar, endurance, out-and-back radius with wind and 20 %
   reserve, free-space link budgets), reports `limitingFactor` and assumptions. `data/guides/mission-presets.md`
   documents the formulas and is also in the RAG corpus; `BuildEstimatorPhysicsTests` keeps its worked example in
@@ -90,19 +90,23 @@ Hand-editable. Optional `pinout` (pads with label/function/group/voltage/note, o
 **Agent** (tools in `Core/Agent`, loop in `Infrastructure/Claude`): `AdvisorAgent` is a manual Claude tool loop (beta Messages API, max 12 rounds) over six
 strict-schema tools defined in `ToolSchemas` and dispatched in `AdvisorTools`: `find_components`,
 `get_component`, `check_compatibility`, `estimate_build`, `plan_wiring`, `search_docs` (dense by default; hybrid
-didn't win in retrieval eval). Strict schemas: every property required, optional ones nullable. Tool failures return
+didn't win in retrieval eval; it takes `query` in the user's words and `englishQuery`, which is what gets embedded). Strict schemas: every property required, optional ones nullable. Tool failures return
 `{"error": ...}` JSON instead of throwing, logged as warnings; `HttpRequestException` / `IOException` (Vertex, Qdrant —
 `QdrantDocStore` wraps gRPC errors in `IOException`) add `"unavailable": true`, and the system prompt tells the model
-to say the search is down rather than answer from memory. System prompt and tool list carry `cache_control`; a failed turn is rolled
-back so history stays API-valid. `GroundingCheck` flags citations / pad names in the answer that no retrieved chunk
+to say the search is down rather than answer from memory. A system block and the top-level `cache_control` carry the
+breakpoints (tools sit in front of the system block, so none is needed on a tool); `Claude:HistoryCacheTtl` sets their lifetime. A failed turn is rolled
+back so history stays API-valid. `fallback` response blocks are kept in the history in place. Answers stream: `ClaudeStreaming` tees text deltas to a callback
+(`Create(..., onText)` in the CLI, `ChatSession.PendingText` in the web app). `GroundingCheck` flags citations / pad names in the answer that no retrieved chunk
 or deterministic tool output backs (`⚠ not found in retrieved sources` in chat, `ungr` column in eval).
 
 **Claude provider**: `Infrastructure/Claude/ClaudeClientFactory` builds the client for Vertex (ADC, same GCP project as
-embeddings) or the Anthropic API (`Anthropic:ApiKey` secret or `ANTHROPIC_API_KEY`). Server-side refusal fallback is
-requested only on the Anthropic API.
+embeddings) or the Anthropic API (`Anthropic:ApiKey` secret or `ANTHROPIC_API_KEY`). Refusals are re-served on another model:
+server-side on the Anthropic API, by `BetaRefusalFallbackHandler` (`Claude:FallbackModel`) on Vertex. `Claude:ExtractionModel` and
+`Claude:Effort` let the one-shot extraction calls and the chat run on different settings. Embeddings of search queries are cached on
+disk (`QueryEmbeddingCache`, `data/.cache/embeddings/`); Qdrant calls retry on transient gRPC errors (`QdrantRetry`).
 
 **Eval**: `eval/questions.jsonl` (end-to-end, `expectedFacts` are language-neutral tokens like pad names and file
-names, scored by `EvalScorer`); `eval/retrieval.jsonl` (recall@k, MRR, labelled PDF pages, en + uk pairs).
+names, `forbiddenFacts` are tokens a made-up answer would contain; `neg-*` cases must be refused; scored by `EvalScorer.ScoreCase`); `eval/retrieval.jsonl` (recall@k, MRR, labelled PDF pages, en + uk pairs).
 
 ## Tests tied to repo data
 

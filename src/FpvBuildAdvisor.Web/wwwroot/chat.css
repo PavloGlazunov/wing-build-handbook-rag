@@ -134,6 +134,7 @@ code {
 
 .pending { color: var(--muted); }
 .pending .tool { font-size: 13px; margin-top: 4px; }
+.pending .stream { color: var(--text); white-space: pre-wrap; }
 
 .dots::after {
     content: "";

@@ -2,8 +2,11 @@
 
 namespace FpvBuildAdvisor.Core.Eval;
 
-/// <summary>One line of eval/questions.jsonl: a user question and the language-neutral tokens the answer must contain.</summary>
-public sealed record EvalCase(string Id, string Question, IReadOnlyList<string> ExpectedFacts)
+/// <summary>
+/// One line of eval/questions.jsonl: a user question, the language-neutral tokens the answer must contain, and optionally tokens it must
+/// not contain (a pad or a part the question invites the model to invent).
+/// </summary>
+public sealed record EvalCase(string Id, string Question, IReadOnlyList<string> ExpectedFacts, IReadOnlyList<string>? ForbiddenFacts = null)
 {
     private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };
 

@@ -46,6 +46,27 @@ public class ClaudeClientFactoryTests
         options.Region.Should().Be("global");
     }
 
+    // Not built through Create: AnthropicVertexCredentials reads Application Default Credentials, which CI does not have.
+    [Fact]
+    public void Refusals_are_retried_on_the_fallback_model()
+    {
+        var handler = ClaudeClientFactory.CreateFallbackHandler(new ClaudeOptions { Provider = ClaudeProvider.Vertex });
+
+        handler.Should().NotBeNull();
+        handler!.Fallbacks.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void No_fallback_handler_when_the_model_is_blank() =>
+        ClaudeClientFactory.CreateFallbackHandler(new ClaudeOptions { Provider = ClaudeProvider.Vertex, FallbackModel = "" }).Should().BeNull();
+
+    [Fact]
+    public void Extraction_model_falls_back_to_the_chat_model()
+    {
+        new ClaudeOptions { Model = "chat" }.ExtractionModelOrDefault.Should().Be("chat");
+        new ClaudeOptions { Model = "chat", ExtractionModel = "cheap" }.ExtractionModelOrDefault.Should().Be("cheap");
+    }
+
     private static MessageCreateParams Request() => new() { Model = "m", MaxTokens = 1, Messages = [] };
 
     [Fact]

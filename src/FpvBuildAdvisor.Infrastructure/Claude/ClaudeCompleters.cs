@@ -25,7 +25,7 @@ public static class ClaudeCompleters
         {
             var response = await client.Beta.Messages.Create(ClaudeDefaults.WithServerFallback(new MessageCreateParams
             {
-                Model = options.Model,
+                Model = options.ExtractionModelOrDefault,
                 MaxTokens = ClaudeDefaults.MaxTokens,
                 OutputConfig = new BetaOutputConfig { Effort = Effort.Medium },
                 Messages =
@@ -56,7 +56,7 @@ public static class ClaudeCompleters
     {
         var response = await client.Beta.Messages.Create(ClaudeDefaults.WithServerFallback(new MessageCreateParams
         {
-            Model = options.Model,
+            Model = options.ExtractionModelOrDefault,
             MaxTokens = ClaudeDefaults.MaxTokens,
             System = system,
             OutputConfig = new BetaOutputConfig

@@ -1,7 +1,9 @@
 ﻿using System.Diagnostics;
 using Anthropic.Models.Beta.Messages;
+using FpvBuildAdvisor.Core;
 using FpvBuildAdvisor.Core.Agent;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FpvBuildAdvisor.Infrastructure.Claude;
 
@@ -18,13 +20,33 @@ public sealed class ChatSession
     private readonly AdvisorTools _tools;
     private readonly ClaudeOptions _options;
     private readonly AdvisorAgent _agent;
+    private readonly ILogger _log;
+    private readonly System.Text.StringBuilder _text = new();
+    private long _lastTextChange;
+
+    /// <summary>Redraws while text streams in at most this often; a repaint per token would only burn the circuit.</summary>
+    private static readonly long TextRedrawTicks = Stopwatch.Frequency / 12;
 
     public ChatSession(
         AdvisorTools tools, ClaudeOptions options, Func<MessageCreateParams, CancellationToken, Task<BetaMessage>> send, ILogger? logger = null)
     {
         _tools = tools;
         _options = options;
+        _log = logger ?? NullLogger.Instance;
         _agent = new AdvisorAgent(tools, options, send, OnToolCall, logger);
+    }
+
+    /// <summary>
+    /// A session whose answers stream: the delegate gets a callback and calls it with each piece of text while the model
+    /// writes, see <see cref="PendingText"/>.
+    /// </summary>
+    public ChatSession(
+        AdvisorTools tools, ClaudeOptions options, Func<MessageCreateParams, Action<string>, CancellationToken, Task<BetaMessage>> send, ILogger? logger = null)
+    {
+        _tools = tools;
+        _options = options;
+        _log = logger ?? NullLogger.Instance;
+        _agent = new AdvisorAgent(tools, options, (request, ct) => send(request, OnText, ct), OnToolCall, logger);
     }
 
     public event Action? Changed;
@@ -36,6 +58,9 @@ public sealed class ChatSession
     /// <summary>Tool calls Claude has made in the turn that is still running.</summary>
     public IReadOnlyList<ToolCall> PendingToolCalls { get { lock (_gate) return _pending.ToArray(); } }
 
+    /// <summary>Text of the answer written so far in the turn that is still running; cleared when the model moves on to a tool call.</summary>
+    public string PendingText { get { lock (_gate) return _text.ToString(); } }
+
     public async Task AskAsync(string question, CancellationToken ct)
     {
         question = question.Trim();
@@ -45,6 +70,7 @@ public sealed class ChatSession
             if (Busy) return;
             Busy = true;
             _pending.Clear();
+            _text.Clear();
             _entries.Add(ChatEntry.Simple(ChatRole.User, question));
         }
         Changed?.Invoke();
@@ -60,7 +86,8 @@ public sealed class ChatSession
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Add(ChatEntry.Simple(ChatRole.Error, e.Message));
+            _log.LogError(e, "Turn failed");
+            Add(ChatEntry.Simple(ChatRole.Error, UserMessage(e)));
         }
         finally
         {
@@ -68,6 +95,7 @@ public sealed class ChatSession
             {
                 Busy = false;
                 _pending.Clear();
+                _text.Clear();
             }
             Changed?.Invoke();
         }
@@ -79,6 +107,7 @@ public sealed class ChatSession
         {
             _entries.Clear();
             _pending.Clear();
+            _text.Clear();
         }
         _agent.Reset();
         Changed?.Invoke();
@@ -89,9 +118,39 @@ public sealed class ChatSession
         lock (_gate) _entries.Add(entry);
     }
 
+    /// <summary>
+    /// What the person sees of a failure. A missing setting (<see cref="AdvisorConfigurationException"/>, whose message
+    /// says what to set) is shown as it is; an HTTP failure shows its status; any other message may carry a provider's
+    /// response body, so it stays in the log.
+    /// </summary>
+    public static string UserMessage(Exception e) => e switch
+    {
+        AdvisorConfigurationException => e.Message,
+        HttpRequestException { StatusCode: { } status } => $"The request failed (HTTP {(int)status} {status}). Details are in the server log.",
+        _ => $"The request failed ({e.GetType().Name}). Details are in the server log.",
+    };
+
     private void OnToolCall(ToolCall call)
     {
-        lock (_gate) _pending.Add(call);
+        lock (_gate)
+        {
+            _pending.Add(call);
+            // The text so far was the lead-in to this call; the answer is what comes after the tool results.
+            _text.Clear();
+        }
         Changed?.Invoke();
+    }
+
+    private void OnText(string piece)
+    {
+        bool redraw;
+        lock (_gate)
+        {
+            _text.Append(piece);
+            var now = Stopwatch.GetTimestamp();
+            redraw = now - _lastTextChange >= TextRedrawTicks;
+            if (redraw) _lastTextChange = now;
+        }
+        if (redraw) Changed?.Invoke();
     }
 }

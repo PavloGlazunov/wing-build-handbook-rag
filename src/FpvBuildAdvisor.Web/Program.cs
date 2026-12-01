@@ -15,7 +15,7 @@ builder.Services.AddFpvBuildAdvisor(builder.Configuration);
 builder.Services.AddScoped(sp => new ChatSession(
     sp.GetRequiredService<AdvisorTools>(),
     sp.GetRequiredService<ClaudeOptions>(),
-    (request, ct) => sp.GetRequiredService<Lazy<AnthropicClient>>().Value.Beta.Messages.Create(request, ct),
+    (request, onText, ct) => ClaudeStreaming.SendAsync(sp.GetRequiredService<Lazy<AnthropicClient>>().Value, request, onText, ct),
     sp.GetRequiredService<ILoggerFactory>().CreateLogger<AdvisorAgent>()));
 
 var app = builder.Build();

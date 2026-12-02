@@ -11,16 +11,22 @@ public enum ClaudeProvider
 
     /// <summary>The Anthropic API, authenticated with an API key.</summary>
     Anthropic,
+
+    /// <summary>Claude on Amazon Bedrock: an API key or the AWS credential chain (section <c>Bedrock</c>).</summary>
+    Bedrock,
+
+    /// <summary>Claude on Azure AI Foundry: an API key or Microsoft Entra ID (section <c>Foundry</c>).</summary>
+    Foundry,
 }
 
 public sealed class ClaudeOptions
 {
-    /// <summary>The model id as the provider names it (check Vertex Model Garden for its id there).</summary>
+    /// <summary>The model id as the provider names it: Vertex Model Garden id, Bedrock model or inference-profile id, Foundry deployment name.</summary>
     public string Model { get; set; } = "claude-opus-5-5";
 
     public ClaudeProvider Provider { get; set; } = ClaudeProvider.Vertex;
 
-    /// <summary>Vertex region for Claude; "global" routes to any region with capacity at the base price.</summary>
+    /// <summary>Vertex region for Claude; "global" routes to any region with capacity at the base price. Bedrock and Foundry have their own sections.</summary>
     public string Region { get; set; } = "global";
 
     /// <summary>Optional; when set, chat --debug and eval print what a turn cost.</summary>
@@ -42,10 +48,21 @@ public sealed class ClaudeOptions
     public string HistoryCacheTtl { get; set; } = "5m";
 
     /// <summary>
-    /// Model that re-serves a request the safety classifiers refused, on Vertex AI where the server-side fallback is not
-    /// offered (the client does it). Empty turns it off. Not used with the Anthropic API, which has server-side fallback.
+    /// Model that re-serves a request the safety classifiers refused, on Vertex, Bedrock and Foundry where the server-side
+    /// fallback is not offered (the client does it). Name it as the provider does. Empty turns it off. Not set: on Vertex
+    /// <see cref="VertexFallbackModel"/>, on Bedrock and Foundry none, because the id differs per platform and a guessed one
+    /// would make the re-served request fail. Not used with the Anthropic API, which has server-side fallback.
     /// </summary>
-    public string? FallbackModel { get; set; } = "claude-opus-4-8";
+    public string? FallbackModel { get; set; }
+
+    public const string VertexFallbackModel = "claude-opus-4-8";
+
+    /// <summary>The fallback model in effect, or null for none.</summary>
+    public string? EffectiveFallbackModel => FallbackModel switch
+    {
+        null => Provider == ClaudeProvider.Vertex ? VertexFallbackModel : null,
+        var model => string.IsNullOrWhiteSpace(model) ? null : model.Trim(),
+    };
 
     /// <summary>The model for extraction calls.</summary>
     public string ExtractionModelOrDefault => string.IsNullOrWhiteSpace(ExtractionModel) ? Model : ExtractionModel;
@@ -74,8 +91,8 @@ public static class ClaudeDefaults
     public const int MaxTokens = 16000;
 
     /// <summary>
-    /// Adds server-side fallback when the provider offers it. Vertex AI does not, so a request there goes without
-    /// the beta and a refusal simply ends the turn.
+    /// Adds server-side fallback when the provider offers it. Only the Anthropic API does; on the cloud platforms the
+    /// request goes without the beta and <see cref="ClaudeClientFactory.CreateFallbackHandler"/> covers refusals.
     /// </summary>
     public static MessageCreateParams WithServerFallback(MessageCreateParams request, ClaudeOptions options) =>
         options.Provider == ClaudeProvider.Anthropic

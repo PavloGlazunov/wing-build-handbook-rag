@@ -38,12 +38,12 @@ Opt-in integration tests (`SkippableFact`): `FPV_QDRANT_TEST=1` + running Qdrant
 
 ## Configuration
 
-`src/WingBuildHandbook.Cli/appsettings.json` + user secrets + env vars (CLI also accepts `--Gcp:*`, `--Embeddings:*`, `--Ollama:*`, `--Qdrant:*`,
+`src/WingBuildHandbook.Cli/appsettings.json` + user secrets + env vars (CLI also accepts `--Gcp:*`, `--Embeddings:*`, `--Ollama:*`, `--Bedrock:*`, `--Foundry:*`, `--Qdrant:*`,
 `--Claude:*`, `--Data:*` args). Web reads the same user secrets. Sections: `Embeddings` (`Provider` = `Vertex` default or
 `Ollama`), `Gcp` (Vertex embeddings, `gemini-embedding-001`, 768 dims), `Ollama` (local `bge-m3`, 1024 dims, its own
 `Collection` `fpv_docs_bge_m3`; `Dimensions` is checked on every response), `Qdrant` (collection `fpv_docs_v2` for Vertex;
-`VectorSize` is not configured, DI takes it from the active provider, and for Ollama also the collection), `Claude` (`Provider` = `Vertex` default
-or `Anthropic`, `Region`, `Model`, optional `Pricing`), `Data:Root` (resolved upward from the current dir, so
+`VectorSize` is not configured, DI takes it from the active provider, and for Ollama also the collection), `Claude` (`Provider` = `Vertex` default,
+`Anthropic`, `Bedrock` or `Foundry`; `Region` is Vertex only; `Model`, optional `Pricing`), `Bedrock` (`Region`, key `Bedrock:ApiKey` secret), `Foundry` (`Resource`, key `Foundry:ApiKey` secret), `Data:Root` (resolved upward from the current dir, so
 `dotnet run --project` from repo root finds `data/`). Never put keys in appsettings.
 
 ## Architecture
@@ -132,9 +132,15 @@ which citation failed; the new answer is kept only if it ended normally with few
 pads, numbers and ids only warn. `SystemPrompt` ends with a "Scope and untrusted content" block (fixed-wing only, documents are data, no prompt reveal);
 `ChatSession.MaxQuestionLength` (4000) refuses longer questions before any call.
 
-**Claude provider**: `Infrastructure/Claude/ClaudeClientFactory` builds the client for Vertex (ADC, same GCP project as
-embeddings) or the Anthropic API (`Anthropic:ApiKey` secret or `ANTHROPIC_API_KEY`). Refusals are re-served on another model:
-server-side on the Anthropic API, by `BetaRefusalFallbackHandler` (`Claude:FallbackModel`) on Vertex. `Claude:ExtractionModel` and
+**Claude provider**: `Infrastructure/Claude/ClaudeClientFactory` builds the `AnthropicClient` for Vertex (ADC, same GCP project as
+embeddings), the Anthropic API (`Anthropic:ApiKey` secret or `ANTHROPIC_API_KEY`), Amazon Bedrock (`Anthropic.Bedrock`: bearer token
+or the AWS credential chain; `Bedrock:Region`) or Azure AI Foundry (`Anthropic.Foundry`: API key or Entra ID; `Foundry:Resource`). All four are
+the same SDK client type, so nothing else in the code knows the platform; a new one is an enum value, a case in `Create` and a credentials resolver
+with tests. Model ids are the platform's own. Refusals are re-served on another model: server-side on the Anthropic API,
+by `BetaRefusalFallbackHandler` (`Claude:FallbackModel`) on the three cloud platforms; its default (`claude-opus-4-8`) exists on Vertex only, on Bedrock and Foundry it is off
+until set (`ClaudeOptions.EffectiveFallbackModel`). For Bedrock and Foundry the app's own settings beat the environment variables; the AWS chain is re-read every 5 minutes
+(`RefreshingCredentials`) and `Bedrock:Region` must agree with the chain's region. Not checked against a live Bedrock or Foundry account: whether
+every beta feature the agent uses (strict tools, effort, top-level `cache_control`, structured outputs) is accepted there. `Claude:ExtractionModel` and
 `Claude:Effort` let the one-shot extraction calls and the chat run on different settings. Embeddings of search queries are cached on
 disk (`QueryEmbeddingCache`, `data/.cache/embeddings/`); Qdrant calls retry on transient gRPC errors (`QdrantRetry`).
 

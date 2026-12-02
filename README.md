@@ -24,7 +24,7 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 | Deterministic compatibility rules and an aerodynamic build estimator | `Core/Compatibility` |
 | Wiring planner: pinouts extracted from datasheets, UART and power assignment, markdown and Mermaid output | `Core/Wiring`, `Catalog/PinoutExtractor.cs` |
 | Agentic RAG: Claude tool loop over seven strict-schema tools, prompt caching | `Core/Agent` (tools), `Infrastructure/Claude/AdvisorAgent.cs` (loop) |
-| Claude on Vertex AI (one GCP project and login for embeddings and Claude) or on the Anthropic API | `Infrastructure/Claude/ClaudeClientFactory.cs` |
+| Claude on Vertex AI (one GCP project and login for embeddings and Claude), the Anthropic API, Amazon Bedrock or Azure AI Foundry, chosen by `Claude:Provider` | `Infrastructure/Claude/ClaudeClientFactory.cs` |
 | Eval harness with language-neutral expected facts; retrieval eval (recall@k, MRR) | `Core/Eval`, `eval/questions.jsonl`, `eval/retrieval.jsonl` |
 
 ```
@@ -46,7 +46,8 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 - Claude, by default on Vertex AI in the same project: enable the Claude model in
   [Model Garden](https://console.cloud.google.com/vertex-ai/model-garden) and check its quota. No extra credentials,
   the same Application Default Credentials are used. To use the Anthropic API instead, set `Claude:Provider` to
-  `Anthropic` and put an API key in user secrets (`Anthropic:ApiKey`) or the `ANTHROPIC_API_KEY` environment variable
+  `Anthropic` and put an API key in user secrets (`Anthropic:ApiKey`) or the `ANTHROPIC_API_KEY` environment variable.
+  Amazon Bedrock (`Bedrock`) and Azure AI Foundry (`Foundry`) are the other two; see "Claude on Bedrock or Foundry"
 
 ## Setup
 
@@ -64,7 +65,8 @@ dotnet user-secrets set "Gcp:ProjectId" "<your-gcp-project>" --project src/WingB
 #    ANTHROPIC_API_KEY, when set, takes precedence. Prefer user secrets if you also run Claude Code:
 #    a global ANTHROPIC_API_KEY makes Claude Code use that key instead of your subscription login.
 #    A request the safety classifiers refuse is re-served on another model: by the API itself on the Anthropic API, by the
-#    SDK on Vertex (Claude:FallbackModel, default claude-opus-4-8, empty turns it off).
+#    SDK on Vertex, Bedrock and Foundry (Claude:FallbackModel; default claude-opus-4-8 on Vertex only, on Bedrock and
+#    Foundry it is off until you name a model as that platform does; empty turns it off).
 
 # 3. Corpus (file list in data/sources.md): put manufacturer manuals under data/datasheets/<component-folder>/ and guides under data/guides/.
 #    The folder name becomes the catalog id: "Matek F405 WTE" -> matek-f405-wte.
@@ -107,13 +109,43 @@ response) and a new `Ollama:Collection`. A new provider is a new `Embeddings.<Na
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `Provider` | `Vertex` | `Vertex` or `Anthropic`. |
-| `Model` | `claude-opus-5-5` | Model of the chat. |
+| `Provider` | `Vertex` | Where Claude runs: `Vertex`, `Anthropic`, `Bedrock` or `Foundry`. |
+| `Model` | `claude-opus-5-5` | Model of the chat, named as the provider names it (Bedrock model or inference-profile id, Foundry deployment name). |
 | `Effort` | `medium` | Thinking effort of the chat: `low`, `medium` or `high`. |
 | `ExtractionModel` | same as `Model` | Model of the one-shot calls: catalog extraction, pinout extraction, datasheet vision. |
 | `HistoryCacheTtl` | `5m` (the web app sets `1h`) | How long the conversation stays in the prompt cache. A chat where people pause for minutes pays less with `1h`: the write costs 2x instead of 1.25x, but it is not repeated after every pause. |
-| `FallbackModel` | `claude-opus-4-8` | On Vertex, the model that re-serves a refused request; empty turns it off. |
+| `FallbackModel` | `claude-opus-4-8` on Vertex, none on Bedrock and Foundry | The model that re-serves a refused request, named as that platform does (its id differs, so there is no default for Bedrock and Foundry); empty turns it off. |
 | `Pricing:*` | unset | Prices for the cost lines, see below. |
+
+### Claude on Bedrock or Foundry
+
+Set `Claude:Provider` and the provider's own section; the model ids (`Claude:Model`, `ExtractionModel`, `FallbackModel`) are
+the ones of that platform. Keys go in user secrets or environment variables, never in appsettings. For these two, the app's own
+settings win over the shell environment (a stale variable left by another tool cannot override a secret); the Anthropic API
+keeps its documented order, `ANTHROPIC_API_KEY` first.
+
+```powershell
+# Amazon Bedrock: an API key, or the AWS credential chain (aws configure, aws sso login, an instance role)
+dotnet user-secrets set "Claude:Provider" "Bedrock" --project src/WingBuildHandbook.Cli
+dotnet user-secrets set "Claude:Model" "<bedrock model or inference-profile id>" --project src/WingBuildHandbook.Cli
+dotnet user-secrets set "Bedrock:Region" "us-east-1" --project src/WingBuildHandbook.Cli     # else AWS_REGION
+dotnet user-secrets set "Bedrock:ApiKey" "<key>" --project src/WingBuildHandbook.Cli         # else AWS_BEARER_TOKEN_BEDROCK, else the chain
+
+# Azure AI Foundry: an API key, or Microsoft Entra ID (az login, managed identity)
+dotnet user-secrets set "Claude:Provider" "Foundry" --project src/WingBuildHandbook.Cli
+dotnet user-secrets set "Claude:Model" "<foundry deployment name>" --project src/WingBuildHandbook.Cli
+dotnet user-secrets set "Foundry:Resource" "<resource name>" --project src/WingBuildHandbook.Cli  # else ANTHROPIC_FOUNDRY_RESOURCE
+dotnet user-secrets set "Foundry:ApiKey" "<key>" --project src/WingBuildHandbook.Cli             # else ANTHROPIC_FOUNDRY_API_KEY, else Entra
+```
+
+With the AWS credential chain (no key) the region is the one from `AWS_REGION` or the profile; `Bedrock:Region`, if set,
+must agree with it, otherwise startup stops with a message (the SDK signs with the region its credentials carry). The chain is
+read again every few minutes, so SSO and role sessions that expire keep working in the web app; after `aws sso login` the next
+question succeeds without a restart.
+
+The agent and the extractors use the Anthropic beta Messages API (strict tools, effort, `cache_control`, structured
+outputs, vision); check a new platform with `chat` and `eval --only <ids>` before relying on it. With
+`Embeddings:Provider=Ollama` and Bedrock or Foundry no Google account is needed at all.
 
 To see whether a cheaper setting holds quality, run the same cases with each and compare the pass counts and the cost line,
 for example `Claude:Effort=low`, or `Claude:Model=claude-sonnet-5-5` (prices of the model go in `Claude:Pricing`):

@@ -64,6 +64,8 @@ public static class ServiceCollectionExtensions
             return new EmbeddingInfo(EmbeddingOptions.Vertex, vertex.EmbeddingModel, vertex.OutputDimensionality, vertex.Location, collection);
         });
         services.AddSingleton(config.GetSection("Claude").Get<ClaudeOptions>() ?? new ClaudeOptions());
+        services.AddSingleton(config.GetSection("Bedrock").Get<BedrockOptions>() ?? new BedrockOptions());
+        services.AddSingleton(config.GetSection("Foundry").Get<FoundryOptions>() ?? new FoundryOptions());
         services.AddSingleton(new DataLayout(ResolveDataRoot(config["Data:Root"] ?? "data")));
 
         services.AddHttpClient(VertexHttpClient);
@@ -94,7 +96,9 @@ public static class ServiceCollectionExtensions
 
         // Claude is created on first use so md-only ingest and search work without Claude credentials.
         services.AddSingleton(sp => new Lazy<AnthropicClient>(() => ClaudeClientFactory.Create(
-            sp.GetRequiredService<ClaudeOptions>(), sp.GetRequiredService<VertexOptions>().ProjectId, config[ClaudeClientFactory.ConfigurationKey])));
+            sp.GetRequiredService<ClaudeOptions>(), sp.GetRequiredService<VertexOptions>().ProjectId, config[ClaudeClientFactory.ConfigurationKey],
+            sp.GetRequiredService<BedrockOptions>(), sp.GetRequiredService<FoundryOptions>()),
+            LazyThreadSafetyMode.PublicationOnly));
         services.AddSingleton(sp =>
         {
             var client = sp.GetRequiredService<Lazy<AnthropicClient>>();

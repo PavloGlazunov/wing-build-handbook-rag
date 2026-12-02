@@ -4,6 +4,7 @@ using WingBuildHandbook.Core.Embeddings;
 using WingBuildHandbook.Core.Eval;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Core.VectorStore;
+using WingBuildHandbook.Infrastructure.Embeddings;
 
 namespace WingBuildHandbook.Cli.Commands;
 
@@ -47,9 +48,11 @@ public static class EvalRetrievalCommand
                 .ToList();
         }
 
+        var embeddings = services.GetRequiredService<EmbeddingInfo>();
+        Console.WriteLine($"embeddings: {embeddings}");
         var summary = await RetrievalEvaluator.RunAsync(cases, Search, k, ct);
 
-        Console.WriteLine($"retrieval eval: {mode.ToString().ToLowerInvariant()}, top {k}{(noDiagrams ? ", diagrams excluded" : "")}");
+        Console.WriteLine($"retrieval eval: {mode.ToString().ToLowerInvariant()}, top {k}{(noDiagrams ? ", diagrams excluded" : "")}, embeddings {embeddings.Provider} {embeddings.Model}");
         Console.WriteLine($"{"id",-22} {"lang",-5} {"recall",-7} {"rr",-5} first hit");
         foreach (var r in summary.Results)
         {
@@ -64,6 +67,7 @@ public static class EvalRetrievalCommand
             var a = summary.For(lang);
             Console.WriteLine($"{lang ?? "all",-6} {a.Count,-6} {a.MeanRecall,-9:0.00} {a.Mrr:0.00}");
         }
+        Console.WriteLine($"embeddings: {embeddings}");
         return 0;
     }
 

@@ -2,12 +2,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\WingBuildHandbook.Core\WingBuildHandbook.Core.csproj" />
+    <ProjectReference Include="..\WingBuildHandbook.Embeddings.Ollama\WingBuildHandbook.Embeddings.Ollama.csproj" />
+    <ProjectReference Include="..\WingBuildHandbook.Embeddings.Vertex\WingBuildHandbook.Embeddings.Vertex.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Anthropic" Version="13.14.0" />
     <PackageReference Include="Anthropic.Vertex" Version="1.0.3" />
-    <PackageReference Include="Google.Apis.Auth" Version="1.78.0" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.0" />

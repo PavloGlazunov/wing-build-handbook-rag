@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using WingBuildHandbook.Core.Embeddings;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Core.VectorStore;
+using WingBuildHandbook.Infrastructure.Embeddings;
 
 namespace WingBuildHandbook.Cli.Commands;
 
@@ -23,6 +24,7 @@ public static class SearchCommand
         var topK = int.TryParse(Option(args, "--top"), out var n) ? n : 5;
         var mode = Option(args, "--mode") is { } m ? Enum.Parse<SearchMode>(m, ignoreCase: true) : SearchMode.Dense;
 
+        Console.WriteLine($"embeddings: {services.GetRequiredService<EmbeddingInfo>()}");
         var vector = await services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>().EmbedQueryAsync(query, ct);
         var hits = await services.GetRequiredService<IDocStore>().SearchAsync(new SearchQuery(vector, query, docType, componentId, topK, mode), ct);
 

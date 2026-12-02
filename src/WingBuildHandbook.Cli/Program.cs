@@ -22,6 +22,7 @@ if (command is null or "--help" or "-h")
           eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams]  recall@k and MRR of search on eval/retrieval.jsonl (no Claude calls)
 
         Configuration: src/WingBuildHandbook.Cli/appsettings.json, user secrets, environment variables.
+        Embeddings: Embeddings:Provider = Vertex (default) or Ollama (local bge-m3, start it with .\podman\ollama.ps1). Each provider has its own Qdrant collection.
         Credentials: `gcloud auth application-default login` for embeddings and Claude on Vertex (Gcp:ProjectId, Claude:Region).
         With Claude:Provider=Anthropic: user secret Anthropic:ApiKey (or ANTHROPIC_API_KEY env var).
         """);

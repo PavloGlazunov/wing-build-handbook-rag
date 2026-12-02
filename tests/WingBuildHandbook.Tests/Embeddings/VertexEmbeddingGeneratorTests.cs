@@ -2,7 +2,7 @@
 using FluentAssertions;
 using Microsoft.Extensions.AI;
 using WingBuildHandbook.Core.Embeddings;
-using WingBuildHandbook.Infrastructure.Embeddings;
+using WingBuildHandbook.Embeddings.Vertex;
 using WingBuildHandbook.Tests.Fakes;
 
 namespace WingBuildHandbook.Tests.Embeddings;

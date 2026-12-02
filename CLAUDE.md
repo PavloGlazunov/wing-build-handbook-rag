@@ -21,6 +21,7 @@ dotnet test --filter "FullyQualifiedName~WiringPlannerTests"    # one class
 dotnet test --filter "FullyQualifiedName~WiringPlannerTests.MethodName"
 
 .\podman\qdrant.ps1                                             # local Qdrant (gRPC 6334)
+.\podman\ollama.ps1 [-Gpu] [-Model bge-m3]                      # optional local embeddings, Ollama on 11434
 dotnet run --project src/WingBuildHandbook.Cli -- <command>       # no args = usage
 dotnet run --project src/WingBuildHandbook.Web                    # Blazor chat, http://localhost:5099
 ```
@@ -33,25 +34,31 @@ Cost awareness: `ingest` (vision on first run), `extract-pinouts`, `chat`, `eval
 `eval --only <ids>` for targeted runs. `search` and `eval-retrieval` use embeddings only. Unit tests call nothing external.
 
 Opt-in integration tests (`SkippableFact`): `FPV_QDRANT_TEST=1` + running Qdrant; `FPV_VERTEX_TEST=1` +
-`FPV_GCP_PROJECT` + ADC (`gcloud auth application-default login`).
+`FPV_GCP_PROJECT` + ADC (`gcloud auth application-default login`); `FPV_OLLAMA_TEST=1` + the Ollama container with bge-m3.
 
 ## Configuration
 
-`src/WingBuildHandbook.Cli/appsettings.json` + user secrets + env vars (CLI also accepts `--Gcp:*`, `--Qdrant:*`,
-`--Claude:*`, `--Data:*` args). Web reads the same user secrets. Sections: `Gcp` (Vertex embeddings,
-`gemini-embedding-001`, 768 dims), `Qdrant` (collection `fpv_docs_v2`), `Claude` (`Provider` = `Vertex` default
+`src/WingBuildHandbook.Cli/appsettings.json` + user secrets + env vars (CLI also accepts `--Gcp:*`, `--Embeddings:*`, `--Ollama:*`, `--Qdrant:*`,
+`--Claude:*`, `--Data:*` args). Web reads the same user secrets. Sections: `Embeddings` (`Provider` = `Vertex` default or
+`Ollama`), `Gcp` (Vertex embeddings, `gemini-embedding-001`, 768 dims), `Ollama` (local `bge-m3`, 1024 dims, its own
+`Collection` `fpv_docs_bge_m3`; `Dimensions` is checked on every response), `Qdrant` (collection `fpv_docs_v2` for Vertex;
+`VectorSize` is not configured, DI takes it from the active provider, and for Ollama also the collection), `Claude` (`Provider` = `Vertex` default
 or `Anthropic`, `Region`, `Model`, optional `Pricing`), `Data:Root` (resolved upward from the current dir, so
 `dotnet run --project` from repo root finds `data/`). Never put keys in appsettings.
 
 ## Architecture
 
-Two layers; Cli and Web are thin hosts over them.
+Core, Infrastructure and one adapter project per embedding provider; Cli and Web are thin hosts over them.
 - `WingBuildHandbook.Core` — domain and orchestration. **No cloud SDKs** (Anthropic, Google, Qdrant): only local
   libraries (PdfPig, PDFtoImage, Markdig) and the abstractions `IEmbeddingGenerator` (Microsoft.Extensions.AI),
   `IDocStore`, `ISpecExtractor`, `IPinoutExtractor`. Claude calls reach Core as delegates.
+- `WingBuildHandbook.Embeddings.Vertex`, `WingBuildHandbook.Embeddings.Ollama` — embedding adapters: each is an
+  `IEmbeddingGenerator` plus its options class, no DI code, references only Core (Vertex adds Google.Apis.Auth). A new
+  provider is a new `Embeddings.<Name>` project, an `EmbeddingOptions` name and a case in `AddWingBuildHandbook`.
 - `WingBuildHandbook.Infrastructure` — implementations: `Claude/` (agent loop, `ChatSession`, client factory,
-  `ClaudeCompleters` for the extractors and vision), `Embeddings/` (Vertex), `VectorStore/` (Qdrant), and the DI
-  registration `ServiceCollectionExtensions.AddWingBuildHandbook`.
+  `ClaudeCompleters` for the extractors and vision), `Embeddings/EmbeddingOptions` (provider choice), `VectorStore/`
+  (Qdrant), and the DI registration `ServiceCollectionExtensions.AddWingBuildHandbook`, which picks the embedding adapter,
+  wraps it in `QueryEmbeddingCache` and sets `QdrantOptions.VectorSize` / `Collection` from it.
 
 Keep a new cloud dependency out of Core: put the interface or delegate in Core, the implementation in
 Infrastructure. The Claude agent is deliberately not behind `IChatClient` (it needs cache_control, thinking-block

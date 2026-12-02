@@ -18,7 +18,7 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 |---|---|
 | PDF / Markdown ingest, paragraph-aware chunking with overlap | `Core/Ingest` |
 | Vision ingest of image-only datasheet pages (pinout diagrams) with a file cache | `Ingest/DiagramDescriber.cs` |
-| Embeddings via Vertex AI REST with Application Default Credentials | `Infrastructure/Embeddings` |
+| Embeddings behind one port (`IEmbeddingGenerator`), one adapter project per provider: Vertex AI REST with Application Default Credentials, or local bge-m3 on Ollama | `Embeddings.Vertex`, `Embeddings.Ollama` |
 | Vector store with payload filters, deterministic ids (idempotent re-ingest), dense + sparse hybrid search with RRF | `Infrastructure/VectorStore` (Qdrant) |
 | Structured outputs: datasheet text -> typed catalog JSON | `Catalog/SpecExtractor.cs` |
 | Deterministic compatibility rules and an aerodynamic build estimator | `Core/Compatibility` |
@@ -29,7 +29,7 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 
 ```
   data/datasheets/<id>/*.pdf|md ─┐
-  data/guides/*.pdf|md ──────────┼─► ingest ──► chunks ──► Vertex embeddings ──► Qdrant (fpv_docs_v2)
+  data/guides/*.pdf|md ──────────┼─► ingest ──► chunks ──► embeddings (Vertex | Ollama) ──► Qdrant (fpv_docs_v2 | fpv_docs_bge_m3)
                                  │     └─► diagram pages ──► Claude vision ──► text chunks
                                  │     └─► datasheets ──► Claude structured output ──► data/catalog/<id>.json
                                  └──────────────────────────────────────────────────────────────────────
@@ -42,6 +42,7 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 - [Podman](https://podman.io/) for the local Qdrant container
 - A Google Cloud project with the Vertex AI API enabled and the
   [gcloud CLI](https://cloud.google.com/sdk/docs/install); run `gcloud auth application-default login`
+  (the embeddings need it only with `Embeddings:Provider` = `Vertex`; see "Local embeddings")
 - Claude, by default on Vertex AI in the same project: enable the Claude model in
   [Model Garden](https://console.cloud.google.com/vertex-ai/model-garden) and check its quota. No extra credentials,
   the same Application Default Credentials are used. To use the Anthropic API instead, set `Claude:Provider` to
@@ -72,6 +73,33 @@ dotnet user-secrets set "Gcp:ProjectId" "<your-gcp-project>" --project src/WingB
 # 4. Build and test
 dotnet test
 ```
+
+## Local embeddings (Ollama, bge-m3)
+
+`Embeddings:Provider` picks where the vectors come from. Search quality may differ between providers: compare them with
+`eval-retrieval` before relying on one.
+
+| Provider | Model | Vectors | Qdrant collection | Needs |
+|---|---|---|---|---|
+| `Vertex` (default) | `Gcp:EmbeddingModel`, `gemini-embedding-001` | `Gcp:OutputDimensionality`, 768 | `Qdrant:Collection`, `fpv_docs_v2` | GCP project and login |
+| `Ollama` | `Ollama:EmbeddingModel`, `bge-m3` | `Ollama:Dimensions`, 1024 | `Ollama:Collection`, `fpv_docs_bge_m3` | the Ollama container |
+
+A collection holds one vector size, so each provider has its own collection: the vector size follows the provider and
+`Qdrant:VectorSize` is not set. Switching back and forth does not re-ingest; the first run with a new provider does.
+
+```powershell
+.\podman\ollama.ps1            # starts the container and pulls bge-m3 (-Gpu for NVIDIA passthrough, -Model <name> for another model)
+dotnet run --project src/WingBuildHandbook.Cli -- ingest --Embeddings:Provider=Ollama
+dotnet run --project src/WingBuildHandbook.Cli -- eval-retrieval --Embeddings:Provider=Ollama
+```
+
+`ingest`, `search` and `eval-retrieval` print an `embeddings:` line (provider, model, vector size, target, Qdrant collection),
+and the first use of the embeddings logs the same line, so a run shows which model it used.
+
+Set `"Embeddings": { "Provider": "Ollama" }` in appsettings or user secrets to make it the default. Claude still runs on
+Vertex or the Anthropic API; with Ollama embeddings `Gcp:ProjectId` is only needed for Claude on Vertex. bge-m3 uses the same
+text for queries and documents. To use another Ollama model set `Ollama:EmbeddingModel`, `Ollama:Dimensions` (checked on every
+response) and a new `Ollama:Collection`. A new provider is a new `Embeddings.<Name>` project plus a case in `AddWingBuildHandbook`.
 
 ## Claude settings
 
@@ -330,10 +358,13 @@ cents. Corpus: 9 documents, 216 chunks, top 5.
 
 ```
 src/WingBuildHandbook.Core/            domain, no cloud SDKs: Catalog, Compatibility, Wiring, Ingest, Agent tools, Eval, Usage
-src/WingBuildHandbook.Infrastructure/  Claude (agent loop, extractors, vision), Vertex embeddings, Qdrant, DI registration
+src/WingBuildHandbook.Embeddings.Vertex/  embedding adapter: Vertex AI (gemini-embedding-001)
+src/WingBuildHandbook.Embeddings.Ollama/  embedding adapter: local Ollama (bge-m3)
+src/WingBuildHandbook.Infrastructure/  Claude (agent loop, extractors, vision), Qdrant, DI registration (picks the embedding adapter)
 src/WingBuildHandbook.Cli/             ingest | search | chat | eval
 src/WingBuildHandbook.Web/             Blazor Server chat UI
 tests/WingBuildHandbook.Tests
 data/                                datasheets/, guides/, catalog/ (.cache/ is git-ignored)
 podman/qdrant.ps1                    local Qdrant
+podman/ollama.ps1                    local Ollama with bge-m3 (optional)
 ```

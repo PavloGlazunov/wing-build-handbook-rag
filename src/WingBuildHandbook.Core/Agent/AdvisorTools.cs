@@ -46,6 +46,11 @@ public sealed class AdvisorTools(
     /// <summary>Text of deterministic tool results that name pads (the wiring plan); answers may repeat it, so the grounding check accepts it.</summary>
     public IReadOnlyList<string> ToolTexts => _toolTexts;
 
+    /// <summary>Every successful tool result of the conversation as returned to the model; the grounding check looks up numbers and component ids in it.</summary>
+    public IReadOnlyList<string> ToolResults => _results;
+
+    private readonly List<string> _results = [];
+
     /// <summary>Components read from files the user attached; the tools see them next to the catalog until the conversation resets.</summary>
     public IReadOnlyCollection<Component> Uploaded => _uploaded.Values;
 
@@ -78,6 +83,7 @@ public sealed class AdvisorTools(
         _sources.Clear();
         _retrieved.Clear();
         _toolTexts.Clear();
+        _results.Clear();
         _uploaded.Clear();
         _sheets.Clear();
     }
@@ -101,6 +107,7 @@ public sealed class AdvisorTools(
                 _ => new { error = $"unknown tool '{toolName}'" },
             };
             var json = JsonSerializer.Serialize(result, ToolJson.Options);
+            if (!IsErrorResult(json)) _results.Add(json);
             _log.LogDebug("Tool {Tool} finished in {ElapsedMs} ms", toolName, stopwatch.ElapsedMilliseconds);
             return json;
         }

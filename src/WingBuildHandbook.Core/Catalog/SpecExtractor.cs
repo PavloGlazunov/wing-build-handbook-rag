@@ -44,7 +44,8 @@ public sealed class SpecExtractor(Func<string, string, string, CancellationToken
     /// <summary>
     /// Every component in one attached document. Ids are assigned here, not by the model:
     /// <c>upload-&lt;name&gt;-&lt;type&gt;</c>, unique within the document and against <paramref name="takenIds"/> (ids of other
-    /// attachments in the conversation); <see cref="Component.SourceFile"/> is <paramref name="fileName"/>.
+    /// attachments in the conversation); <see cref="Component.SourceFile"/> is <paramref name="fileName"/>. A voltage, current or weight
+    /// that the text never states as a number is dropped (<see cref="ExtractionCheck"/>).
     /// </summary>
     public async Task<IReadOnlyList<Component>> ExtractManyAsync(string fileName, string text, IEnumerable<string>? takenIds, CancellationToken ct)
     {
@@ -58,6 +59,8 @@ public sealed class SpecExtractor(Func<string, string, string, CancellationToken
             var result = new List<Component>();
             foreach (var item in items.OfType<JsonObject>())
             {
+                ExtractionCheck.DropUnstated(item, text);
+                CleanFreeText(item);
                 item["id"] = "pending";
                 item["id"] = UniqueId(ids, CatalogJson.Deserialize(item.ToJsonString()), fileName);
                 item["sourceFile"] = fileName;
@@ -68,6 +71,23 @@ public sealed class SpecExtractor(Func<string, string, string, CancellationToken
         catch (JsonException e)
         {
             throw new InvalidDataException($"Spec extraction for '{fileName}' returned invalid JSON: {e.Message}", e);
+        }
+    }
+
+    /// <summary>
+    /// The free-text fields of an attached document go to the chat model in tool results (get_component, find_components), so they
+    /// are cut to short single lines like a file name in the attachment note (<see cref="UntrustedText"/>).
+    /// </summary>
+    private static void CleanFreeText(JsonObject item)
+    {
+        foreach (var (field, max) in new[] { ("name", 60), ("manufacturer", 60), ("notes", 200) })
+            if (item[field] is JsonValue value && value.TryGetValue<string>(out var text)) item[field] = UntrustedText.Clean(text, max);
+
+        if (item["features"] is JsonArray features)
+        {
+            var cleaned = features.Select(f => f?.GetValue<string>()).OfType<string>().Take(20).Select(f => UntrustedText.Clean(f, 80)).ToList();
+            features.Clear();
+            foreach (var feature in cleaned) features.Add(feature);
         }
     }
 

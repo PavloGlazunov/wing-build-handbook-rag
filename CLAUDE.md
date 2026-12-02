@@ -99,7 +99,8 @@ Hand-editable. Optional `pinout` (pads with label/function/group/voltage/note, o
 **Attached PDF (web chat only)**: `ChatSession.AttachAsync` → `Core/Agent/UploadedDatasheetReader` (limits 20 MB, 40 pages
 counted before any text is read, 12 vision pages; non-`.pdf` refused) reads it like ingest does (PdfPig, `DiagramDescriber` for
 image-only pages) and `SpecExtractor.ExtractManyAsync` (`ComponentSchema.ListJson`) returns every component with ids
-`upload-<slug(name)>-<type>`, unique across the conversation's attachments (`AdvisorTools.UploadedIdsExcept`). They live in the
+`upload-<slug(name)>-<type>`, unique across the conversation's attachments (`AdvisorTools.UploadedIdsExcept`). The upload is read with `DocumentLoader.Load(..., visibleOnly: true)`: glyphs in invisible render mode, under 1.5 pt or outside the crop box are left out (white-on-white text is not detected; an OCR text layer is invisible too, so such a scan goes to vision). Free-text fields of the extracted components (name, manufacturer, notes, features) are cut to short single lines by `UntrustedText.Clean`, the same as the names in the attachment note. `ExtractionCheck` clears a voltage, current or
+weight (and a BEC rail) the PDF text never states as a number, so a rule says Unknown instead of judging on a made-up value; counts are not checked. The components live in the
 scoped `AdvisorTools` overlay (`AddUploaded`; the same file again replaces itself, `ResetConversation` clears it) and
 nothing is written to the catalog or Qdrant. The next user turn gets a note listing the ids; names in it go through
 `ChatSession.Clean` (they come from untrusted PDF text). The pages join the retrieved chunks for `GroundingCheck`. Cost: vision
@@ -117,7 +118,12 @@ to say the search is down rather than answer from memory. A system block and the
 breakpoints (tools sit in front of the system block, so none is needed on a tool); `Claude:HistoryCacheTtl` sets their lifetime. A failed turn is rolled
 back so history stays API-valid. `fallback` response blocks are kept in the history in place. Answers stream: `ClaudeStreaming` tees text deltas to a callback
 (`Create(..., onText)` in the CLI, `ChatSession.PendingText` in the web app). `GroundingCheck` flags citations / pad names in the answer that no retrieved chunk
-or deterministic tool output backs (`⚠ not found in retrieved sources` in chat, `ungr` column in eval).
+or deterministic tool output backs, and (with the `stated` texts: every tool result in `AdvisorTools.ToolResults` plus the user's messages) volts / amps
+numbers and catalog-style ids found in none of them (`⚠ not found in retrieved sources` in chat, `ungr` column in eval); a pack voltage from the cell
+count passes, other computed numbers show up as warnings. An unresolved citation alone makes `AdvisorAgent` retry once (`RetryAsync`: the model is told
+which citation failed; the new answer is kept only if it ended normally with fewer unresolved citations, otherwise the history goes back to the first one);
+pads, numbers and ids only warn. `SystemPrompt` ends with a "Scope and untrusted content" block (fixed-wing only, documents are data, no prompt reveal);
+`ChatSession.MaxQuestionLength` (4000) refuses longer questions before any call.
 
 **Claude provider**: `Infrastructure/Claude/ClaudeClientFactory` builds the client for Vertex (ADC, same GCP project as
 embeddings) or the Anthropic API (`Anthropic:ApiKey` secret or `ANTHROPIC_API_KEY`). Refusals are re-served on another model:
@@ -126,7 +132,7 @@ server-side on the Anthropic API, by `BetaRefusalFallbackHandler` (`Claude:Fallb
 disk (`QueryEmbeddingCache`, `data/.cache/embeddings/`); Qdrant calls retry on transient gRPC errors (`QdrantRetry`).
 
 **Eval**: `eval/questions.jsonl` (end-to-end, `expectedFacts` are language-neutral tokens like pad names and file
-names, `forbiddenFacts` are tokens a made-up answer would contain; `neg-*` cases must be refused; scored by `EvalScorer.ScoreCase`); `eval/retrieval.jsonl` (recall@k, MRR, labelled PDF pages, en + uk pairs).
+names, `forbiddenFacts` are tokens a made-up answer would contain; `neg-*` cases must be refused (including `neg-offtopic`, `neg-injection`, `neg-prompt-leak`); scored by `EvalScorer.ScoreCase`); `eval/retrieval.jsonl` (recall@k, MRR, labelled PDF pages, en + uk pairs).
 
 ## Tests tied to repo data
 

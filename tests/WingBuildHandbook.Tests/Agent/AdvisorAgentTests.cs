@@ -270,12 +270,83 @@ public class AdvisorAgentTests
     [Fact]
     public async Task Answer_citing_nothing_retrieved_is_flagged()
     {
-        var agent = await AgentWithGpsChunk(new Queue<BetaMessage>([Message("end_turn", CitedAnswer)]));
+        // The second response is the retry, which repeats the citation.
+        var agent = await AgentWithGpsChunk(new Queue<BetaMessage>([Message("end_turn", CitedAnswer), Message("end_turn", CitedAnswer)]));
 
         await agent.AskAsync("куди GPS?", CancellationToken.None);
 
         agent.LastGrounding!.UnresolvedCitations.Should().Equal("[F405 p.3]");
         agent.LastGrounding.UnsupportedTokens.Should().Equal("TX5", "RX5");
+    }
+
+    [Fact]
+    public async Task Unresolved_citation_gets_one_retry_and_a_clean_second_answer_replaces_the_first()
+    {
+        var sent = new List<MessageCreateParams>();
+        var retries = 0;
+        var responses = new Queue<BetaMessage>(
+            [Message("end_turn", CitedAnswer), Message("end_turn", """[{"type":"text","text":"У знайдених джерелах цього немає."}]""")]);
+        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (p, _) => { sent.Add(p); return Task.FromResult(responses.Dequeue()); }, onRetry: () => retries++);
+
+        var answer = await agent.AskAsync("куди GPS?", CancellationToken.None);
+
+        answer.Should().Be("У знайдених джерелах цього немає.");
+        agent.LastGrounding!.IsClean.Should().BeTrue();
+        retries.Should().Be(1);
+        sent.Should().HaveCount(2);
+        var prompt = JsonSerializer.SerializeToElement(sent[1].Messages[2]).GetProperty("content").GetString();
+        prompt.Should().Contain("[F405 p.3]").And.Contain("search_docs");
+        agent.HistoryLength.Should().Be(4);
+        agent.TurnUsage.Input.Should().Be(20, "both round trips are paid for in the turn");
+    }
+
+    [Fact]
+    public async Task Retry_that_cites_as_much_as_before_is_dropped_and_the_first_answer_kept()
+    {
+        var responses = new Queue<BetaMessage>([Message("end_turn", CitedAnswer), Message("end_turn", CitedAnswer)]);
+        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()));
+
+        var answer = await agent.AskAsync("куди GPS?", CancellationToken.None);
+
+        answer.Should().Be("GPS на TX5/RX5 [F405 p.3].");
+        agent.HistoryLength.Should().Be(2, "the retry prompt and its answer are taken back out of the history");
+    }
+
+    [Fact]
+    public async Task Retry_that_fails_keeps_the_first_answer()
+    {
+        var calls = 0;
+        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (_, _) =>
+            ++calls == 1 ? Task.FromResult(Message("end_turn", CitedAnswer)) : throw new HttpRequestException("boom"));
+
+        var answer = await agent.AskAsync("куди GPS?", CancellationToken.None);
+
+        answer.Should().Be("GPS на TX5/RX5 [F405 p.3].");
+        agent.HistoryLength.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Pad_names_and_numbers_are_flagged_but_do_not_trigger_a_retry()
+    {
+        var sent = new List<MessageCreateParams>();
+        var responses = new Queue<BetaMessage>([Message("end_turn", """[{"type":"text","text":"GPS на TX9, живлення 5 V."}]""")]);
+        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (p, _) => { sent.Add(p); return Task.FromResult(responses.Dequeue()); });
+
+        await agent.AskAsync("куди GPS?", CancellationToken.None);
+
+        sent.Should().ContainSingle();
+        agent.LastGrounding!.UnsupportedTokens.Should().Contain("TX9").And.Contain("5 V");
+    }
+
+    [Fact]
+    public async Task What_the_user_wrote_backs_a_number_in_the_answer()
+    {
+        var responses = new Queue<BetaMessage>([Message("end_turn", """[{"type":"text","text":"Регулятор на 35 A підходить."}]""")]);
+        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()));
+
+        await agent.AskAsync("Мій регулятор 35 A, чи підходить?", CancellationToken.None);
+
+        agent.LastGrounding!.IsClean.Should().BeTrue();
     }
 
     [Fact]

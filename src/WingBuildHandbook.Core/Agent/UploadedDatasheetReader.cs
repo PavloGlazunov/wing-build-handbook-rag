@@ -37,7 +37,7 @@ public sealed class UploadedDatasheetReader(SpecExtractor extractor, DiagramDesc
         if (pageCount > MaxPages)
             throw new InvalidDataException($"{fileName} has {pageCount} pages; at most {MaxPages} are read");
 
-        var document = DocumentLoader.Load(pdfPath, DocType.Datasheet, componentId: null);
+        var document = DocumentLoader.Load(pdfPath, DocType.Datasheet, componentId: null, visibleOnly: true);
 
         var pages = new List<DocChunk>();
         var visionPages = 0;

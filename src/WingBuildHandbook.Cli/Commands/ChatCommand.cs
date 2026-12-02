@@ -31,6 +31,12 @@ public static class ChatCommand
             {
                 streamed.Append(piece);
                 Console.Write(piece);
+            },
+            onRetry: () =>
+            {
+                if (streamed.Length > 0 && streamed[^1] != '\n') Console.WriteLine();
+                streamed.Clear();
+                Dim("  ↻ a citation matches no retrieved page; answering again");
             });
 
         Console.WriteLine("WingBuildHandbook chat. /reset clears history, /sources lists retrieved chunks, /quit exits.");

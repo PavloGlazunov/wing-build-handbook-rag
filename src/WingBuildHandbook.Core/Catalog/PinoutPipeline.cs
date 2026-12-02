@@ -14,7 +14,7 @@ public sealed record PinoutRunSummary(int Written, int Skipped, IReadOnlyList<st
 /// from the vision cache only (run <c>ingest --vision-all</c> first), so this step costs one extraction call per component
 /// and never a vision call. An existing pinout is kept; <c>force</c> replaces it unless a person marked it verified.
 /// </summary>
-public sealed class PinoutPipeline(DataLayout layout, DiagramDescriber describer, IPinoutExtractor extractor, ILogger? logger = null)
+public sealed class PinoutPipeline(DataLayout layout, DiagramDescriber describer, PinoutExtractor extractor, ILogger? logger = null)
 {
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
     private readonly ILogger _log = logger ?? NullLogger.Instance;

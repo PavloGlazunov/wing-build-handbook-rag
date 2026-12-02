@@ -8,9 +8,3 @@ public sealed record IngestOptions(string DataRoot, bool ForceCatalog, bool Visi
 
 /// <param name="Unchanged">Documents whose chunks matched the stored version, so they were not embedded again.</param>
 public sealed record IngestSummary(int Documents, int Chunks, int VisionPages, int CatalogWritten, int Failed = 0, int Unchanged = 0);
-
-/// <summary>Produces the catalog JSON for one component from its datasheet text. Implemented in Catalog/SpecExtractor.</summary>
-public interface ISpecExtractor
-{
-    Task<string> ExtractJsonAsync(string componentId, string text, CancellationToken ct);
-}

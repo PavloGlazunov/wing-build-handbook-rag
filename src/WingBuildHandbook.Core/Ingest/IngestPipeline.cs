@@ -1,6 +1,7 @@
 ﻿using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Embeddings;
 using WingBuildHandbook.Core.VectorStore;
 
@@ -18,7 +19,7 @@ public sealed class IngestPipeline(
     DiagramDescriber describer,
     IEmbeddingGenerator<string, Embedding<float>> embedder,
     IDocStore store,
-    ISpecExtractor? specExtractor = null,
+    SpecExtractor? specExtractor = null,
     ILogger? logger = null)
 {
     /// <summary>Datasheet text handed to the spec extractor is cut here to bound cost.</summary>

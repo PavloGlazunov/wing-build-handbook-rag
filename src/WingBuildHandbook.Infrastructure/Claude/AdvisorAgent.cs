@@ -40,9 +40,6 @@ public sealed class AdvisorAgent(
         Action<string>? onText = null, Action? onRetry = null) =>
         new(tools, options, (p, ct) => ClaudeStreaming.SendAsync(client, p, onText, ct), onToolCall, logger, onRetry);
 
-    /// <summary>Usage of the last API response (cache_read_input_tokens verifies caching).</summary>
-    public BetaUsage? LastUsage { get; private set; }
-
     /// <summary>Tokens of every API round of the last turn; a turn with tool calls makes several requests.</summary>
     public TokenUsage TurnUsage { get; private set; }
 
@@ -135,7 +132,6 @@ public sealed class AdvisorAgent(
             var stopwatch = Stopwatch.StartNew();
             _rounds = round + 1;
             var response = await send(BuildParams(), ct);
-            LastUsage = response.Usage;
             TurnUsage += new TokenUsage(response.Usage.InputTokens, response.Usage.OutputTokens,
                 response.Usage.CacheReadInputTokens ?? 0, response.Usage.CacheCreationInputTokens ?? 0);
 

@@ -1,4 +1,4 @@
-# Starts (or creates) the local Qdrant container used by FpvBuildAdvisor.
+# Starts (or creates) the local Qdrant container used by WingBuildHandbook.
 # REST: http://localhost:6333  gRPC: localhost:6334  Data: named volume qdrant_storage
 $existing = podman ps -a --filter "name=^qdrant$" --format "{{.Names}}"
 if ($existing -eq "qdrant") {

@@ -21,8 +21,8 @@ dotnet test --filter "FullyQualifiedName~WiringPlannerTests"    # one class
 dotnet test --filter "FullyQualifiedName~WiringPlannerTests.MethodName"
 
 .\podman\qdrant.ps1                                             # local Qdrant (gRPC 6334)
-dotnet run --project src/FpvBuildAdvisor.Cli -- <command>       # no args = usage
-dotnet run --project src/FpvBuildAdvisor.Web                    # Blazor chat, http://localhost:5099
+dotnet run --project src/WingBuildHandbook.Cli -- <command>       # no args = usage
+dotnet run --project src/WingBuildHandbook.Web                    # Blazor chat, http://localhost:5099
 ```
 
 CLI commands: `ingest [--force-catalog] [--vision-all] [--force-embed]`, `extract-pinouts [--component <id>] [--force]`,
@@ -37,7 +37,7 @@ Opt-in integration tests (`SkippableFact`): `FPV_QDRANT_TEST=1` + running Qdrant
 
 ## Configuration
 
-`src/FpvBuildAdvisor.Cli/appsettings.json` + user secrets + env vars (CLI also accepts `--Gcp:*`, `--Qdrant:*`,
+`src/WingBuildHandbook.Cli/appsettings.json` + user secrets + env vars (CLI also accepts `--Gcp:*`, `--Qdrant:*`,
 `--Claude:*`, `--Data:*` args). Web reads the same user secrets. Sections: `Gcp` (Vertex embeddings,
 `gemini-embedding-001`, 768 dims), `Qdrant` (collection `fpv_docs_v2`), `Claude` (`Provider` = `Vertex` default
 or `Anthropic`, `Region`, `Model`, optional `Pricing`), `Data:Root` (resolved upward from the current dir, so
@@ -46,12 +46,12 @@ or `Anthropic`, `Region`, `Model`, optional `Pricing`), `Data:Root` (resolved up
 ## Architecture
 
 Two layers; Cli and Web are thin hosts over them.
-- `FpvBuildAdvisor.Core` — domain and orchestration. **No cloud SDKs** (Anthropic, Google, Qdrant): only local
+- `WingBuildHandbook.Core` — domain and orchestration. **No cloud SDKs** (Anthropic, Google, Qdrant): only local
   libraries (PdfPig, PDFtoImage, Markdig) and the abstractions `IEmbeddingGenerator` (Microsoft.Extensions.AI),
   `IDocStore`, `ISpecExtractor`, `IPinoutExtractor`. Claude calls reach Core as delegates.
-- `FpvBuildAdvisor.Infrastructure` — implementations: `Claude/` (agent loop, `ChatSession`, client factory,
+- `WingBuildHandbook.Infrastructure` — implementations: `Claude/` (agent loop, `ChatSession`, client factory,
   `ClaudeCompleters` for the extractors and vision), `Embeddings/` (Vertex), `VectorStore/` (Qdrant), and the DI
-  registration `ServiceCollectionExtensions.AddFpvBuildAdvisor`.
+  registration `ServiceCollectionExtensions.AddWingBuildHandbook`.
 
 Keep a new cloud dependency out of Core: put the interface or delegate in Core, the implementation in
 Infrastructure. The Claude agent is deliberately not behind `IChatClient` (it needs cache_control, thinking-block

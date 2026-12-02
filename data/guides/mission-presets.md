@@ -1,6 +1,6 @@
 # Mission presets and how the build estimate is calculated
 
-These are FpvBuildAdvisor's own rules of thumb and first-order physics for fixed-wing (airplane and flying-wing)
+These are WingBuildHandbook's own rules of thumb and first-order physics for fixed-wing (airplane and flying-wing)
 builds. They sanity-check a parts list; they do not replace a proper motor/propeller calculator. Choosing the
 propeller, motor KV, ESC and battery size is covered in propulsion-sizing.md. Always verify
 the final motor and propeller choice in a dedicated motor/propeller calculator with the real all-up weight, wingspan, wing

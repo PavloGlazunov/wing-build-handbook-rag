@@ -20,7 +20,7 @@ corpus, download each file into the folder shown; the folder name is the catalog
 | | `propulsion-sizing.md` | in git (own document) |
 | | `airframe-design-basics.md` | in git (own document) |
 
-After downloading: `dotnet run --project src/FpvBuildAdvisor.Cli -- ingest --vision-all`.
+After downloading: `dotnet run --project src/WingBuildHandbook.Cli -- ingest --vision-all`.
 
 ## Catalog entries written from vendor pages
 

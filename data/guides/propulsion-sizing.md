@@ -1,6 +1,6 @@
 # Sizing the wing and the power train of an electric airplane
 
-These are FpvBuildAdvisor's own first-order formulas for an electric fixed-wing airplane or flying wing: how big
+These are WingBuildHandbook's own first-order formulas for an electric fixed-wing airplane or flying wing: how big
 the wing must be, how much thrust is needed, and which propeller, motor KV, ESC and battery follow from that.
 The `size_propulsion` tool runs exactly these steps. Propeller thrust and power use fixed coefficients, so the
 result is a starting point: confirm the final choice in a propeller calculator or against the motor maker's

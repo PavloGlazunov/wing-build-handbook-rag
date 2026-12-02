@@ -8,6 +8,8 @@ using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Embeddings;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Core.VectorStore;
+using WingBuildHandbook.Embeddings.Ollama;
+using WingBuildHandbook.Embeddings.Vertex;
 using WingBuildHandbook.Infrastructure.Claude;
 using WingBuildHandbook.Infrastructure.Embeddings;
 using WingBuildHandbook.Infrastructure.VectorStore;
@@ -24,23 +26,67 @@ public static class ServiceCollectionExtensions
     /// <summary>Name of the <see cref="IHttpClientFactory"/> client used for Vertex embedding calls.</summary>
     public const string VertexHttpClient = "vertex";
 
+    /// <summary>Name of the <see cref="IHttpClientFactory"/> client used for Ollama embedding calls.</summary>
+    public const string OllamaHttpClient = "ollama";
+
     public static IServiceCollection AddWingBuildHandbook(this IServiceCollection services, IConfiguration config)
     {
         services.AddSingleton(config.GetSection("Gcp").Get<VertexOptions>() ?? new VertexOptions());
-        services.AddSingleton(config.GetSection("Qdrant").Get<QdrantOptions>() ?? new QdrantOptions());
+        services.AddSingleton(config.GetSection("Ollama").Get<OllamaOptions>() ?? new OllamaOptions());
+        services.AddSingleton(config.GetSection("Embeddings").Get<EmbeddingOptions>() ?? new EmbeddingOptions());
+        // A Qdrant collection holds one vector size, so the active embedding provider decides the size, and for Ollama the collection
+        // too: switching providers switches collections and neither needs a re-ingest when switching back.
+        services.AddSingleton(sp =>
+        {
+            var qdrant = config.GetSection("Qdrant").Get<QdrantOptions>() ?? new QdrantOptions();
+            switch (sp.GetRequiredService<EmbeddingOptions>().Resolve())
+            {
+                case EmbeddingOptions.Ollama:
+                    var ollama = sp.GetRequiredService<OllamaOptions>();
+                    qdrant.VectorSize = ollama.Dimensions;
+                    qdrant.Collection = ollama.Collection;
+                    break;
+                default:
+                    qdrant.VectorSize = sp.GetRequiredService<VertexOptions>().OutputDimensionality;
+                    break;
+            }
+            return qdrant;
+        });
+        services.AddSingleton(sp =>
+        {
+            var collection = sp.GetRequiredService<QdrantOptions>().Collection;
+            if (sp.GetRequiredService<EmbeddingOptions>().Resolve() == EmbeddingOptions.Ollama)
+            {
+                var ollama = sp.GetRequiredService<OllamaOptions>();
+                return new EmbeddingInfo(EmbeddingOptions.Ollama, ollama.EmbeddingModel, ollama.Dimensions, ollama.Endpoint, collection);
+            }
+            var vertex = sp.GetRequiredService<VertexOptions>();
+            return new EmbeddingInfo(EmbeddingOptions.Vertex, vertex.EmbeddingModel, vertex.OutputDimensionality, vertex.Location, collection);
+        });
         services.AddSingleton(config.GetSection("Claude").Get<ClaudeOptions>() ?? new ClaudeOptions());
         services.AddSingleton(new DataLayout(ResolveDataRoot(config["Data:Root"] ?? "data")));
 
         services.AddHttpClient(VertexHttpClient);
+        services.AddHttpClient(OllamaHttpClient);
         services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(sp =>
         {
             var factory = sp.GetRequiredService<IHttpClientFactory>();
+            // Search queries are remembered on disk; the key names the provider, model and size, so a change starts a new cache.
+            var cacheDir = Path.Combine(sp.GetRequiredService<DataLayout>().CacheDir, "embeddings");
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger("WingBuildHandbook.Embeddings")
+                .LogInformation("Embeddings: {Embeddings}", sp.GetRequiredService<EmbeddingInfo>());
+
+            if (sp.GetRequiredService<EmbeddingOptions>().Resolve() == EmbeddingOptions.Ollama)
+            {
+                var ollama = sp.GetRequiredService<OllamaOptions>();
+                return new QueryEmbeddingCache(new OllamaEmbeddingGenerator(() => factory.CreateClient(OllamaHttpClient), ollama),
+                    cacheDir, $"ollama|{ollama.EmbeddingModel}|{ollama.Dimensions}");
+            }
+
             var vertex = sp.GetRequiredService<VertexOptions>();
             var generator = new VertexEmbeddingGenerator(() => factory.CreateClient(VertexHttpClient), vertex, GoogleAccessToken.FromAdc(),
                 logger: sp.GetRequiredService<ILoggerFactory>().CreateLogger<VertexEmbeddingGenerator>());
-            // Search queries are remembered on disk; the key names the model, so a changed model starts a new cache.
-            return new QueryEmbeddingCache(generator, Path.Combine(sp.GetRequiredService<DataLayout>().CacheDir, "embeddings"),
-                $"vertex|{vertex.EmbeddingModel}|{vertex.OutputDimensionality}");
+            return new QueryEmbeddingCache(generator, cacheDir, $"vertex|{vertex.EmbeddingModel}|{vertex.OutputDimensionality}");
         });
         services.AddSingleton<IDocStore>(sp => new QdrantDocStore(sp.GetRequiredService<QdrantOptions>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger<QdrantDocStore>()));

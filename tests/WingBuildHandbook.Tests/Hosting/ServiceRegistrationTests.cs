@@ -1,12 +1,16 @@
 ﻿using FluentAssertions;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using WingBuildHandbook.Core;
 using WingBuildHandbook.Core.Agent;
 using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Core.Usage;
 using WingBuildHandbook.Infrastructure;
 using WingBuildHandbook.Infrastructure.Claude;
+using WingBuildHandbook.Infrastructure.Embeddings;
+using WingBuildHandbook.Infrastructure.VectorStore;
 
 namespace WingBuildHandbook.Tests.Hosting;
 
@@ -33,7 +37,7 @@ public class ServiceRegistrationTests
         });
 
         provider.GetRequiredService<ClaudeOptions>().Model.Should().Be("test-model");
-        provider.GetRequiredService<WingBuildHandbook.Infrastructure.VectorStore.QdrantOptions>().Collection.Should().Be("test-collection");
+        provider.GetRequiredService<QdrantOptions>().Collection.Should().Be("test-collection");
     }
 
     [Fact]
@@ -43,6 +47,66 @@ public class ServiceRegistrationTests
 
         provider.GetRequiredService<IHttpClientFactory>().CreateClient(ServiceCollectionExtensions.VertexHttpClient).Should().NotBeNull();
         provider.GetRequiredService<Microsoft.Extensions.AI.IEmbeddingGenerator<string, Microsoft.Extensions.AI.Embedding<float>>>().Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Vertex_is_the_default_provider_and_sizes_qdrant_from_its_dimensions()
+    {
+        using var provider = Build();
+
+        var qdrant = provider.GetRequiredService<QdrantOptions>();
+        qdrant.Collection.Should().Be("fpv_docs_v2");
+        qdrant.VectorSize.Should().Be(768);
+    }
+
+    [Fact]
+    public void Ollama_provider_resolves_without_a_gcp_project_and_uses_its_own_collection_and_size()
+    {
+        using var provider = Build(new() { ["Data:Root"] = Path.GetTempPath(), ["Embeddings:Provider"] = "ollama" });
+
+        provider.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>().Should().NotBeNull();
+        provider.GetRequiredService<IngestPipeline>().Should().NotBeNull();
+        var qdrant = provider.GetRequiredService<QdrantOptions>();
+        qdrant.Collection.Should().Be("fpv_docs_bge_m3");
+        qdrant.VectorSize.Should().Be(1024);
+    }
+
+    [Fact]
+    public void Ollama_collection_and_dimensions_come_from_the_ollama_section()
+    {
+        using var provider = Build(new()
+        {
+            ["Data:Root"] = Path.GetTempPath(),
+            ["Embeddings:Provider"] = "Ollama",
+            ["Ollama:Dimensions"] = "768",
+            ["Ollama:Collection"] = "my_collection",
+        });
+
+        var qdrant = provider.GetRequiredService<QdrantOptions>();
+        qdrant.Collection.Should().Be("my_collection");
+        qdrant.VectorSize.Should().Be(768);
+    }
+
+    [Fact]
+    public void Embedding_info_names_the_active_provider_model_size_target_and_collection()
+    {
+        using var vertex = Build();
+        using var ollama = Build(new() { ["Data:Root"] = Path.GetTempPath(), ["Embeddings:Provider"] = "Ollama" });
+
+        vertex.GetRequiredService<EmbeddingInfo>().ToString().Should()
+            .Be("Vertex gemini-embedding-001, 768 dims, us-central1, collection fpv_docs_v2");
+        ollama.GetRequiredService<EmbeddingInfo>().ToString().Should()
+            .Be("Ollama bge-m3, 1024 dims, http://localhost:11434, collection fpv_docs_bge_m3");
+    }
+
+    [Fact]
+    public void Unknown_embedding_provider_is_a_configuration_error()
+    {
+        using var provider = Build(new() { ["Data:Root"] = Path.GetTempPath(), ["Embeddings:Provider"] = "openai" });
+
+        var act = () => provider.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>();
+
+        act.Should().Throw<AdvisorConfigurationException>().WithMessage("*Embeddings:Provider*openai*Vertex*Ollama*");
     }
 
     [Fact]

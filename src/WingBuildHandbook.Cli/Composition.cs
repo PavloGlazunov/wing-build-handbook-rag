@@ -9,6 +9,12 @@ namespace WingBuildHandbook.Cli;
 /// <summary>Reads configuration (appsettings.json, user secrets, environment) and registers the Core services; the registration itself lives in Core.</summary>
 public static class Composition
 {
+    /// <summary>
+    /// Configuration sections that can be set on the command line, in the form <c>--Section:Key=value</c> (the value after a space is
+    /// not read: commands take bare words as their own arguments, like the query of <c>search</c>).
+    /// </summary>
+    private static readonly string[] ConfigPrefixes = ["--Data", "--Gcp", "--Qdrant", "--Claude", "--Embeddings", "--Ollama"];
+
     public static IServiceProvider Build(string[] args)
     {
         var builder = Host.CreateApplicationBuilder(args);
@@ -25,7 +31,7 @@ public static class Composition
             .AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json"), optional: true)
             .AddUserSecrets<Program>(optional: true)
             .AddEnvironmentVariables()
-            .AddCommandLine(args.Where(a => a.StartsWith("--Data") || a.StartsWith("--Gcp") || a.StartsWith("--Qdrant") || a.StartsWith("--Claude")).ToArray());
+            .AddCommandLine(args.Where(a => ConfigPrefixes.Any(p => a.StartsWith(p, StringComparison.Ordinal))).ToArray());
 
         builder.Services.AddWingBuildHandbook(builder.Configuration);
 

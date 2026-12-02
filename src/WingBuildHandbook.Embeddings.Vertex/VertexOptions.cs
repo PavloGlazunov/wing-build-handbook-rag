@@ -1,4 +1,4 @@
-﻿namespace WingBuildHandbook.Infrastructure.Embeddings;
+﻿namespace WingBuildHandbook.Embeddings.Vertex;
 
 public sealed class VertexOptions
 {

@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using WingBuildHandbook.Core.Ingest;
+using WingBuildHandbook.Infrastructure.Embeddings;
 
 namespace WingBuildHandbook.Cli.Commands;
 
@@ -11,9 +12,12 @@ public static class IngestCommand
         var options = new IngestOptions(layout.Root, ForceCatalog: args.Contains("--force-catalog"), VisionAll: args.Contains("--vision-all"),
             ForceEmbed: args.Contains("--force-embed"));
 
+        var embeddings = services.GetRequiredService<EmbeddingInfo>();
         Console.WriteLine($"Ingesting from {layout.Root} ...");
+        Console.WriteLine($"embeddings: {embeddings}");
         var summary = await services.GetRequiredService<IngestPipeline>().RunAsync(options, ct);
 
+        Console.WriteLine($"embeddings: {embeddings}");
         Console.WriteLine($"documents: {summary.Documents}");
         Console.WriteLine($"chunks:    {summary.Chunks}");
         Console.WriteLine($"unchanged: {summary.Unchanged} document(s), not embedded again");

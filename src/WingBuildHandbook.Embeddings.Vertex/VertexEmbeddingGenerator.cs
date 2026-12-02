@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using WingBuildHandbook.Core;
 using WingBuildHandbook.Core.Embeddings;
 
-namespace WingBuildHandbook.Infrastructure.Embeddings;
+namespace WingBuildHandbook.Embeddings.Vertex;
 
 /// <summary>
 /// Vertex AI text embeddings over the REST :predict endpoint.

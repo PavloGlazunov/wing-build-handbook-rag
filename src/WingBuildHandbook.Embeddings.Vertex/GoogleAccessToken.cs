@@ -1,6 +1,6 @@
 ﻿using Google.Apis.Auth.OAuth2;
 
-namespace WingBuildHandbook.Infrastructure.Embeddings;
+namespace WingBuildHandbook.Embeddings.Vertex;
 
 public static class GoogleAccessToken
 {

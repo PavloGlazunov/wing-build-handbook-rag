@@ -1,4 +1,4 @@
-# FpvBuildAdvisor
+# WingBuildHandbook
 
 [![ci](https://github.com/PavloGlazunov/FpvPlaneBuildAdvisor/actions/workflows/ci.yml/badge.svg)](https://github.com/PavloGlazunov/FpvPlaneBuildAdvisor/actions/workflows/ci.yml)
 
@@ -54,12 +54,12 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 .\podman\qdrant.ps1
 
 # 2. Configuration (never commit secrets)
-dotnet user-secrets set "Gcp:ProjectId" "<your-gcp-project>" --project src/FpvBuildAdvisor.Cli
+dotnet user-secrets set "Gcp:ProjectId" "<your-gcp-project>" --project src/WingBuildHandbook.Cli
 #    Claude runs on Vertex AI in that project (Claude:Region, default "global"). If Model Garden lists the model
 #    under another id, set Claude:Model to it.
 #    Anthropic API instead of Vertex:
-#      dotnet user-secrets set "Claude:Provider" "Anthropic" --project src/FpvBuildAdvisor.Cli
-#      dotnet user-secrets set "Anthropic:ApiKey" "sk-ant-..." --project src/FpvBuildAdvisor.Cli
+#      dotnet user-secrets set "Claude:Provider" "Anthropic" --project src/WingBuildHandbook.Cli
+#      dotnet user-secrets set "Anthropic:ApiKey" "sk-ant-..." --project src/WingBuildHandbook.Cli
 #    ANTHROPIC_API_KEY, when set, takes precedence. Prefer user secrets if you also run Claude Code:
 #    a global ANTHROPIC_API_KEY makes Claude Code use that key instead of your subscription login.
 #    A request the safety classifiers refuse is re-served on another model: by the API itself on the Anthropic API, by the
@@ -91,8 +91,8 @@ To see whether a cheaper setting holds quality, run the same cases with each and
 for example `Claude:Effort=low`, or `Claude:Model=claude-sonnet-5-5` (prices of the model go in `Claude:Pricing`):
 
 ```powershell
-dotnet run --project src/FpvBuildAdvisor.Cli -- eval --Claude:Effort=low
-dotnet run --project src/FpvBuildAdvisor.Cli -- eval --Claude:Model=claude-sonnet-5-5
+dotnet run --project src/WingBuildHandbook.Cli -- eval --Claude:Effort=low
+dotnet run --project src/WingBuildHandbook.Cli -- eval --Claude:Model=claude-sonnet-5-5
 ```
 
 `ExtractionModel` is worth testing the same way on `extract-pinouts --force` and a vision re-run: a smaller model can misread tiny silkscreen labels.
@@ -101,12 +101,12 @@ Search queries are embedded once and remembered in `data/.cache/embeddings/`.
 ## Commands
 
 ```powershell
-dotnet run --project src/FpvBuildAdvisor.Cli -- ingest [--force-catalog] [--vision-all] [--force-embed]
-dotnet run --project src/FpvBuildAdvisor.Cli -- extract-pinouts [--component <id>] [--force]   # one Claude call per component without a pinout
-dotnet run --project src/FpvBuildAdvisor.Cli -- search "F405 UART pinout" --component matek-f405-wte --top 5 [--mode dense|hybrid]
-dotnet run --project src/FpvBuildAdvisor.Cli -- eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams]   # no Claude calls
-dotnet run --project src/FpvBuildAdvisor.Cli -- chat [--debug]      # /reset, /sources, /quit; --debug: tokens, time, cost per turn, a log line per Claude round and tool call
-dotnet run --project src/FpvBuildAdvisor.Cli -- eval [eval/questions.jsonl] [--verbose]
+dotnet run --project src/WingBuildHandbook.Cli -- ingest [--force-catalog] [--vision-all] [--force-embed]
+dotnet run --project src/WingBuildHandbook.Cli -- extract-pinouts [--component <id>] [--force]   # one Claude call per component without a pinout
+dotnet run --project src/WingBuildHandbook.Cli -- search "F405 UART pinout" --component matek-f405-wte --top 5 [--mode dense|hybrid]
+dotnet run --project src/WingBuildHandbook.Cli -- eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams]   # no Claude calls
+dotnet run --project src/WingBuildHandbook.Cli -- chat [--debug]      # /reset, /sources, /quit; --debug: tokens, time, cost per turn, a log line per Claude round and tool call
+dotnet run --project src/WingBuildHandbook.Cli -- eval [eval/questions.jsonl] [--verbose]
 ```
 
 `eval/questions.jsonl` holds the end-to-end cases (selection, compatibility with Fail and Unknown verdicts, estimates, wiring plans,
@@ -126,10 +126,10 @@ the ratio differs by model (Opus 5.5 on the Anthropic API: $4 input, $0.20 cache
 own price list:
 
 ```powershell
-dotnet user-secrets set "Claude:Pricing:InputPerMTok" "<price>" --project src/FpvBuildAdvisor.Cli
-dotnet user-secrets set "Claude:Pricing:OutputPerMTok" "<price>" --project src/FpvBuildAdvisor.Cli
-dotnet user-secrets set "Claude:Pricing:CacheReadPerMTok" "<price>" --project src/FpvBuildAdvisor.Cli    # optional
-dotnet user-secrets set "Claude:Pricing:CacheWritePerMTok" "<price>" --project src/FpvBuildAdvisor.Cli   # optional
+dotnet user-secrets set "Claude:Pricing:InputPerMTok" "<price>" --project src/WingBuildHandbook.Cli
+dotnet user-secrets set "Claude:Pricing:OutputPerMTok" "<price>" --project src/WingBuildHandbook.Cli
+dotnet user-secrets set "Claude:Pricing:CacheReadPerMTok" "<price>" --project src/WingBuildHandbook.Cli    # optional
+dotnet user-secrets set "Claude:Pricing:CacheWritePerMTok" "<price>" --project src/WingBuildHandbook.Cli   # optional
 ```
 
 When an answer cites a page or names a pad (`TX5`, `UART2`, `4V5`) that no retrieved chunk contains, `chat` prints
@@ -182,7 +182,7 @@ one chat turn); `Claude:ExtractionModel` on a cheaper model lowers it. Embedding
 ## Web UI
 
 ```powershell
-dotnet run --project src/FpvBuildAdvisor.Web      # http://localhost:5099
+dotnet run --project src/WingBuildHandbook.Web      # http://localhost:5099
 ```
 
 A Blazor Server chat (one conversation per browser tab; the 📎 button attaches a PDF, see above) over the same Core services as the CLI; it reads the same user
@@ -322,11 +322,11 @@ cents. Corpus: 9 documents, 216 chunks, top 5.
 ## Layout
 
 ```
-src/FpvBuildAdvisor.Core/            domain, no cloud SDKs: Catalog, Compatibility, Wiring, Ingest, Agent tools, Eval, Usage
-src/FpvBuildAdvisor.Infrastructure/  Claude (agent loop, extractors, vision), Vertex embeddings, Qdrant, DI registration
-src/FpvBuildAdvisor.Cli/             ingest | search | chat | eval
-src/FpvBuildAdvisor.Web/             Blazor Server chat UI
-tests/FpvBuildAdvisor.Tests
+src/WingBuildHandbook.Core/            domain, no cloud SDKs: Catalog, Compatibility, Wiring, Ingest, Agent tools, Eval, Usage
+src/WingBuildHandbook.Infrastructure/  Claude (agent loop, extractors, vision), Vertex embeddings, Qdrant, DI registration
+src/WingBuildHandbook.Cli/             ingest | search | chat | eval
+src/WingBuildHandbook.Web/             Blazor Server chat UI
+tests/WingBuildHandbook.Tests
 data/                                datasheets/, guides/, catalog/ (.cache/ is git-ignored)
 podman/qdrant.ps1                    local Qdrant
 ```

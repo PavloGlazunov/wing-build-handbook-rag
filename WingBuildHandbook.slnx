@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WingBuildHandbook.Cli/WingBuildHandbook.Cli.csproj" />
+    <Project Path="src/WingBuildHandbook.Core/WingBuildHandbook.Core.csproj" />
+    <Project Path="src/WingBuildHandbook.Infrastructure/WingBuildHandbook.Infrastructure.csproj" />
+    <Project Path="src/WingBuildHandbook.Web/WingBuildHandbook.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WingBuildHandbook.Tests/WingBuildHandbook.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -46,12 +46,43 @@ public sealed class AdvisorTools(
     /// <summary>Text of deterministic tool results that name pads (the wiring plan); answers may repeat it, so the grounding check accepts it.</summary>
     public IReadOnlyList<string> ToolTexts => _toolTexts;
 
+    /// <summary>Components read from files the user attached; the tools see them next to the catalog until the conversation resets.</summary>
+    public IReadOnlyCollection<Component> Uploaded => _uploaded.Values;
+
+    private readonly Dictionary<string, Component> _uploaded = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, UploadedDatasheet> _sheets = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Ids of the components attached from files other than <paramref name="fileName"/>; a new attachment must not reuse them (the same file again replaces itself).</summary>
+    public IReadOnlyList<string> UploadedIdsExcept(string fileName) =>
+        _sheets.Where(s => !s.Key.Equals(fileName, StringComparison.OrdinalIgnoreCase)).SelectMany(s => s.Value.Components).Select(c => c.Id).ToList();
+
+    /// <summary>
+    /// Adds the components of an attached document to this conversation. Its pages count as retrieved chunks, so the
+    /// grounding check accepts an answer that cites them. Attaching a file again replaces what was read from it before.
+    /// </summary>
+    public void AddUploaded(UploadedDatasheet sheet)
+    {
+        if (_sheets.Remove(sheet.FileName, out var previous))
+        {
+            foreach (var component in previous.Components) _uploaded.Remove(component.Id);
+            var pages = previous.Pages.ToHashSet();
+            _retrieved.RemoveAll(pages.Contains);
+        }
+        _sheets[sheet.FileName] = sheet;
+        foreach (var component in sheet.Components) _uploaded[component.Id] = component;
+        _retrieved.AddRange(sheet.Pages);
+    }
+
     public void ResetConversation()
     {
         _sources.Clear();
         _retrieved.Clear();
         _toolTexts.Clear();
+        _uploaded.Clear();
+        _sheets.Clear();
     }
+
+    private Component? Lookup(string id) => _uploaded.GetValueOrDefault(id) ?? catalog.Get(id);
 
     public async Task<string> DispatchAsync(string toolName, JsonElement input, CancellationToken ct)
     {
@@ -121,7 +152,7 @@ public sealed class AdvisorTools(
             Protocol: Arg.String(input, "protocol"),
             Cells: Arg.Int(input, "cells"));
 
-        var results = catalog.Find(query).Select(c => new
+        var results = _uploaded.Values.Where(query.Matches).Concat(catalog.Find(query)).Select(c => new
         {
             id = c.Id,
             name = c.Name,
@@ -138,13 +169,14 @@ public sealed class AdvisorTools(
     private object GetComponent(JsonElement input)
     {
         var id = Arg.String(input, "id") ?? throw new ArgumentException("'id' is required");
-        return catalog.Get(id) is { } component ? component : new { error = $"component '{id}' not found in catalog" };
+        return Lookup(id) is { } component ? component : new { error = $"component '{id}' not found in catalog" };
     }
 
     private object CheckCompatibility(JsonElement input)
     {
         var (parts, unknownIds) = ResolveParts(input);
-        return new { issues = CompatibilityChecker.Check(parts), unknownIds };
+        var platform = Arg.Enum<Platform>(input, "platform") ?? Platform.Unspecified;
+        return new { issues = CompatibilityChecker.Check(parts, platform), unknownIds };
     }
 
     private object EstimateBuild(JsonElement input)
@@ -279,7 +311,7 @@ public sealed class AdvisorTools(
         {
             var id = Arg.String(item, "id") ?? throw new ArgumentException("part without 'id'");
             var qty = Math.Max(1, Arg.Int(item, "qty") ?? 1);
-            if (catalog.Get(id) is { } component) parts.Add(new PartQty(component, qty));
+            if (Lookup(id) is { } component) parts.Add(new PartQty(component, qty));
             else unknown.Add(id);
         }
         return (parts, unknown);

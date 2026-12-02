@@ -5,6 +5,9 @@ namespace FpvBuildAdvisor.Core.Compatibility;
 
 public enum Severity { Ok, Warn, Fail, Unknown }
 
+/// <summary>The kind of aircraft the parts are for; anything but <see cref="Unspecified"/> adds the platform.* rules.</summary>
+public enum Platform { Unspecified, FlyingWing, Plane }
+
 /// <summary>A component and how many of it the build uses (e.g. 4 servos).</summary>
 public sealed record PartQty(Component Component, int Qty);
 

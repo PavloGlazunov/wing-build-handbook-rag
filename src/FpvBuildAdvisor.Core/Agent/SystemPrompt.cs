@@ -13,7 +13,11 @@ public static class SystemPrompt
           Before you tell the user that a supply voltage is unchecked, read the supply range here.
         - check_compatibility: run it before you recommend or approve any set of parts; report its verdicts, including Unknown ones.
           For an Unknown verdict name the missingFields: which catalog field of which part is empty (data/catalog/<componentId>.json),
-          so the user knows what to fill in or look up.
+          so the user knows what to fill in or look up. Pass platform FlyingWing or Plane when the user asks whether parts suit
+          that kind of aircraft, even when only a flight controller or stack is given.
+        - Attached files: a user message may start with [Attached file ...] listing components with ids starting upload-. Use those
+          ids in every tool like catalog ids. For an Unknown verdict on an upload- part, say the attached document does not state
+          that field. You do not see the document's pages, so give no page citations for it.
         - estimate_build: when the user states requirements such as range, flight time, payload or cell count; include the airframe and battery.
           Relay its assumptions and the verification hint so the user can verify the motor/propeller choice.
           For a range requirement compare it with radius (out and back, with the given wind and a reserve), not with the still-air

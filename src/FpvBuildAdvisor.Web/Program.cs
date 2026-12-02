@@ -16,7 +16,8 @@ builder.Services.AddScoped(sp => new ChatSession(
     sp.GetRequiredService<AdvisorTools>(),
     sp.GetRequiredService<ClaudeOptions>(),
     (request, onText, ct) => ClaudeStreaming.SendAsync(sp.GetRequiredService<Lazy<AnthropicClient>>().Value, request, onText, ct),
-    sp.GetRequiredService<ILoggerFactory>().CreateLogger<AdvisorAgent>()));
+    sp.GetRequiredService<ILoggerFactory>().CreateLogger<AdvisorAgent>(),
+    sp.GetRequiredService<UploadedDatasheetReader>()));
 
 var app = builder.Build();
 

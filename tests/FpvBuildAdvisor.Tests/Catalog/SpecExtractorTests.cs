@@ -46,6 +46,35 @@ public class SpecExtractorTests
     }
 
     [Fact]
+    public async Task Extract_many_assigns_unique_upload_ids_and_the_source_file()
+    {
+        var (extractor, calls) = Create("""
+            {"components":[
+              {"id":"x","name":"Галичина","type":"FlightController"},
+              {"id":"y","name":"Галичина","type":"FlightController"},
+              {"id":"z","name":"Stack ESC","type":"Esc"}
+            ]}
+            """);
+
+        var components = await extractor.ExtractManyAsync("Halychyna Stack.pdf", "text", null, CancellationToken.None);
+
+        components.Select(c => c.Id).Should().Equal(
+            "upload-halychyna-stack-flightcontroller", "upload-halychyna-stack-flightcontroller-2", "upload-stack-esc-esc");
+        components.Should().OnlyContain(c => c.SourceFile == "Halychyna Stack.pdf");
+        calls.Should().ContainSingle().Which.SchemaJson.Should().Be(ComponentSchema.ListJson);
+    }
+
+    [Fact]
+    public async Task Extract_many_continues_the_numbering_of_ids_already_attached_from_another_file()
+    {
+        var (extractor, _) = Create("""{"components":[{"id":"","name":"Stack FC","type":"FlightController"}]}""");
+
+        var components = await extractor.ExtractManyAsync("b.pdf", "text", ["upload-stack-fc-flightcontroller"], CancellationToken.None);
+
+        components.Select(c => c.Id).Should().Equal("upload-stack-fc-flightcontroller-2");
+    }
+
+    [Fact]
     public async Task Extractor_throws_invalid_data_when_completion_is_not_a_component()
     {
         var (extractor, _) = Create("""{ "id": "x", "name": "X", "type": "Spaceship" }""");

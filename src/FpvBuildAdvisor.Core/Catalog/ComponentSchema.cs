@@ -15,8 +15,19 @@ public static class ComponentSchema
 {
     public static readonly string Json = Build().ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
-    public static Dictionary<string, JsonElement> AsDictionary() =>
-        JsonDocument.Parse(Json).RootElement.EnumerateObject()
+    /// <summary>Several components from one document (a stack: flight controller and ESC): <c>{ "components": [...] }</c>.</summary>
+    public static readonly string ListJson = new JsonObject
+    {
+        ["type"] = "object",
+        ["properties"] = new JsonObject { ["components"] = ArrayOf(Build(), "One entry per board or part the document describes") },
+        ["required"] = new JsonArray("components"),
+        ["additionalProperties"] = false,
+    }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+
+    public static Dictionary<string, JsonElement> AsDictionary() => AsDictionary(Json);
+
+    public static Dictionary<string, JsonElement> AsDictionary(string schemaJson) =>
+        JsonDocument.Parse(schemaJson).RootElement.EnumerateObject()
             .ToDictionary(p => p.Name, p => p.Value.Clone());
 
     private static JsonObject Build()

@@ -79,6 +79,9 @@ Hand-editable. Optional `pinout` (pads with label/function/group/voltage/note, o
 **Deterministic engines**:
 - `Compatibility/CompatibilityChecker` — one verdict per rule (`uart.count`, `protocol.rx-fc`, `power.bec`, ...)
   with Pass/Fail/Unknown; an Unknown issue carries `MissingFields` (component id and catalog JSON field to fill in).
+  `Check(parts, Platform)` (`Unspecified` / `FlyingWing` / `Plane`) adds the `platform.*` rules (`outputs`, `uarts`,
+  `firmware`, `servo-bec`, `esc`): what a fixed-wing build asks of a stack even with no servos, receiver or GPS in the
+  parts list. One null count (e.g. only `servoOutputs`) is Unknown, never Fail. Voltages and amps are formatted invariant.
 - `Compatibility/BuildEstimator` — first-order aero (drag polar, endurance, out-and-back radius with wind and 20 %
   reserve, free-space link budgets), reports `limitingFactor` and assumptions. `data/guides/mission-presets.md`
   documents the formulas and is also in the RAG corpus; `BuildEstimatorPhysicsTests` keeps its worked example in
@@ -93,11 +96,21 @@ Hand-editable. Optional `pinout` (pads with label/function/group/voltage/note, o
   free), crosses TX/RX, single-wire SmartAudio on TX, I2C devices on the first I2C pair, power pads by voltage;
   `WiringPlanRenderer` emits markdown table + Mermaid.
 
+**Attached PDF (web chat only)**: `ChatSession.AttachAsync` → `Core/Agent/UploadedDatasheetReader` (limits 20 MB, 40 pages
+counted before any text is read, 12 vision pages; non-`.pdf` refused) reads it like ingest does (PdfPig, `DiagramDescriber` for
+image-only pages) and `SpecExtractor.ExtractManyAsync` (`ComponentSchema.ListJson`) returns every component with ids
+`upload-<slug(name)>-<type>`, unique across the conversation's attachments (`AdvisorTools.UploadedIdsExcept`). They live in the
+scoped `AdvisorTools` overlay (`AddUploaded`; the same file again replaces itself, `ResetConversation` clears it) and
+nothing is written to the catalog or Qdrant. The next user turn gets a note listing the ids; names in it go through
+`ChatSession.Clean` (they come from untrusted PDF text). The pages join the retrieved chunks for `GroundingCheck`. Cost: vision
+per image page plus one extraction call; `Claude:ExtractionModel` can be cheaper. Not done: extraction cache by file hash,
+CLI `/attach`, an eval case with an attachment.
+
 **Agent** (tools in `Core/Agent`, loop in `Infrastructure/Claude`): `AdvisorAgent` is a manual Claude tool loop (beta Messages API, max 12 rounds) over seven
 strict-schema tools defined in `ToolSchemas` and dispatched in `AdvisorTools`: `find_components`,
 `get_component`, `check_compatibility`, `estimate_build`, `size_propulsion`, `plan_wiring`, `search_docs` (dense by default; hybrid
 didn't win in retrieval eval; it takes `query` in the user's words and `englishQuery`, which is what gets embedded). Strict schemas: every property required, optional ones nullable. The API allows 16 nullable (union-typed) parameters over all strict tools together
-(a test counts them), so newer numeric arguments are plain numbers with a stated "not given" value (0, or 15 °C for the temperature). Tool failures return
+(a test counts them), so newer numeric arguments are plain numbers with a stated "not given" value (0, or 15 °C for the temperature); `check_compatibility`'s `platform` is a plain enum with an `Unspecified` value. Tool failures return
 `{"error": ...}` JSON instead of throwing, logged as warnings; `HttpRequestException` / `IOException` (Vertex, Qdrant —
 `QdrantDocStore` wraps gRPC errors in `IOException`) add `"unavailable": true`, and the system prompt tells the model
 to say the search is down rather than answer from memory. A system block and the top-level `cache_control` carry the

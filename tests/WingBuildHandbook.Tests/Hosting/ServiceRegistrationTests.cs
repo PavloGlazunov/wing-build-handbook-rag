@@ -41,6 +41,24 @@ public class ServiceRegistrationTests
     }
 
     [Fact]
+    public void Claude_hosting_is_chosen_and_configured_from_the_claude_bedrock_and_foundry_sections()
+    {
+        using var provider = Build(new()
+        {
+            ["Data:Root"] = Path.GetTempPath(),
+            ["Embeddings:Provider"] = "Ollama",
+            ["Claude:Provider"] = "bedrock",
+            ["Bedrock:Region"] = "eu-west-1",
+            ["Foundry:Resource"] = "my-resource",
+        });
+
+        provider.GetRequiredService<ClaudeOptions>().Provider.Should().Be(ClaudeProvider.Bedrock);
+        provider.GetRequiredService<BedrockOptions>().Region.Should().Be("eu-west-1");
+        provider.GetRequiredService<FoundryOptions>().Resource.Should().Be("my-resource");
+        provider.GetRequiredService<Lazy<Anthropic.AnthropicClient>>().IsValueCreated.Should().BeFalse();
+    }
+
+    [Fact]
     public void Vertex_embedding_generator_resolves_with_a_factory_http_client()
     {
         using var provider = Build();

@@ -24,7 +24,10 @@ if (command is null or "--help" or "-h")
         Configuration: src/WingBuildHandbook.Cli/appsettings.json, user secrets, environment variables.
         Embeddings: Embeddings:Provider = Vertex (default) or Ollama (local bge-m3, start it with .\podman\ollama.ps1). Each provider has its own Qdrant collection.
         Credentials: `gcloud auth application-default login` for embeddings and Claude on Vertex (Gcp:ProjectId, Claude:Region).
-        With Claude:Provider=Anthropic: user secret Anthropic:ApiKey (or ANTHROPIC_API_KEY env var).
+        Claude:Provider = Vertex (default), Anthropic, Bedrock or Foundry; model ids are the platform's own (Claude:Model; Claude:FallbackModel is on by default for Vertex only).
+        Anthropic: user secret Anthropic:ApiKey (or ANTHROPIC_API_KEY env var).
+        Bedrock: Bedrock:Region + user secret Bedrock:ApiKey (or AWS_BEARER_TOKEN_BEDROCK), or the AWS credential chain (aws configure / sso login).
+        Foundry: Foundry:Resource + user secret Foundry:ApiKey (or ANTHROPIC_FOUNDRY_API_KEY), or Microsoft Entra ID (az login).
         """);
     return 0;
 }

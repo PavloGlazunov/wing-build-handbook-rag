@@ -28,6 +28,9 @@ public sealed class ChatSession
     /// <summary>What the next question tells the model about files attached since the last answer; null when nothing is pending.</summary>
     private string? _attachmentNote;
 
+    /// <summary>Longest question taken in characters; a form field limits the same number.</summary>
+    public const int MaxQuestionLength = 4000;
+
     /// <summary>Redraws while text streams in at most this often; a repaint per token would only burn the circuit.</summary>
     private static readonly long TextRedrawTicks = Stopwatch.Frequency / 12;
 
@@ -39,7 +42,7 @@ public sealed class ChatSession
         _options = options;
         _log = logger ?? NullLogger.Instance;
         _reader = reader;
-        _agent = new AdvisorAgent(tools, options, send, OnToolCall, logger);
+        _agent = new AdvisorAgent(tools, options, send, OnToolCall, logger, OnRetry);
     }
 
     /// <summary>
@@ -54,7 +57,7 @@ public sealed class ChatSession
         _options = options;
         _log = logger ?? NullLogger.Instance;
         _reader = reader;
-        _agent = new AdvisorAgent(tools, options, (request, ct) => send(request, OnText, ct), OnToolCall, logger);
+        _agent = new AdvisorAgent(tools, options, (request, ct) => send(request, OnText, ct), OnToolCall, logger, OnRetry);
     }
 
     /// <summary>True when this session can read attached PDFs.</summary>
@@ -76,6 +79,13 @@ public sealed class ChatSession
     {
         question = question.Trim();
         if (question.Length == 0) return;
+        if (question.Length > MaxQuestionLength)
+        {
+            // Nothing is sent: a pasted document would be paid for in every round of the turn.
+            Add(ChatEntry.Simple(ChatRole.Error, $"The question is {question.Length} characters long; at most {MaxQuestionLength} are accepted. Attach a PDF for a long document."));
+            Changed?.Invoke();
+            return;
+        }
         lock (_gate)
         {
             if (Busy) return;
@@ -172,12 +182,7 @@ public sealed class ChatSession
     }
 
     /// <summary>A name made safe for the attachment note: letters, digits and plain punctuation only, on one line, at most 60 characters.</summary>
-    private static string Clean(string name)
-    {
-        var kept = new string(name.Select(c => char.IsControl(c) || c is '[' or ']' or '`' ? ' ' : c).ToArray());
-        kept = string.Join(' ', kept.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        return kept.Length <= 60 ? kept : kept[..60] + "…";
-    }
+    private static string Clean(string name) => UntrustedText.Clean(name);
 
     public void Reset()
     {
@@ -217,6 +222,13 @@ public sealed class ChatSession
             // The text so far was the lead-in to this call; the answer is what comes after the tool results.
             _text.Clear();
         }
+        Changed?.Invoke();
+    }
+
+    /// <summary>The model is about to write the answer again; what streamed so far is the one being replaced.</summary>
+    private void OnRetry()
+    {
+        lock (_gate) _text.Clear();
         Changed?.Invoke();
     }
 

@@ -100,7 +100,7 @@
             </label>
         }
         <input type="text" @bind="draft" @bind:event="oninput" placeholder="Where do I solder the GPS on the F405-WTE?"
-               autocomplete="off" disabled="@Session.Busy" aria-label="Question" />
+               autocomplete="off" maxlength="@ChatSession.MaxQuestionLength" disabled="@Session.Busy" aria-label="Question" />
         <button type="submit" disabled="@(Session.Busy || string.IsNullOrWhiteSpace(draft))">Send</button>
     </form>
 </main>

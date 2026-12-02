@@ -51,6 +51,23 @@ public class ChatSessionTests
     }
 
     [Fact]
+    public async Task A_question_over_the_length_limit_is_refused_without_calling_the_model()
+    {
+        var calls = 0;
+        var session = Session((_, _) => { calls++; return Task.FromResult(Message("end_turn", """[{"type":"text","text":"ok"}]""")); });
+
+        await session.AskAsync(new string('x', ChatSession.MaxQuestionLength + 1), CancellationToken.None);
+
+        calls.Should().Be(0);
+        session.Entries.Should().ContainSingle().Which.Role.Should().Be(ChatRole.Error);
+        session.Busy.Should().BeFalse();
+
+        await session.AskAsync(new string('x', ChatSession.MaxQuestionLength), CancellationToken.None);
+
+        calls.Should().Be(1, "exactly the limit is still accepted");
+    }
+
+    [Fact]
     public async Task Cost_is_filled_in_only_when_prices_are_configured()
     {
         var reply = Message("end_turn", """[{"type":"text","text":"ok"}]""");

@@ -21,20 +21,24 @@ public sealed class AdvisorAgent(
     ClaudeOptions options,
     Func<MessageCreateParams, CancellationToken, Task<BetaMessage>> send,
     Action<ToolCall>? onToolCall = null,
-    ILogger? logger = null)
+    ILogger? logger = null,
+    Action? onRetry = null)
 {
     public const int MaxToolRounds = 12;
 
     private readonly List<BetaMessageParam> _history = [];
     private readonly IReadOnlyList<BetaToolUnion> _toolDefinitions = BuildTools();
     private readonly ILogger _log = logger ?? NullLogger.Instance;
+    private readonly List<string> _userTexts = [];
     private int _rounds;
+    private bool _endedNormally;
 
     /// <param name="onText">Receives the answer's text while it is written; without it the request is not streamed.</param>
+    /// <param name="onRetry">Called before the answer is written again because it cited a page no search returned; what <paramref name="onText"/> got so far is void.</param>
     public static AdvisorAgent Create(
         AnthropicClient client, ClaudeOptions options, AdvisorTools tools, Action<ToolCall>? onToolCall = null, ILogger? logger = null,
-        Action<string>? onText = null) =>
-        new(tools, options, (p, ct) => ClaudeStreaming.SendAsync(client, p, onText, ct), onToolCall, logger);
+        Action<string>? onText = null, Action? onRetry = null) =>
+        new(tools, options, (p, ct) => ClaudeStreaming.SendAsync(client, p, onText, ct), onToolCall, logger, onRetry);
 
     /// <summary>Usage of the last API response (cache_read_input_tokens verifies caching).</summary>
     public BetaUsage? LastUsage { get; private set; }
@@ -50,6 +54,7 @@ public sealed class AdvisorAgent(
     public void Reset()
     {
         _history.Clear();
+        _userTexts.Clear();
         tools.ResetConversation();
         LastGrounding = null;
     }
@@ -61,12 +66,14 @@ public sealed class AdvisorAgent(
         _rounds = 0;
         var checkpoint = _history.Count;
         _history.Add(new BetaUserMessageParam { Content = userMessage });
+        _userTexts.Add(userMessage);
         var stopwatch = Stopwatch.StartNew();
 
         try
         {
             var answer = await RunTurnAsync(checkpoint, ct);
-            LastGrounding = GroundingCheck.Check(answer, tools.RetrievedChunks, tools.ToolTexts);
+            LastGrounding = Ground(answer);
+            if (_endedNormally && LastGrounding.UnresolvedCitations.Count > 0) answer = await RetryAsync(answer, ct);
             _log.LogInformation(
                 "Turn finished: {Rounds} rounds, {ElapsedMs} ms, tokens in {Input} / out {Output} / cache read {CacheRead} / cache write {CacheWrite}, {Ungrounded} ungrounded",
                 _rounds, stopwatch.ElapsedMilliseconds, TurnUsage.Input, TurnUsage.Output, TurnUsage.CacheRead, TurnUsage.CacheWrite,
@@ -76,14 +83,53 @@ public sealed class AdvisorAgent(
         catch (Exception e)
         {
             _history.RemoveRange(checkpoint, _history.Count - checkpoint);
+            _userTexts.RemoveAt(_userTexts.Count - 1);
             if (e is not OperationCanceledException)
                 _log.LogWarning(e, "Turn failed after {Rounds} rounds and {ElapsedMs} ms; rolled back", _rounds, stopwatch.ElapsedMilliseconds);
             throw;
         }
     }
 
+    private GroundingReport Ground(string answer) =>
+        GroundingCheck.Check(answer, tools.RetrievedChunks, tools.ToolTexts, tools.ToolResults.Concat(_userTexts).ToList());
+
+    /// <summary>
+    /// One more round trip when the answer cites a page no search returned: the model is told which citations failed and may search
+    /// again or drop the claim. The new answer replaces the first only if it ended normally and has fewer unresolved citations;
+    /// otherwise the history goes back to the first answer. Pads, numbers and ids are not retried: they are flagged more often by chance.
+    /// </summary>
+    private async Task<string> RetryAsync(string answer, CancellationToken ct)
+    {
+        var first = LastGrounding!;
+        var mark = _history.Count;
+        _log.LogInformation("Retrying once: unresolved citations {Citations}", string.Join(", ", first.UnresolvedCitations));
+        onRetry?.Invoke();
+        _history.Add(new BetaUserMessageParam
+        {
+            Content = $"Before you finish: {string.Join(", ", first.UnresolvedCitations)} does not match any page that search_docs returned in this " +
+                "conversation. Answer again. Cite only sources and pages the tools returned, search again if you need to, and drop a claim you cannot back.",
+        });
+        try
+        {
+            var retried = await RunTurnAsync(mark, ct);
+            var report = Ground(retried);
+            if (_endedNormally && report.UnresolvedCitations.Count < first.UnresolvedCitations.Count)
+            {
+                LastGrounding = report;
+                return retried;
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _log.LogWarning(e, "Retry failed; keeping the first answer");
+        }
+        _history.RemoveRange(mark, _history.Count - mark);
+        return answer;
+    }
+
     private async Task<string> RunTurnAsync(int checkpoint, CancellationToken ct)
     {
+        _endedNormally = false;
         for (var round = 0; round < MaxToolRounds; round++)
         {
             var stopwatch = Stopwatch.StartNew();
@@ -121,7 +167,11 @@ public sealed class AdvisorAgent(
                 return $"{text}\n[request declined: {response.StopDetails.Explanation ?? response.StopDetails.Category?.ToString() ?? "refusal"}]".Trim();
             }
 
-            if (toolUses.Count == 0) return text;
+            if (toolUses.Count == 0)
+            {
+                _endedNormally = true;
+                return text;
+            }
 
             var results = new List<BetaContentBlockParam>();
             foreach (var toolUse in toolUses)

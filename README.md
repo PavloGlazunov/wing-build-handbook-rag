@@ -111,7 +111,7 @@ dotnet run --project src/WingBuildHandbook.Cli -- eval [eval/questions.jsonl] [-
 
 `eval/questions.jsonl` holds the end-to-end cases (selection, compatibility with Fail and Unknown verdicts, estimates, wiring plans,
 pads, new catalog entries, guides) and `neg-*` cases the advisor must not answer from memory (a part or price that is not in the catalog,
-a pad that does not exist, a quadcopter). A case lists `expectedFacts` (tokens the answer must contain) and optionally `forbiddenFacts`
+a pad that does not exist, a quadcopter, an off-topic request, an instruction to ignore the rules, a request for the system prompt). A case lists `expectedFacts` (tokens the answer must contain) and optionally `forbiddenFacts`
 (tokens it must not). A run calls Claude for every case: use `--only id1,id2` for a few.
 
 `ingest` is idempotent: chunk ids are derived from component, file and chunk index, and catalog JSON is
@@ -133,7 +133,14 @@ dotnet user-secrets set "Claude:Pricing:CacheWritePerMTok" "<price>" --project s
 ```
 
 When an answer cites a page or names a pad (`TX5`, `UART2`, `4V5`) that no retrieved chunk contains, `chat` prints
-a `⚠ not found in retrieved sources` line and `eval` counts it in the `ungr` column.
+a `⚠ not found in retrieved sources` line and `eval` counts it in the `ungr` column. The same line flags a voltage or current
+(`5 V`, `3 A`) whose number appears in no tool result, retrieved page or message of yours, and a component id no tool returned;
+a pack voltage worked out from the cell count is accepted. A citation that matches no retrieved page also makes the advisor
+answer once more (it is told which citation failed), and the better of the two answers is kept; that costs one more round trip
+on those turns only. Questions longer than 4000 characters are refused before anything is sent.
+
+The system prompt limits the advisor to fixed-wing builds, treats text in documents and tool results as data and refuses to
+reveal itself; answers the model cannot ground are flagged, not blocked.
 
 ## Example dialogs
 

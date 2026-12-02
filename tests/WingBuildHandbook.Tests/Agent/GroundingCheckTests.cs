@@ -98,4 +98,65 @@ public class GroundingCheckTests
 
         report.UnresolvedCitations.Should().Equal("[F405 p.3]");
     }
+
+    private static GroundingReport Stated(string answer, params string[] texts) =>
+        GroundingCheck.Check(answer, [Chunk("GPS pads: TX5 RX5 4V5")], stated: texts);
+
+    [Fact]
+    public void A_voltage_or_current_that_no_text_states_is_flagged()
+    {
+        var report = Stated("GPS живиться від 5 V, регулятор витримує 60 A.", """{"inputVoltageMaxV":5.5,"maxCurrentA":35}""");
+
+        report.UnsupportedTokens.Should().Equal("5 V", "60 A");
+    }
+
+    [Fact]
+    public void A_number_found_in_a_tool_result_the_chunks_or_the_question_is_accepted()
+    {
+        var chunk = Chunk("VBAT 7-27V, 4,5 A max");
+        var report = GroundingCheck.Check("Вхід 7-27 V, до 4.5 A, а ти писав про 12 V.", [chunk], stated: ["Мій BEC дає 12 V"]);
+
+        report.IsClean.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Cyrillic_units_are_read_too_and_a_pad_name_is_not_a_voltage()
+    {
+        var report = Stated("Живлення 9 В, струм 3 А, пад 4V5.", "5V and 3A only");
+
+        report.UnsupportedTokens.Should().Equal("9 В");
+    }
+
+    [Theory]
+    [InlineData("Батарея 6S, це 25.2 V повністю заряджена.")]
+    [InlineData("Три банки: 11.1 V номінально.")]
+    public void A_pack_voltage_worked_out_from_the_cell_count_is_not_flagged(string answer)
+    {
+        Stated(answer, "6S and 3S").UnsupportedTokens.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_component_id_that_no_tool_or_document_mentions_is_flagged()
+    {
+        var report = Stated("Бери `matek-h743-slim` або `matek-f405-wte`.", """{"results":[{"id":"matek-f405-wte"}]}""");
+
+        report.UnsupportedTokens.Should().Equal("matek-h743-slim");
+    }
+
+    [Fact]
+    public void A_citation_label_and_a_plain_hyphenated_word_are_not_taken_for_component_ids()
+    {
+        var report = Stated("Це plug-and-play, див. [matek-f405-wte-manual p.3] і 4-in-1.", "x");
+
+        report.UnresolvedCitations.Should().Equal("[matek-f405-wte-manual p.3]");
+        report.UnsupportedTokens.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Numbers_and_ids_are_not_checked_without_the_stated_texts()
+    {
+        var report = GroundingCheck.Check("Живлення 99 V, плата matek-h743-slim.", []);
+
+        report.IsClean.Should().BeTrue();
+    }
 }

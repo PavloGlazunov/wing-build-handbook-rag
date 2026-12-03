@@ -4,7 +4,9 @@ using FluentAssertions;
 using WingBuildHandbook.Core;
 using WingBuildHandbook.Core.Agent;
 using WingBuildHandbook.Core.Catalog;
+using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Usage;
+using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Infrastructure.Claude;
 using WingBuildHandbook.Tests.Catalog;
 using WingBuildHandbook.Tests.Fakes;
@@ -21,7 +23,7 @@ public class ChatSessionTests
             """)!;
 
     private static ChatSession Session(Func<MessageCreateParams, CancellationToken, Task<BetaMessage>> send, ClaudeOptions? options = null) =>
-        new(new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator()),
+        ClaudeAdvisor.CreateSession(new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator()),
             options ?? new ClaudeOptions(), (request, _, ct) => send(request, ct));
 
     private static Func<MessageCreateParams, CancellationToken, Task<BetaMessage>> Replies(params BetaMessage[] messages)
@@ -193,7 +195,7 @@ public class ChatSessionTests
     public async Task A_provider_error_is_logged_and_its_body_is_not_shown()
     {
         var logger = new ListLogger();
-        var session = new ChatSession(
+        var session = ClaudeAdvisor.CreateSession(
             new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator()),
             new ClaudeOptions(),
             (_, _, _) => throw new HttpRequestException("Vertex predict failed (403): {\"project\":\"my-secret-project\"}"),
@@ -211,7 +213,7 @@ public class ChatSessionTests
     public async Task Streamed_text_is_visible_while_the_turn_runs_and_gone_when_it_ends()
     {
         var release = new TaskCompletionSource();
-        var session = new ChatSession(
+        var session = ClaudeAdvisor.CreateSession(
             new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator()),
             new ClaudeOptions(),
             async (_, onText, _) =>
@@ -242,7 +244,7 @@ public class ChatSessionTests
                 new Core.Ingest.DiagramDescriber(dir, (_, _) => Task.FromResult("pads")));
             var tools = new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator());
             var sent = new List<string>();
-            var session = new ChatSession(tools, new ClaudeOptions(),
+            var session = ClaudeAdvisor.CreateSession(tools, new ClaudeOptions(),
                 (p, _, _) => { sent.Add(JsonSerializer.Serialize(p.Messages)); return Task.FromResult(Message("end_turn", """[{"type":"text","text":"ok"}]""")); },
                 reader: reader);
 
@@ -275,7 +277,7 @@ public class ChatSessionTests
                 new Core.Ingest.DiagramDescriber(dir, (_, _) => Task.FromResult("pads")));
             var tools = new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator());
             var sent = new List<string>();
-            var session = new ChatSession(tools, new ClaudeOptions(),
+            var session = ClaudeAdvisor.CreateSession(tools, new ClaudeOptions(),
                 (p, _, _) => { sent.Add(JsonSerializer.Serialize(p.Messages)); return Task.FromResult(Message("end_turn", """[{"type":"text","text":"ok"}]""")); },
                 reader: reader);
 
@@ -299,7 +301,7 @@ public class ChatSessionTests
         var reader = new UploadedDatasheetReader(
             new SpecExtractor((_, _, _, _) => throw new InvalidOperationException("must not be called")),
             new Core.Ingest.DiagramDescriber(Path.GetTempPath(), (_, _) => throw new InvalidOperationException("must not be called")));
-        var session = new ChatSession(new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator()),
+        var session = ClaudeAdvisor.CreateSession(new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator()),
             new ClaudeOptions(), (_, _, _) => throw new InvalidOperationException("must not be called"), reader: reader);
 
         await session.AttachAsync(new MemoryStream([1, 2, 3]), "notes.txt", CancellationToken.None);
@@ -314,7 +316,7 @@ public class ChatSessionTests
         var calls = 0;
         var seen = new List<string>();
         ChatSession? session = null;
-        session = new ChatSession(
+        session = ClaudeAdvisor.CreateSession(
             new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator()),
             new ClaudeOptions(),
             (_, onText, _) =>

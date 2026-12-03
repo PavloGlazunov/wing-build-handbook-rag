@@ -18,7 +18,7 @@ public static class ChatCommand
         var options = services.GetRequiredService<ClaudeOptions>();
         // The answer streams to the console as it is written; this is the text of the round in progress.
         var streamed = new System.Text.StringBuilder();
-        var agent = AdvisorAgent.Create(client, options, tools,
+        var agent = ClaudeAdvisor.Create(client, options, tools,
             call =>
             {
                 // The text so far was the lead-in to this call.

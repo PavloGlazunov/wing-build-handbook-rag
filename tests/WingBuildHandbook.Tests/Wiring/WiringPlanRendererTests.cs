@@ -1,5 +1,5 @@
 ﻿using FluentAssertions;
-using WingBuildHandbook.Core.Wiring;
+using WingBuildHandbook.Domain.Wiring;
 
 namespace WingBuildHandbook.Tests.Wiring;
 

@@ -6,11 +6,13 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Compatibility;
 using WingBuildHandbook.Core.Embeddings;
+using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Core.VectorStore;
-using WingBuildHandbook.Core.Wiring;
+using WingBuildHandbook.Domain.Catalog;
+using WingBuildHandbook.Domain.Compatibility;
+using WingBuildHandbook.Domain.Wiring;
 
 namespace WingBuildHandbook.Core.Agent;
 

@@ -12,7 +12,7 @@ builder.Services.AddRazorComponents()
 
 builder.Services.AddWingBuildHandbook(builder.Configuration);
 // One conversation per browser circuit: a scope lives as long as the circuit, and so does its AdvisorTools.
-builder.Services.AddScoped(sp => new ChatSession(
+builder.Services.AddScoped(sp => ClaudeAdvisor.CreateSession(
     sp.GetRequiredService<AdvisorTools>(),
     sp.GetRequiredService<ClaudeOptions>(),
     (request, onText, ct) => ClaudeStreaming.SendAsync(sp.GetRequiredService<Lazy<AnthropicClient>>().Value, request, onText, ct),

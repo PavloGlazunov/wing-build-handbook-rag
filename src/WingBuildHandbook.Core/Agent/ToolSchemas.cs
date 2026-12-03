@@ -1,7 +1,9 @@
 ﻿using System.Text.Json.Nodes;
 using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Compatibility;
+using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
+using WingBuildHandbook.Domain.Catalog;
+using WingBuildHandbook.Domain.Compatibility;
 
 namespace WingBuildHandbook.Core.Agent;
 

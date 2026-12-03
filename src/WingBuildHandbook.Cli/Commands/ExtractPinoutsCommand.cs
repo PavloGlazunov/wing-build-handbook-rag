@@ -1,5 +1,7 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using WingBuildHandbook.Core.Catalog;
+using WingBuildHandbook.Core.Extraction;
+using WingBuildHandbook.Domain.Catalog;
 
 namespace WingBuildHandbook.Cli.Commands;
 

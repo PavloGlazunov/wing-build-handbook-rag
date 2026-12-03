@@ -1,7 +1,9 @@
 ﻿using UglyToad.PdfPig;
 using WingBuildHandbook.Core.Catalog;
+using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Core.VectorStore;
+using WingBuildHandbook.Domain.Catalog;
 
 namespace WingBuildHandbook.Core.Agent;
 

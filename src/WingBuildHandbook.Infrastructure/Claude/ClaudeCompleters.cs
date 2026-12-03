@@ -1,7 +1,9 @@
 ﻿using Anthropic;
 using Anthropic.Models.Beta.Messages;
 using WingBuildHandbook.Core.Catalog;
+using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
+using WingBuildHandbook.Domain.Catalog;
 
 namespace WingBuildHandbook.Infrastructure.Claude;
 

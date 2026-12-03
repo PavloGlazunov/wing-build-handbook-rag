@@ -48,21 +48,30 @@ Opt-in integration tests (`SkippableFact`): `FPV_QDRANT_TEST=1` + running Qdrant
 
 ## Architecture
 
-Core, Infrastructure and one adapter project per embedding provider; Cli and Web are thin hosts over them.
-- `WingBuildHandbook.Core` — domain and orchestration. **No cloud SDKs** (Anthropic, Google, Qdrant): only local
+Domain, Core, Infrastructure and one adapter project per embedding provider; Cli and Web are thin hosts over them.
+References point inward: hosts → Infrastructure → adapters → Core → Domain.
+- `WingBuildHandbook.Domain` — the engineering rules and the catalog model: `Catalog` (component, pinout, enums, query,
+  `CatalogJson`), `Compatibility`, `Wiring`. **No package references, no IO**: pure functions over immutable records. A rule
+  that needs a file, a PDF or a model call does not belong here.
+- `WingBuildHandbook.Core` — use cases and ports. **No cloud SDKs** (Anthropic, Google, Qdrant): only local
   libraries (PdfPig, PDFtoImage, Markdig) and the abstractions `IEmbeddingGenerator` (Microsoft.Extensions.AI),
-  `IDocStore`. Claude calls reach Core as delegates (`SpecExtractor`, `PinoutExtractor`, `DiagramDescriber` take completer funcs).
+  `IDocStore`, `IModelConversation` (the model loop, one level above provider messages). Claude calls reach Core as delegates
+  (`SpecExtractor`, `PinoutExtractor`, `DiagramDescriber` take completer funcs). Folders: `Agent` (tools, `AdvisorAgent`, `ChatSession`),
+  `Ingest`, `Extraction` (spec and pinout extraction, their JSON schemas, `ExtractionCheck`), `Catalog` (`CatalogStore`, the JSON file
+  loader), `Embeddings`, `VectorStore`, `Eval`, `Rendering`, `Usage`.
 - `WingBuildHandbook.Embeddings.Vertex`, `WingBuildHandbook.Embeddings.Ollama` — embedding adapters: each is an
   `IEmbeddingGenerator` plus its options class, no DI code, references only Core (Vertex adds Google.Apis.Auth). A new
   provider is a new `Embeddings.<Name>` project, an `EmbeddingOptions` name and a case in `AddWingBuildHandbook`.
-- `WingBuildHandbook.Infrastructure` — implementations: `Claude/` (agent loop, `ChatSession`, client factory,
+- `WingBuildHandbook.Infrastructure` — implementations: `Claude/` (`ClaudeConversation` = the tool loop over the Anthropic SDK,
+  `ClaudeAdvisor` = the factory hosts call to get an `AdvisorAgent` or `ChatSession`, client factory,
   `ClaudeCompleters` for the extractors and vision), `Embeddings/EmbeddingOptions` (provider choice), `VectorStore/`
   (Qdrant), and the DI registration `ServiceCollectionExtensions.AddWingBuildHandbook`, which picks the embedding adapter,
   wraps it in `QueryEmbeddingCache` and sets `QdrantOptions.VectorSize` / `Collection` from it.
 
 Keep a new cloud dependency out of Core: put the interface or delegate in Core, the implementation in
-Infrastructure. The Claude agent is deliberately not behind `IChatClient` (it needs cache_control, thinking-block
-round-trips, strict tools, stop_details). Embedding purpose (query vs document) travels as the neutral
+Infrastructure. The Claude loop is deliberately not behind `IChatClient` (it needs cache_control, thinking-block
+round-trips, strict tools, stop_details): `IModelConversation` is turn-level (send a user message, get the answer text back), so none of
+that leaks into Core, and `AdvisorAgent` / `ChatSession` (grounding, retry, rollback, question limit, attachment note) stay provider-free. Embedding purpose (query vs document) travels as the neutral
 `EmbeddingPurpose`; each generator maps it to its own setting.
 
 Everything in DI is singleton except `AdvisorTools` (scoped — holds per-conversation retrieved chunks): CLI uses one
@@ -78,7 +87,7 @@ deterministic GUIDs (component + file + index) → re-ingest is idempotent. A do
 stored one is not embedded again; pass `--force-embed` after changing the embedding model or dimensions. Existing
 catalog JSON is never overwritten unless `--force-catalog`.
 
-**Catalog** (`data/catalog/<id>.json`, `Core/Catalog`): typed components, the source of truth for rules and wiring.
+**Catalog** (`data/catalog/<id>.json`, `Domain/Catalog` model, `Core/Catalog/CatalogStore` loader): typed components, the source of truth for rules and wiring.
 Hand-editable. Optional `pinout` (pads with label/function/group/voltage/note, optional `suggestedFor`) plus a
 `verified` flag. `extract-pinouts` fills missing pinouts from cached transcriptions; `--force` never replaces a
 `verified: true` pinout. Pinouts must be checked by a human against the datasheet before setting `verified`.
@@ -114,7 +123,7 @@ nothing is written to the catalog or Qdrant. The next user turn gets a note list
 per image page plus one extraction call; `Claude:ExtractionModel` can be cheaper. Not done: extraction cache by file hash,
 CLI `/attach`, an eval case with an attachment.
 
-**Agent** (tools in `Core/Agent`, loop in `Infrastructure/Claude`): `AdvisorAgent` is a manual Claude tool loop (beta Messages API, max 12 rounds) over seven
+**Agent** (tools and `AdvisorAgent` in `Core/Agent`, loop in `Infrastructure/Claude/ClaudeConversation`): the loop is a manual Claude tool loop (beta Messages API, max 12 rounds) over seven
 strict-schema tools defined in `ToolSchemas` and dispatched in `AdvisorTools`: `find_components`,
 `get_component`, `check_compatibility`, `estimate_build`, `size_propulsion`, `plan_wiring`, `search_docs` (dense by default; hybrid
 didn't win in retrieval eval; it takes `query` in the user's words and `englishQuery`, which is what gets embedded). Strict schemas: every property required, optional ones nullable. The API allows 16 nullable (union-typed) parameters over all strict tools together
@@ -124,7 +133,7 @@ didn't win in retrieval eval; it takes `query` in the user's words and `englishQ
 to say the search is down rather than answer from memory. A system block and the top-level `cache_control` carry the
 breakpoints (tools sit in front of the system block, so none is needed on a tool); `Claude:HistoryCacheTtl` sets their lifetime. A failed turn is rolled
 back so history stays API-valid. `fallback` response blocks are kept in the history in place. Answers stream: `ClaudeStreaming` tees text deltas to a callback
-(`Create(..., onText)` in the CLI, `ChatSession.PendingText` in the web app). `GroundingCheck` flags citations / pad names in the answer that no retrieved chunk
+(`ClaudeAdvisor.Create(..., onText)` in the CLI, `ChatSession.PendingText` in the web app). `GroundingCheck` flags citations / pad names in the answer that no retrieved chunk
 or deterministic tool output backs, and (with the `stated` texts: every tool result in `AdvisorTools.ToolResults` plus the user's messages) volts / amps
 numbers and catalog-style ids found in none of them (`⚠ not found in retrieved sources` in chat, `ungr` column in eval); a pack voltage from the cell
 count passes, other computed numbers show up as warnings. An unresolved citation alone makes `AdvisorAgent` retry once (`RetryAsync`: the model is told

@@ -1,6 +1,8 @@
 ﻿using FluentAssertions;
 using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Compatibility;
+using WingBuildHandbook.Core.Extraction;
+using WingBuildHandbook.Domain.Catalog;
+using WingBuildHandbook.Domain.Compatibility;
 using WingBuildHandbook.Tests.Catalog;
 
 namespace WingBuildHandbook.Tests.Compatibility;

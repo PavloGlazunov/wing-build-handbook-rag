@@ -1,7 +1,9 @@
 ﻿using FluentAssertions;
 using WingBuildHandbook.Core.Catalog;
+using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Core.VectorStore;
+using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Tests.Fakes;
 
 namespace WingBuildHandbook.Tests.Ingest;

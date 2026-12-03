@@ -3,7 +3,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Embeddings;
+using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.VectorStore;
+using WingBuildHandbook.Domain.Catalog;
 
 namespace WingBuildHandbook.Core.Ingest;
 

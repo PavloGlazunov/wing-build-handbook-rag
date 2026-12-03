@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\WingBuildHandbook.Core\WingBuildHandbook.Core.csproj" />
+    <ProjectReference Include="..\..\src\WingBuildHandbook.Domain\WingBuildHandbook.Domain.csproj" />
     <ProjectReference Include="..\..\src\WingBuildHandbook.Infrastructure\WingBuildHandbook.Infrastructure.csproj" />
   </ItemGroup>
 

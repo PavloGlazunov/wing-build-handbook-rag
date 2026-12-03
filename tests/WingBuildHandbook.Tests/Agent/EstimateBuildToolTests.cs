@@ -2,6 +2,8 @@
 using FluentAssertions;
 using WingBuildHandbook.Core.Agent;
 using WingBuildHandbook.Core.Catalog;
+using WingBuildHandbook.Core.Extraction;
+using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Tests.Fakes;
 
 namespace WingBuildHandbook.Tests.Agent;

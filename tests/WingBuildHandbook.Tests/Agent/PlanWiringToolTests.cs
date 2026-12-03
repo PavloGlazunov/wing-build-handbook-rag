@@ -3,7 +3,9 @@ using Anthropic.Models.Beta.Messages;
 using FluentAssertions;
 using WingBuildHandbook.Core.Agent;
 using WingBuildHandbook.Core.Catalog;
+using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Usage;
+using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Infrastructure.Claude;
 using WingBuildHandbook.Tests.Fakes;
 
@@ -97,7 +99,7 @@ public class PlanWiringToolTests : IDisposable
             Message("tool_use", """[{"type":"tool_use","id":"tu_1","name":"plan_wiring","input":{"parts":[{"id":"fc","qty":1},{"id":"gps","qty":1}]}}]"""),
             Message("end_turn", """[{"type":"text","text":"GPS TX goes to Rx5, GPS RX to Tx5 (UART5)."}]"""),
         ]);
-        var agent = new AdvisorAgent(_tools, new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()));
+        var agent = ClaudeAdvisor.Create(_tools, new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()));
 
         await agent.AskAsync("how do I wire the GPS?", CancellationToken.None);
 

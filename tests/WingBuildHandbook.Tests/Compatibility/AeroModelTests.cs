@@ -1,5 +1,5 @@
 ﻿using FluentAssertions;
-using WingBuildHandbook.Core.Compatibility;
+using WingBuildHandbook.Domain.Compatibility;
 
 namespace WingBuildHandbook.Tests.Compatibility;
 

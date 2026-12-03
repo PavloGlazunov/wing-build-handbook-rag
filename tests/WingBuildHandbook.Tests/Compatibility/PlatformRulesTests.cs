@@ -1,7 +1,9 @@
 ﻿using System.Globalization;
 using FluentAssertions;
 using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Compatibility;
+using WingBuildHandbook.Core.Extraction;
+using WingBuildHandbook.Domain.Catalog;
+using WingBuildHandbook.Domain.Compatibility;
 using static WingBuildHandbook.Tests.Compatibility.TestComponents;
 
 namespace WingBuildHandbook.Tests.Compatibility;

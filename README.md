@@ -21,9 +21,9 @@ deterministic engineering checks, so the LLM explains and cites while code decid
 | Embeddings behind one port (`IEmbeddingGenerator`), one adapter project per provider: Vertex AI REST with Application Default Credentials, or local bge-m3 on Ollama | `Embeddings.Vertex`, `Embeddings.Ollama` |
 | Vector store with payload filters, deterministic ids (idempotent re-ingest), dense + sparse hybrid search with RRF | `Infrastructure/VectorStore` (Qdrant) |
 | Structured outputs: datasheet text -> typed catalog JSON | `Catalog/SpecExtractor.cs` |
-| Deterministic compatibility rules and an aerodynamic build estimator | `Core/Compatibility` |
-| Wiring planner: pinouts extracted from datasheets, UART and power assignment, markdown and Mermaid output | `Core/Wiring`, `Catalog/PinoutExtractor.cs` |
-| Agentic RAG: Claude tool loop over seven strict-schema tools, prompt caching | `Core/Agent` (tools), `Infrastructure/Claude/AdvisorAgent.cs` (loop) |
+| Deterministic compatibility rules and an aerodynamic build estimator | `Domain/Compatibility` |
+| Wiring planner: pinouts extracted from datasheets, UART and power assignment, markdown and Mermaid output | `Domain/Wiring`, `Core/Extraction/PinoutExtractor.cs` |
+| Agentic RAG: Claude tool loop over seven strict-schema tools, prompt caching | `Core/Agent` (tools), `Core/Agent/AdvisorAgent.cs` (grounding, retry), `Infrastructure/Claude/ClaudeConversation.cs` (loop) |
 | Claude on Vertex AI (one GCP project and login for embeddings and Claude), the Anthropic API, Amazon Bedrock or Azure AI Foundry, chosen by `Claude:Provider` | `Infrastructure/Claude/ClaudeClientFactory.cs` |
 | Eval harness with language-neutral expected facts; retrieval eval (recall@k, MRR) | `Core/Eval`, `eval/questions.jsonl`, `eval/retrieval.jsonl` |
 
@@ -248,6 +248,20 @@ one chat turn); `Claude:ExtractionModel` on a cheaper model lowers it. Embedding
 
 ## Web UI
 
+Prerequisites for the web chat (the general ones are under "Prerequisites" and "Setup"):
+
+- .NET 10 SDK; no Node or other front-end toolchain, the pages are Blazor Server.
+- A running Qdrant (`.\podman\qdrant.ps1`) with the corpus already ingested (`dotnet run --project src/WingBuildHandbook.Cli -- ingest`).
+  The web app only searches; it does not ingest. It also reads `data/` (catalog, guides), found by walking up from the current
+  directory, so start it from the repo root.
+- Claude and embedding credentials configured once in user secrets. The web project shares the CLI's secrets id, so the
+  `--project src/WingBuildHandbook.Cli` commands from "Setup" apply to it as they are:
+  `Gcp:ProjectId` plus `gcloud auth application-default login` for the default Vertex setup, or `Claude:Provider` and its key for
+  Anthropic, Bedrock or Foundry. With `Embeddings:Provider` = `Ollama` the Ollama container must be up as well.
+- A browser with internet access: the wiring plan's Mermaid diagram is loaded from the jsDelivr CDN, without it the diagram
+  stays a code block with the Mermaid source. Nothing else on the page needs the internet.
+- Port 5099 free (`applicationUrl` in `src/WingBuildHandbook.Web/Properties/launchSettings.json`, Development profile).
+
 ```powershell
 dotnet run --project src/WingBuildHandbook.Web      # http://localhost:5099
 ```
@@ -325,7 +339,7 @@ Pads are data in the catalog: each component file may carry a `pinout` of pads (
    silkscreen labels, and a wrong pad is a wrong solder joint. Until then every plan says the pinout is not verified.
 4. Ask the advisor, or let `plan_wiring` do it: the plan lists, per part, the pad it connects to and what the wire carries.
 
-The planner is deterministic (`Core/Wiring/WiringPlanner.cs`): the UART choice is a suggestion (any UART works once its
+The planner is deterministic (`Domain/Wiring/WiringPlanner.cs`): the UART choice is a suggestion (any UART works once its
 function is set in the ports tab), single-wire data pins such as SmartAudio use the TX pad, and parts sharing a power pad
 are flagged for a current check. I2C devices (a compass) share the controller's first I2C pad pair. A pad can carry `suggestedFor` (a component type, set by hand): a GPS takes the UART pair the pinout suggests for GPS, other parts take the lowest free pair. Servo, ESC-signal and video wiring is not planned. Parts without a pinout get assumed
 labels and a warning.
@@ -389,10 +403,11 @@ cents. Corpus: 9 documents, 216 chunks, top 5.
 ## Layout
 
 ```
-src/WingBuildHandbook.Core/            domain, no cloud SDKs: Catalog, Compatibility, Wiring, Ingest, Agent tools, Eval, Usage
+src/WingBuildHandbook.Domain/          rules and catalog model, no packages: Catalog, Compatibility, Wiring
+src/WingBuildHandbook.Core/            use cases and ports, no cloud SDKs: Agent (tools, AdvisorAgent, ChatSession), Ingest, Extraction, Eval, Usage
 src/WingBuildHandbook.Embeddings.Vertex/  embedding adapter: Vertex AI (gemini-embedding-001)
 src/WingBuildHandbook.Embeddings.Ollama/  embedding adapter: local Ollama (bge-m3)
-src/WingBuildHandbook.Infrastructure/  Claude (agent loop, extractors, vision), Qdrant, DI registration (picks the embedding adapter)
+src/WingBuildHandbook.Infrastructure/  Claude (tool loop, extractors, vision), Qdrant, DI registration (picks the embedding adapter)
 src/WingBuildHandbook.Cli/             ingest | search | chat | eval
 src/WingBuildHandbook.Web/             Blazor Server chat UI
 tests/WingBuildHandbook.Tests

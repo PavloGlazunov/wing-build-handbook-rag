@@ -1,5 +1,7 @@
 ﻿using System.Text.Json;
 
+using WingBuildHandbook.Domain.Catalog;
+
 namespace WingBuildHandbook.Core.Catalog;
 
 /// <summary>In-memory catalog loaded from data/catalog/*.json. Fails loudly on any invalid file.</summary>

@@ -1,7 +1,9 @@
 ﻿using System.Text.Json.Nodes;
 using FluentAssertions;
 using WingBuildHandbook.Core.Catalog;
+using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
+using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Tests.Ingest;
 
 namespace WingBuildHandbook.Tests.Catalog;

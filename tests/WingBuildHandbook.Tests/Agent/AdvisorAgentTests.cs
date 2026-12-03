@@ -3,7 +3,9 @@ using Anthropic.Models.Beta.Messages;
 using FluentAssertions;
 using WingBuildHandbook.Core.Agent;
 using WingBuildHandbook.Core.Catalog;
+using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Usage;
+using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Infrastructure.Claude;
 using WingBuildHandbook.Tests.Catalog;
 using WingBuildHandbook.Tests.Fakes;
@@ -23,7 +25,7 @@ public class AdvisorAgentTests
         new(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator());
 
     private static AdvisorAgent Agent(Queue<BetaMessage> responses, List<MessageCreateParams> sent, Action<ToolCall>? onToolCall = null) =>
-        new(Tools(), new ClaudeOptions(), (p, _) => { sent.Add(p); return Task.FromResult(responses.Dequeue()); }, onToolCall);
+        ClaudeAdvisor.Create(Tools(), new ClaudeOptions(), (p, _) => { sent.Add(p); return Task.FromResult(responses.Dequeue()); }, onToolCall);
 
     [Fact]
     public async Task Text_answer_is_returned_and_history_has_two_messages()
@@ -44,7 +46,7 @@ public class AdvisorAgentTests
     {
         var logger = new ListLogger();
         var responses = new Queue<BetaMessage>([Message("end_turn", """[{"type":"text","text":"ok"}]""")]);
-        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()), logger: logger);
+        var agent = ClaudeAdvisor.Create(Tools(), new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()), logger: logger);
 
         await agent.AskAsync("q", CancellationToken.None);
 
@@ -57,7 +59,7 @@ public class AdvisorAgentTests
     public async Task Failed_first_call_is_logged_as_one_round()
     {
         var logger = new ListLogger();
-        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (_, _) => throw new HttpRequestException("boom"), logger: logger);
+        var agent = ClaudeAdvisor.Create(Tools(), new ClaudeOptions(), (_, _) => throw new HttpRequestException("boom"), logger: logger);
 
         var act = () => agent.AskAsync("q", CancellationToken.None);
 
@@ -88,7 +90,7 @@ public class AdvisorAgentTests
     {
         var sent = new List<MessageCreateParams>();
         var options = new ClaudeOptions { HistoryCacheTtl = ttl };
-        var agent = new AdvisorAgent(Tools(), options, (p, _) =>
+        var agent = ClaudeAdvisor.Create(Tools(), options, (p, _) =>
         {
             sent.Add(p);
             return Task.FromResult(Message("end_turn", """[{"type":"text","text":"ok"}]"""));
@@ -208,7 +210,7 @@ public class AdvisorAgentTests
     {
         var sent = new List<MessageCreateParams>();
         var attempts = 0;
-        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (p, _) =>
+        var agent = ClaudeAdvisor.Create(Tools(), new ClaudeOptions(), (p, _) =>
         {
             sent.Add(p);
             if (attempts++ == 0) throw new HttpRequestException("503");
@@ -234,7 +236,7 @@ public class AdvisorAgentTests
             Message("tool_use", """[{"type":"tool_use","id":"tu_1","name":"search_docs","input":{"query":"x"}}]"""),
             Message("end_turn", """[{"type":"text","text":"Qdrant is down."}]"""),
         ]);
-        var agent = new AdvisorAgent(tools, new ClaudeOptions(), (p, _) => { sent.Add(p); return Task.FromResult(responses.Dequeue()); });
+        var agent = ClaudeAdvisor.Create(tools, new ClaudeOptions(), (p, _) => { sent.Add(p); return Task.FromResult(responses.Dequeue()); });
 
         var answer = await agent.AskAsync("q", CancellationToken.None);
 
@@ -251,7 +253,7 @@ public class AdvisorAgentTests
             [new Core.VectorStore.DocChunk("GPS pads: TX5 RX5 4V5", "F405-WTE_Manual.pdf", 3, 0, Core.Ingest.DocType.Diagram, "matek-f405-wte")],
             [[1f]], CancellationToken.None);
         var tools = new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), store, new FakeEmbeddingGenerator());
-        return new AdvisorAgent(tools, new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()));
+        return ClaudeAdvisor.Create(tools, new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()));
     }
 
     private const string SearchGps = """[{"type":"tool_use","id":"tu_1","name":"search_docs","input":{"query":"GPS pads"}}]""";
@@ -286,7 +288,7 @@ public class AdvisorAgentTests
         var retries = 0;
         var responses = new Queue<BetaMessage>(
             [Message("end_turn", CitedAnswer), Message("end_turn", """[{"type":"text","text":"У знайдених джерелах цього немає."}]""")]);
-        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (p, _) => { sent.Add(p); return Task.FromResult(responses.Dequeue()); }, onRetry: () => retries++);
+        var agent = ClaudeAdvisor.Create(Tools(), new ClaudeOptions(), (p, _) => { sent.Add(p); return Task.FromResult(responses.Dequeue()); }, onRetry: () => retries++);
 
         var answer = await agent.AskAsync("куди GPS?", CancellationToken.None);
 
@@ -304,7 +306,7 @@ public class AdvisorAgentTests
     public async Task Retry_that_cites_as_much_as_before_is_dropped_and_the_first_answer_kept()
     {
         var responses = new Queue<BetaMessage>([Message("end_turn", CitedAnswer), Message("end_turn", CitedAnswer)]);
-        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()));
+        var agent = ClaudeAdvisor.Create(Tools(), new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()));
 
         var answer = await agent.AskAsync("куди GPS?", CancellationToken.None);
 
@@ -316,7 +318,7 @@ public class AdvisorAgentTests
     public async Task Retry_that_fails_keeps_the_first_answer()
     {
         var calls = 0;
-        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (_, _) =>
+        var agent = ClaudeAdvisor.Create(Tools(), new ClaudeOptions(), (_, _) =>
             ++calls == 1 ? Task.FromResult(Message("end_turn", CitedAnswer)) : throw new HttpRequestException("boom"));
 
         var answer = await agent.AskAsync("куди GPS?", CancellationToken.None);
@@ -330,7 +332,7 @@ public class AdvisorAgentTests
     {
         var sent = new List<MessageCreateParams>();
         var responses = new Queue<BetaMessage>([Message("end_turn", """[{"type":"text","text":"GPS на TX9, живлення 5 V."}]""")]);
-        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (p, _) => { sent.Add(p); return Task.FromResult(responses.Dequeue()); });
+        var agent = ClaudeAdvisor.Create(Tools(), new ClaudeOptions(), (p, _) => { sent.Add(p); return Task.FromResult(responses.Dequeue()); });
 
         await agent.AskAsync("куди GPS?", CancellationToken.None);
 
@@ -342,7 +344,7 @@ public class AdvisorAgentTests
     public async Task What_the_user_wrote_backs_a_number_in_the_answer()
     {
         var responses = new Queue<BetaMessage>([Message("end_turn", """[{"type":"text","text":"Регулятор на 35 A підходить."}]""")]);
-        var agent = new AdvisorAgent(Tools(), new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()));
+        var agent = ClaudeAdvisor.Create(Tools(), new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()));
 
         await agent.AskAsync("Мій регулятор 35 A, чи підходить?", CancellationToken.None);
 

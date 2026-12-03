@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/WingBuildHandbook.Cli/WingBuildHandbook.Cli.csproj" />
     <Project Path="src/WingBuildHandbook.Core/WingBuildHandbook.Core.csproj" />
+    <Project Path="src/WingBuildHandbook.Domain/WingBuildHandbook.Domain.csproj" />
     <Project Path="src/WingBuildHandbook.Embeddings.Ollama/WingBuildHandbook.Embeddings.Ollama.csproj" />
     <Project Path="src/WingBuildHandbook.Embeddings.Vertex/WingBuildHandbook.Embeddings.Vertex.csproj" />
     <Project Path="src/WingBuildHandbook.Infrastructure/WingBuildHandbook.Infrastructure.csproj" />

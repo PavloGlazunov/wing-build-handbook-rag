@@ -9,3 +9,4 @@ appsettings.*.local.json
 TestResults/
 demo/
 docs/
+.claude/skills/verify/SKILL.md

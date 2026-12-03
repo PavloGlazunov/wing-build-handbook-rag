@@ -34,34 +34,25 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(config.GetSection("Gcp").Get<VertexOptions>() ?? new VertexOptions());
         services.AddSingleton(config.GetSection("Ollama").Get<OllamaOptions>() ?? new OllamaOptions());
         services.AddSingleton(config.GetSection("Embeddings").Get<EmbeddingOptions>() ?? new EmbeddingOptions());
-        // A Qdrant collection holds one vector size, so the active embedding provider decides the size, and for Ollama the collection
-        // too: switching providers switches collections and neither needs a re-ingest when switching back.
+        // The provider is resolved once, here. A Qdrant collection holds one vector size, so the active provider decides the size, and for
+        // Ollama the collection too: switching providers switches collections and neither needs a re-ingest when switching back.
+        var qdrant = config.GetSection("Qdrant").Get<QdrantOptions>() ?? new QdrantOptions();
         services.AddSingleton(sp =>
         {
-            var qdrant = config.GetSection("Qdrant").Get<QdrantOptions>() ?? new QdrantOptions();
-            switch (sp.GetRequiredService<EmbeddingOptions>().Resolve())
-            {
-                case EmbeddingOptions.Ollama:
-                    var ollama = sp.GetRequiredService<OllamaOptions>();
-                    qdrant.VectorSize = ollama.Dimensions;
-                    qdrant.Collection = ollama.Collection;
-                    break;
-                default:
-                    qdrant.VectorSize = sp.GetRequiredService<VertexOptions>().OutputDimensionality;
-                    break;
-            }
-            return qdrant;
-        });
-        services.AddSingleton(sp =>
-        {
-            var collection = sp.GetRequiredService<QdrantOptions>().Collection;
             if (sp.GetRequiredService<EmbeddingOptions>().Resolve() == EmbeddingOptions.Ollama)
             {
                 var ollama = sp.GetRequiredService<OllamaOptions>();
-                return new EmbeddingInfo(EmbeddingOptions.Ollama, ollama.EmbeddingModel, ollama.Dimensions, ollama.Endpoint, collection);
+                return new EmbeddingInfo(EmbeddingOptions.Ollama, ollama.EmbeddingModel, ollama.Dimensions, ollama.Endpoint, ollama.Collection);
             }
             var vertex = sp.GetRequiredService<VertexOptions>();
-            return new EmbeddingInfo(EmbeddingOptions.Vertex, vertex.EmbeddingModel, vertex.OutputDimensionality, vertex.Location, collection);
+            return new EmbeddingInfo(EmbeddingOptions.Vertex, vertex.EmbeddingModel, vertex.OutputDimensionality, vertex.Location, qdrant.Collection);
+        });
+        services.AddSingleton(sp =>
+        {
+            var info = sp.GetRequiredService<EmbeddingInfo>();
+            qdrant.VectorSize = info.Dimensions;
+            qdrant.Collection = info.Collection;
+            return qdrant;
         });
         services.AddSingleton(config.GetSection("Claude").Get<ClaudeOptions>() ?? new ClaudeOptions());
         services.AddSingleton(config.GetSection("Bedrock").Get<BedrockOptions>() ?? new BedrockOptions());
@@ -75,20 +66,14 @@ public static class ServiceCollectionExtensions
             var factory = sp.GetRequiredService<IHttpClientFactory>();
             // Search queries are remembered on disk; the key names the provider, model and size, so a change starts a new cache.
             var cacheDir = Path.Combine(sp.GetRequiredService<DataLayout>().CacheDir, "embeddings");
-            sp.GetRequiredService<ILoggerFactory>().CreateLogger("WingBuildHandbook.Embeddings")
-                .LogInformation("Embeddings: {Embeddings}", sp.GetRequiredService<EmbeddingInfo>());
+            var info = sp.GetRequiredService<EmbeddingInfo>();
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger("WingBuildHandbook.Embeddings").LogInformation("Embeddings: {Embeddings}", info);
 
-            if (sp.GetRequiredService<EmbeddingOptions>().Resolve() == EmbeddingOptions.Ollama)
-            {
-                var ollama = sp.GetRequiredService<OllamaOptions>();
-                return new QueryEmbeddingCache(new OllamaEmbeddingGenerator(() => factory.CreateClient(OllamaHttpClient), ollama),
-                    cacheDir, $"ollama|{ollama.EmbeddingModel}|{ollama.Dimensions}");
-            }
-
-            var vertex = sp.GetRequiredService<VertexOptions>();
-            var generator = new VertexEmbeddingGenerator(() => factory.CreateClient(VertexHttpClient), vertex, GoogleAccessToken.FromAdc(),
-                logger: sp.GetRequiredService<ILoggerFactory>().CreateLogger<VertexEmbeddingGenerator>());
-            return new QueryEmbeddingCache(generator, cacheDir, $"vertex|{vertex.EmbeddingModel}|{vertex.OutputDimensionality}");
+            IEmbeddingGenerator<string, Embedding<float>> generator = info.Provider == EmbeddingOptions.Ollama
+                ? new OllamaEmbeddingGenerator(() => factory.CreateClient(OllamaHttpClient), sp.GetRequiredService<OllamaOptions>())
+                : new VertexEmbeddingGenerator(() => factory.CreateClient(VertexHttpClient), sp.GetRequiredService<VertexOptions>(), GoogleAccessToken.FromAdc(),
+                    logger: sp.GetRequiredService<ILoggerFactory>().CreateLogger<VertexEmbeddingGenerator>());
+            return new QueryEmbeddingCache(generator, cacheDir, $"{info.Provider.ToLowerInvariant()}|{info.Model}|{info.Dimensions}");
         });
         services.AddSingleton<IDocStore>(sp => new QdrantDocStore(sp.GetRequiredService<QdrantOptions>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger<QdrantDocStore>()));
@@ -112,9 +97,8 @@ public static class ServiceCollectionExtensions
             var options = sp.GetRequiredService<ClaudeOptions>();
             return new SpecExtractor((system, user, schema, ct) => ClaudeCompleters.Spec(client.Value, options)(system, user, schema, ct));
         });
-        services.AddSingleton<ISpecExtractor>(sp => sp.GetRequiredService<SpecExtractor>());
         services.AddSingleton(sp => new UploadedDatasheetReader(sp.GetRequiredService<SpecExtractor>(), sp.GetRequiredService<DiagramDescriber>()));
-        services.AddSingleton<IPinoutExtractor>(sp =>
+        services.AddSingleton(sp =>
         {
             var client = sp.GetRequiredService<Lazy<AnthropicClient>>();
             var options = sp.GetRequiredService<ClaudeOptions>();
@@ -123,7 +107,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(sp => new PinoutPipeline(
             sp.GetRequiredService<DataLayout>(),
             sp.GetRequiredService<DiagramDescriber>(),
-            sp.GetRequiredService<IPinoutExtractor>(),
+            sp.GetRequiredService<PinoutExtractor>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger<PinoutPipeline>()));
         services.AddSingleton(sp => CatalogStore.Load(sp.GetRequiredService<DataLayout>().CatalogDir));
         services.AddScoped(sp => new AdvisorTools(
@@ -137,7 +121,7 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<DiagramDescriber>(),
             sp.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>(),
             sp.GetRequiredService<IDocStore>(),
-            sp.GetService<ISpecExtractor>(),
+            sp.GetRequiredService<SpecExtractor>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger<IngestPipeline>()));
 
         return services;

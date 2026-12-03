@@ -2,16 +2,11 @@
 
 namespace WingBuildHandbook.Core.Catalog;
 
-public interface IPinoutExtractor
-{
-    Task<Pinout> ExtractAsync(string componentId, string componentName, string text, CancellationToken ct);
-}
-
 /// <summary>
 /// Turns the transcribed datasheet pages of one component into a <see cref="Pinout"/> with Claude structured outputs.
 /// The completion delegate is injected so parsing and validation are testable without the API.
 /// </summary>
-public sealed class PinoutExtractor(Func<string, string, CancellationToken, Task<string>> completeJson) : IPinoutExtractor
+public sealed class PinoutExtractor(Func<string, string, CancellationToken, Task<string>> completeJson)
 {
     public const string SystemPrompt =
         "You read transcriptions of datasheet pages and list the pads and pins of ONE component. " +

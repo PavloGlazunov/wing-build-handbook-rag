@@ -8,7 +8,7 @@ namespace WingBuildHandbook.Core.Catalog;
 /// Turns datasheet text into a catalog entry with Claude structured outputs. The completion delegate is
 /// injected so the parsing/normalization logic is testable without the API.
 /// </summary>
-public sealed class SpecExtractor(Func<string, string, string, CancellationToken, Task<string>> completeJson) : ISpecExtractor
+public sealed class SpecExtractor(Func<string, string, string, CancellationToken, Task<string>> completeJson)
 {
     public const string SystemPrompt =
         "Extract the component's specification from the datasheet text into the given JSON schema. " +

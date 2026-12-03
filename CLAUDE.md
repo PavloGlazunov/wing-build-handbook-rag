@@ -51,7 +51,7 @@ Opt-in integration tests (`SkippableFact`): `FPV_QDRANT_TEST=1` + running Qdrant
 Core, Infrastructure and one adapter project per embedding provider; Cli and Web are thin hosts over them.
 - `WingBuildHandbook.Core` — domain and orchestration. **No cloud SDKs** (Anthropic, Google, Qdrant): only local
   libraries (PdfPig, PDFtoImage, Markdig) and the abstractions `IEmbeddingGenerator` (Microsoft.Extensions.AI),
-  `IDocStore`, `ISpecExtractor`, `IPinoutExtractor`. Claude calls reach Core as delegates.
+  `IDocStore`. Claude calls reach Core as delegates (`SpecExtractor`, `PinoutExtractor`, `DiagramDescriber` take completer funcs).
 - `WingBuildHandbook.Embeddings.Vertex`, `WingBuildHandbook.Embeddings.Ollama` — embedding adapters: each is an
   `IEmbeddingGenerator` plus its options class, no DI code, references only Core (Vertex adds Google.Apis.Auth). A new
   provider is a new `Embeddings.<Name>` project, an `EmbeddingOptions` name and a case in `AddWingBuildHandbook`.

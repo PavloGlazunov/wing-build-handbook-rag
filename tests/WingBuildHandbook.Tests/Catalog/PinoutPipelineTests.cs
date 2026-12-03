@@ -16,21 +16,25 @@ public class PinoutPipelineTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private sealed class RecordingExtractor : IPinoutExtractor
+    /// <summary>Stands in for the Claude call behind <see cref="PinoutExtractor"/>; reads the id, name and text back out of its user message.</summary>
+    private sealed class RecordingExtractor
     {
         public List<(string Id, string Name, string Text)> Calls { get; } = [];
         public HashSet<string> FailFor { get; } = [];
 
-        public Task<Pinout> ExtractAsync(string componentId, string componentName, string text, CancellationToken ct)
+        public Task<string> CompleteAsync(string system, string user, CancellationToken ct)
         {
-            Calls.Add((componentId, componentName, text));
-            if (FailFor.Contains(componentId)) throw new InvalidDataException($"bad response for {componentId}");
-            return Task.FromResult(new Pinout(false, [new PinoutPad("TX1", PinFunction.UartTx, "UART1")]));
+            var lines = user.Split('\n', 3);
+            var id = lines[0]["Component id: ".Length..];
+            Calls.Add((id, lines[1]["Component name: ".Length..], lines[2]));
+            if (FailFor.Contains(id)) throw new InvalidDataException($"bad response for {id}");
+            return Task.FromResult("""{"pads":[{"label":"TX1","function":"UartTx","group":"UART1","voltageV":null,"note":""}]}""");
         }
     }
 
     private PinoutPipeline Pipeline() =>
-        new(_layout, new DiagramDescriber(_layout.CacheDir, (_, _) => throw new InvalidOperationException("vision must not be called")), _extractor);
+        new(_layout, new DiagramDescriber(_layout.CacheDir, (_, _) => throw new InvalidOperationException("vision must not be called")),
+            new PinoutExtractor(_extractor.CompleteAsync));
 
     private string CatalogFile(string id) => Path.Combine(_layout.CatalogDir, id + ".json");
 

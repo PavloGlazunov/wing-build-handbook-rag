@@ -34,20 +34,9 @@ public sealed class ChatSession
     /// <summary>Redraws while text streams in at most this often; a repaint per token would only burn the circuit.</summary>
     private static readonly long TextRedrawTicks = Stopwatch.Frequency / 12;
 
-    public ChatSession(
-        AdvisorTools tools, ClaudeOptions options, Func<MessageCreateParams, CancellationToken, Task<BetaMessage>> send, ILogger? logger = null,
-        UploadedDatasheetReader? reader = null)
-    {
-        _tools = tools;
-        _options = options;
-        _log = logger ?? NullLogger.Instance;
-        _reader = reader;
-        _agent = new AdvisorAgent(tools, options, send, OnToolCall, logger, OnRetry);
-    }
-
     /// <summary>
-    /// A session whose answers stream: the delegate gets a callback and calls it with each piece of text while the model
-    /// writes, see <see cref="PendingText"/>.
+    /// The answers stream: the delegate gets a callback and calls it with each piece of text while the model writes, see
+    /// <see cref="PendingText"/>. A delegate that never calls it makes a session without streaming.
     /// </summary>
     public ChatSession(
         AdvisorTools tools, ClaudeOptions options, Func<MessageCreateParams, Action<string>, CancellationToken, Task<BetaMessage>> send, ILogger? logger = null,

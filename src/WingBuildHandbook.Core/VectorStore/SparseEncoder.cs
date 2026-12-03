@@ -1,14 +1,7 @@
 ﻿namespace WingBuildHandbook.Core.VectorStore;
 
 /// <summary>A sparse vector: ascending term indices with their weights.</summary>
-public sealed record SparseTerms(uint[] Indices, float[] Values)
-{
-    // Records compare arrays by reference; compare by content so equal texts encode to equal vectors.
-    public bool Equals(SparseTerms? other) =>
-        other is not null && Indices.AsSpan().SequenceEqual(other.Indices) && Values.AsSpan().SequenceEqual(other.Values);
-
-    public override int GetHashCode() => HashCode.Combine(Indices.Length, Indices.FirstOrDefault(), Values.FirstOrDefault());
-}
+public sealed record SparseTerms(uint[] Indices, float[] Values);
 
 /// <summary>
 /// Turns text into a term-frequency sparse vector on the client; Qdrant applies IDF to the stored vectors

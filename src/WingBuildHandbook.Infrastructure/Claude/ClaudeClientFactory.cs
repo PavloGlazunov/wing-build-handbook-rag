@@ -38,22 +38,16 @@ public static class ClaudeClientFactory
                     throw new AdvisorConfigurationException(
                         "Claude on Vertex needs a GCP project. Set Gcp:ProjectId, or set Claude:Provider to Anthropic, Bedrock or Foundry.");
                 var vertexCredentials = new AnthropicVertexCredentials(options.Region, gcpProjectId);
-                return CreateFallbackHandler(options) is { } vertexFallback
-                    ? new AnthropicVertexClient(vertexCredentials) { Handlers = [vertexFallback] }
-                    : new AnthropicVertexClient(vertexCredentials);
+                return new AnthropicVertexClient(vertexCredentials) { Handlers = FallbackHandlers(options) };
             case ClaudeProvider.Bedrock:
                 var bedrockCredentials = ResolveBedrockCredentials(
                     bedrock ?? new(), Environment.GetEnvironmentVariable(BedrockTokenVariable), Environment.GetEnvironmentVariable(BedrockRegionVariable));
-                return CreateFallbackHandler(options) is { } bedrockFallback
-                    ? new AnthropicBedrockClient(bedrockCredentials) { Handlers = [bedrockFallback] }
-                    : new AnthropicBedrockClient(bedrockCredentials);
+                return new AnthropicBedrockClient(bedrockCredentials) { Handlers = FallbackHandlers(options) };
             case ClaudeProvider.Foundry:
                 var foundryCredentials = ResolveFoundryCredentials(
                     foundry ?? new(), Environment.GetEnvironmentVariable(FoundryKeyVariable), Environment.GetEnvironmentVariable(FoundryResourceVariable),
                     () => new DefaultAzureCredential());
-                return CreateFallbackHandler(options) is { } foundryFallback
-                    ? new AnthropicFoundryClient(foundryCredentials) { Handlers = [foundryFallback] }
-                    : new AnthropicFoundryClient(foundryCredentials);
+                return new AnthropicFoundryClient(foundryCredentials) { Handlers = FallbackHandlers(options) };
             default:
                 throw new AdvisorConfigurationException($"Claude:Provider '{options.Provider}' is not supported.");
         }
@@ -111,8 +105,6 @@ public static class ClaudeClientFactory
             : new AnthropicFoundryIdentityTokenCredentials(entra(), resource);
     }
 
-    private static IAnthropicBedrockCredentials? FromAwsChain() => AnthropicBedrockCredentialsHelper.FromEnv().AsTask().GetAwaiter().GetResult();
-
     private static string? FirstNonBlank(params string?[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
 
     /// <summary>How long the credentials read from the AWS chain are used before it is asked again.</summary>
@@ -159,6 +151,10 @@ public static class ClaudeClientFactory
         options.EffectiveFallbackModel is { } model
             ? new BetaRefusalFallbackHandler { Fallbacks = [new(model)] }
             : null;
+
+    /// <summary>The fallback handler as a list; an empty list leaves the SDK's HTTP pipeline as it is.</summary>
+    private static IReadOnlyList<DelegatingHandler> FallbackHandlers(ClaudeOptions options) =>
+        CreateFallbackHandler(options) is { } handler ? [handler] : [];
 
     public static string ResolveApiKey(string? environmentKey, string? configuredKey)
     {

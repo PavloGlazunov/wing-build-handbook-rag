@@ -1,4 +1,5 @@
 ﻿using FluentAssertions;
+using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Core.VectorStore;
 using WingBuildHandbook.Tests.Fakes;
@@ -14,7 +15,7 @@ public class IngestPipelineTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private IngestPipeline Pipeline(ISpecExtractor? extractor = null)
+    private IngestPipeline Pipeline(RecordingExtractor? extractor = null)
     {
         var layout = new DataLayout(_root);
         var describer = new DiagramDescriber(layout.CacheDir, (_, _) =>
@@ -22,7 +23,7 @@ public class IngestPipelineTests : IDisposable
             _visionCalls++;
             return Task.FromResult("PAD TX2 RX2 4V5");
         });
-        return new IngestPipeline(layout, new TextChunker(), describer, _embedder, _store, extractor);
+        return new IngestPipeline(layout, new TextChunker(), describer, _embedder, _store, extractor?.Extractor);
     }
 
     private static IngestOptions Options(string root, bool force = false) => new(root, force, VisionAll: false);
@@ -159,9 +160,10 @@ public class IngestPipelineTests : IDisposable
         s2.CatalogWritten.Should().Be(0);
         s3.CatalogWritten.Should().Be(1);
         extractor.Calls.Should().Be(2);
-        extractor.LastComponentId.Should().Be("matek-f405-wte");
-        extractor.LastText.Should().Contain("spec text");
-        File.ReadAllText(catalogFile).Should().Be("{\"id\":\"matek-f405-wte\"}");
+        extractor.LastUser.Should().StartWith("Component id: matek-f405-wte").And.Contain("spec text");
+        var written = CatalogJson.Deserialize(File.ReadAllText(catalogFile));
+        written.Id.Should().Be("matek-f405-wte");
+        written.Name.Should().Be("Extracted");
     }
 
     [Fact]
@@ -188,7 +190,7 @@ public class IngestPipelineTests : IDisposable
         await Pipeline(extractor).RunAsync(Options(_root), CancellationToken.None);
 
         extractor.Calls.Should().Be(1);
-        extractor.LastText.Should().Contain("PAD TX2 RX2 4V5");
+        extractor.LastUser.Should().Contain("PAD TX2 RX2 4V5");
         _visionCalls.Should().Be(2, "pages are described once and reused for extraction");
     }
 
@@ -205,19 +207,18 @@ public class IngestPipelineTests : IDisposable
         File.Exists(Path.Combine(_root, "catalog", "empty.json")).Should().BeFalse();
     }
 
-    private sealed class RecordingExtractor : ISpecExtractor
+    /// <summary>Stands in for the Claude call behind <see cref="SpecExtractor"/>; the user message carries the component id and text.</summary>
+    private sealed class RecordingExtractor
     {
         public int Calls;
-        public string? LastComponentId;
-        public string? LastText;
+        public string? LastUser;
 
-        public Task<string> ExtractJsonAsync(string componentId, string text, CancellationToken ct)
+        public SpecExtractor Extractor => new((_, user, _, _) =>
         {
             Calls++;
-            LastComponentId = componentId;
-            LastText = text;
-            return Task.FromResult($"{{\"id\":\"{componentId}\"}}");
-        }
+            LastUser = user;
+            return Task.FromResult("""{"name":"Extracted","type":"FlightController"}""");
+        });
     }
 
     [Fact]

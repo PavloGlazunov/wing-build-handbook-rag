@@ -18,7 +18,8 @@ public class SparseEncoderTests
         var a = SparseEncoder.Encode("TX5, rx5 | 4V5");
         var b = SparseEncoder.Encode("tx5 RX5 4v5");
 
-        a.Should().Be(b);
+        a.Indices.Should().Equal(b.Indices);
+        a.Values.Should().Equal(b.Values);
         a.Indices.Should().HaveCount(3);
     }
 

@@ -1,6 +1,6 @@
 # WingBuildHandbook
 
-[![ci](https://github.com/PavloGlazunov/FpvPlaneBuildAdvisor/actions/workflows/ci.yml/badge.svg)](https://github.com/PavloGlazunov/FpvPlaneBuildAdvisor/actions/workflows/ci.yml)
+[![ci](https://github.com/PavloGlazunov/wing-build-handbook-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/PavloGlazunov/wing-build-handbook-rag/actions/workflows/ci.yml)
 
 RAG-based engineering assistant for fixed-wing drone builds (airplanes and flying wings on iNav / ArduPlane).
 It answers three kinds of questions:
@@ -11,6 +11,12 @@ It answers three kinds of questions:
 
 Learning / portfolio project. It exists to exercise a complete RAG pipeline in .NET and to combine it with
 deterministic engineering checks, so the LLM explains and cites while code decides.
+
+![Web chat: a wiring question is answered with the tool calls, a pad table, a Mermaid diagram and cited manual pages](assets/chat-demo.gif)
+
+The web chat on one real question (Ukrainian): the tool calls as they run, then the wiring table and diagram from
+`plan_wiring`, notes from the manual with page citations, and the sources. Recorded before the planner learned to put the GPS on
+the pair the manual uses (UART5); the model caught that from the manual and said so.
 
 ## What it demonstrates
 
@@ -71,6 +77,9 @@ dotnet user-secrets set "Gcp:ProjectId" "<your-gcp-project>" --project src/WingB
 # 3. Corpus (file list in data/sources.md): put manufacturer manuals under data/datasheets/<component-folder>/ and guides under data/guides/.
 #    The folder name becomes the catalog id: "Matek F405 WTE" -> matek-f405-wte.
 #    Parts without a datasheet (batteries, motors, airframes) get a hand-written data/catalog/<id>.json.
+#    No vendor PDFs (they are not in git)? The 19-part catalog (6 with verified pinouts) and 3 own guides are, so the
+#    compatibility, estimator, propulsion and wiring tools, and `dotnet test`, work without them; `ingest` indexes the
+#    guides. For answers that cite a manual, put any PDF or .md manual of your own in data/datasheets/<Component Name>/.
 
 # 4. Build and test
 dotnet test
@@ -325,7 +334,6 @@ the datasheet and cited it); it now wires the compass to the I2C pads and puts t
 manual uses for GPS, instead of the lowest free UART.
 
 Cost of that answer on `claude-opus-5-5`: about $0.2 (a wiring answer is long; see `--debug` in `chat` for your own numbers).
-<!-- A terminal recording (GIF) of `chat` goes here. -->
 
 ## Wiring plans
 

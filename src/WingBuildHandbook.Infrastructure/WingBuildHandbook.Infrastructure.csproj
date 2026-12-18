@@ -4,6 +4,7 @@
     <ProjectReference Include="..\WingBuildHandbook.Core\WingBuildHandbook.Core.csproj" />
     <ProjectReference Include="..\WingBuildHandbook.Embeddings.Ollama\WingBuildHandbook.Embeddings.Ollama.csproj" />
     <ProjectReference Include="..\WingBuildHandbook.Embeddings.Vertex\WingBuildHandbook.Embeddings.Vertex.csproj" />
+    <ProjectReference Include="..\WingBuildHandbook.Rerank.Tei\WingBuildHandbook.Rerank.Tei.csproj" />
   </ItemGroup>
 
   <ItemGroup>

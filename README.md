@@ -173,7 +173,7 @@ Search queries are embedded once and remembered in `data/.cache/embeddings/`.
 dotnet run --project src/WingBuildHandbook.Cli -- ingest [--force-catalog] [--vision-all] [--force-embed]
 dotnet run --project src/WingBuildHandbook.Cli -- extract-pinouts [--component <id>] [--force]   # one Claude call per component without a pinout
 dotnet run --project src/WingBuildHandbook.Cli -- search "F405 UART pinout" --component matek-f405-wte --top 5 [--mode dense|hybrid]
-dotnet run --project src/WingBuildHandbook.Cli -- eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams]   # no Claude calls
+dotnet run --project src/WingBuildHandbook.Cli -- eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams] [--rerank] [--report run.md]   # no Claude calls; see EVALS.md
 dotnet run --project src/WingBuildHandbook.Cli -- chat [--debug]      # /reset, /sources, /quit; --debug: tokens, time, cost per turn, a log line per Claude round and tool call
 dotnet run --project src/WingBuildHandbook.Cli -- eval [eval/questions.jsonl] [--verbose]
 ```
@@ -376,25 +376,10 @@ flying-wing specifics (centre of gravity, elevons, one or two motors).
 
 ## Retrieval quality
 
-`eval-retrieval` scores search on [`eval/retrieval.jsonl`](eval/retrieval.jsonl): 10 questions, each in English and
-Ukrainian, with the relevant PDF pages labelled from page content. Embeddings only, no Claude calls, so a run costs
-cents. Corpus: 9 documents, 216 chunks, top 5.
-
-| Mode | recall@5 en | uk | all | MRR en | uk | all |
-|---|---|---|---|---|---|---|
-| dense (default) | 0.95 | 0.90 | 0.93 | 0.85 | 0.80 | 0.83 |
-| hybrid (dense + sparse, RRF) | 0.95 | 0.95 | 0.95 | 0.88 | 0.63 | 0.76 |
-| dense, diagrams excluded | 0.20 | 0.20 | 0.20 | 0.20 | 0.20 | 0.20 |
-| hybrid, diagrams excluded | 0.20 | 0.20 | 0.20 | 0.20 | 0.10 | 0.15 |
-
-- **Vision chunks carry the datasheet answers.** Without them only the 4 guide cases (0.20) are found; every
-  pinout question needs the transcribed diagram pages.
-- **Hybrid does not win, so `search_docs` stays dense.** Exact terms rescued three pad-name queries on the F405
-  (recall 0.50 to 1.00) but two others got worse, and Ukrainian queries lose rank: their words do not occur in
-  the English corpus, so the sparse side only adds noise to the fusion. Hybrid is available with `--mode hybrid` on
-  `search` and `eval-retrieval`.
-- **The set is small.** One case moves MRR by 0.05, so differences of about 0.03 are noise. Queries use the
-  component filter, which the agent also passes, so numbers are higher than for an unfiltered search.
+`eval-retrieval` scores search on [`eval/retrieval.jsonl`](eval/retrieval.jsonl): 140 cases (70 questions in English and
+Ukrainian) with the relevant PDF pages labelled from page content. Embeddings only, no Claude calls: $0 on local Ollama.
+On `bge-m3`, dense search finds 0.93 of the relevant pages in the top 5 (MRR 0.84); hybrid scores lower on Ukrainian
+queries, so `search_docs` stays dense. Baselines, labelling rules, slices and the experiment log are in [EVALS.md](EVALS.md).
 
 ## Known limitations
 
@@ -415,6 +400,7 @@ src/WingBuildHandbook.Domain/          rules and catalog model, no packages: Cat
 src/WingBuildHandbook.Core/            use cases and ports, no cloud SDKs: Agent (tools, AdvisorAgent, ChatSession), Ingest, Extraction, Eval, Usage
 src/WingBuildHandbook.Embeddings.Vertex/  embedding adapter: Vertex AI (gemini-embedding-001)
 src/WingBuildHandbook.Embeddings.Ollama/  embedding adapter: local Ollama (bge-m3)
+src/WingBuildHandbook.Rerank.Tei/      reranker adapter: local cross-encoder (bge-reranker-v2-m3 on text-embeddings-inference), opt-in
 src/WingBuildHandbook.Infrastructure/  Claude (tool loop, extractors, vision), Qdrant, DI registration (picks the embedding adapter)
 src/WingBuildHandbook.Cli/             ingest | search | chat | eval
 src/WingBuildHandbook.Web/             Blazor Server chat UI
@@ -422,4 +408,5 @@ tests/WingBuildHandbook.Tests
 data/                                datasheets/, guides/, catalog/ (.cache/ is git-ignored)
 podman/qdrant.ps1                    local Qdrant
 podman/ollama.ps1                    local Ollama with bge-m3 (optional)
+podman/rerank.ps1                    local reranker, text-embeddings-inference with bge-reranker-v2-m3 (optional)
 ```

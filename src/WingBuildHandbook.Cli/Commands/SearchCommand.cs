@@ -2,12 +2,14 @@
 using Microsoft.Extensions.DependencyInjection;
 using WingBuildHandbook.Core.Embeddings;
 using WingBuildHandbook.Core.Ingest;
+using WingBuildHandbook.Core.Rerank;
 using WingBuildHandbook.Core.VectorStore;
 using WingBuildHandbook.Infrastructure.Embeddings;
+using WingBuildHandbook.Rerank.Tei;
 
 namespace WingBuildHandbook.Cli.Commands;
 
-/// <summary>Debug retrieval: search "query" [--type datasheet|guide|diagram] [--component id] [--top N] [--mode dense|hybrid]</summary>
+/// <summary>Debug retrieval: search "query" [--type datasheet|guide|diagram] [--component id] [--top N] [--mode dense|hybrid] [--rerank]</summary>
 public static class SearchCommand
 {
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, CancellationToken ct)
@@ -15,7 +17,7 @@ public static class SearchCommand
         var query = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--"));
         if (query is null)
         {
-            Console.Error.WriteLine("usage: search \"<query>\" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid]");
+            Console.Error.WriteLine("usage: search \"<query>\" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid] [--rerank]");
             return 2;
         }
 
@@ -23,10 +25,14 @@ public static class SearchCommand
         var componentId = Option(args, "--component");
         var topK = int.TryParse(Option(args, "--top"), out var n) ? n : 5;
         var mode = Option(args, "--mode") is { } m ? Enum.Parse<SearchMode>(m, ignoreCase: true) : SearchMode.Dense;
+        var rerank = args.Contains("--rerank");
 
         Console.WriteLine($"embeddings: {services.GetRequiredService<EmbeddingInfo>()}");
         var vector = await services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>().EmbedQueryAsync(query, ct);
-        var hits = await services.GetRequiredService<IDocStore>().SearchAsync(new SearchQuery(vector, query, docType, componentId, topK, mode), ct);
+        // With --rerank the first stage returns more candidates; the cross-encoder reorders them and the top k is cut after.
+        var fetch = rerank ? Math.Max(topK, services.GetRequiredService<TeiOptions>().Candidates) : topK;
+        var hits = await services.GetRequiredService<IDocStore>().SearchAsync(new SearchQuery(vector, query, docType, componentId, fetch, mode), ct);
+        if (rerank) hits = (await services.GetRequiredService<IReranker>().RerankAsync(query, hits, ct)).Take(topK).ToList();
 
         foreach (var hit in hits)
         {

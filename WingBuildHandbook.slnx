@@ -6,6 +6,7 @@
     <Project Path="src/WingBuildHandbook.Embeddings.Ollama/WingBuildHandbook.Embeddings.Ollama.csproj" />
     <Project Path="src/WingBuildHandbook.Embeddings.Vertex/WingBuildHandbook.Embeddings.Vertex.csproj" />
     <Project Path="src/WingBuildHandbook.Infrastructure/WingBuildHandbook.Infrastructure.csproj" />
+    <Project Path="src/WingBuildHandbook.Rerank.Tei/WingBuildHandbook.Rerank.Tei.csproj" />
     <Project Path="src/WingBuildHandbook.Web/WingBuildHandbook.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">

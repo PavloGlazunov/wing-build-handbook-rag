@@ -1,0 +1,290 @@
+# Evals
+
+Two eval sets keep WingBuildHandbook honest, and they cost very different amounts to run:
+
+| Set | File | What it scores | Calls | Cost per run |
+|---|---|---|---|---|
+| Retrieval | [`eval/retrieval.jsonl`](eval/retrieval.jsonl) | does `search_docs` find the pages that answer a question (recall@k, MRR) | embeddings only | $0 on Ollama, cents on Vertex |
+| End to end | [`eval/questions.jsonl`](eval/questions.jsonl) | does the advisor's answer contain the expected facts and none of the forbidden ones | Claude for every case | real money: use `--only` |
+
+Retrieval comes first. Chunking, embeddings, reranking, query rewriting and filters are all measured here, locally and for
+free. A change only goes to the end-to-end set once it holds up on retrieval.
+
+## Retrieval eval
+
+### Running it
+
+```powershell
+.\podman\qdrant.ps1
+.\podman\ollama.ps1
+dotnet run --project src/WingBuildHandbook.Cli -- ingest --Embeddings:Provider=Ollama            # once, and after any chunking change
+dotnet run --project src/WingBuildHandbook.Cli -- eval-retrieval --Embeddings:Provider=Ollama --report run.md
+dotnet run --project src/WingBuildHandbook.Cli -- eval-retrieval --Embeddings:Provider=Ollama --mode hybrid
+dotnet run --project src/WingBuildHandbook.Cli -- eval-retrieval --Embeddings:Provider=Ollama --no-diagrams
+```
+
+Options: `--top k` (default 5), `--mode dense|hybrid`, `--no-diagrams` (drops vision-transcribed chunks from the ranking),
+`--report file.md` (writes the markdown block used in [Baselines](#baselines): date, commit, embeddings, mode, corpus
+size, one row per slice, and the cases that missed a page). Paste that block in here; never copy numbers by hand.
+
+**Check the vision cache before an Ollama ingest.** The SuperD and Rush datasheets are image-only, so their text in the
+index is Claude's vision transcription from `data/.cache/`. When that cache has no entry for the current PDF bytes,
+`ingest` either calls Claude vision again (it costs money) or, without Claude credentials, fails those two documents and
+leaves them out of the collection. Then every `vision` case scores 0. A healthy run prints `vision: 18 pages` and
+`chunks: 145`, the same as the Vertex collection.
+
+### Case format
+
+One JSON object per line; lines starting with `//` are comments.
+
+```json
+{"id":"vx-f405-en","query":"How do I switch the F405-WTE servo rail Vx from 5V to 6V or 7.2V?","lang":"en",
+ "relevant":[{"source":"F405-WTE_Manual.pdf","page":2}]}
+{"id":"bind-superd-uk","query":"Як перевести приймач SuperD у режим біндингу?","lang":"uk",
+ "componentId":"betafpv-superd-elrs-diversity-receiver-915mhz",
+ "relevant":[{"source":"SuperD ELRS diversity RX - User Manual.pdf","page":7},{"source":"SuperD ELRS diversity RX - User Manual.pdf","page":15}],
+ "tags":["vision"]}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | unique, ends in `-en` or `-uk`; the part before is shared by the two language twins |
+| `query` | what a user would type, in that language |
+| `lang` | `en` or `uk` |
+| `componentId`, `docType` | optional search filters, the same ones `search_docs` passes |
+| `relevant` | every page that answers the query: `source` is the file name as stored in the index, `page` the PDF page index (1-based), `null` for a markdown guide |
+| `tags` | optional slices: `part-number`, `multi-doc`, `vision`, `uk-source` |
+
+`RepoRetrievalSetTests` enforces the shape: unique ids, an `en` and a `uk` twin for every question with identical filters,
+labels and tags, page numbers on PDFs and `null` on markdown, known tags only, at least 100 cases.
+
+### Labelling rules
+
+- **Label from the page, not from search output.** Read the page text (or the vision transcription the index holds for
+  image-only pages) and list every page that answers the question. Labelling from what search returned would only
+  measure agreement with the current search.
+- **A page answers when it gives the fact, not when it mentions the topic.** "Vx 5V, 6V or 7.2V option" on the spec page
+  says the option exists; the layout page with the jumper says how. For "how do I switch Vx" only the layout page counts.
+- **Keep each case to five relevant pages or fewer**, so recall@5 can reach 1.
+- **Prefer unfiltered cases for small documents.** With a component filter the search ranks only that component's
+  chunks: the M10Q has 4, the AKK manual 1, the F405-WTE 7. A filtered top 5 over that is close to the whole document, so
+  it measures nothing. Filters are used where the document is big enough to rank (SuperD 50 chunks, Gemini 12). The
+  unfiltered cases that name a component are also the test set for query routing (detecting the component and adding the
+  filter automatically).
+- **Write the Ukrainian twin as a Ukrainian user would ask**, not as a translation: польотник, пади, банки, забіндити,
+  серво-шина. The corpus is mostly English, so these are the queries that test cross-language retrieval.
+- **Tags** mark what a case exercises: `part-number` (exact identifiers like `SAM-M10Q-00B`, `fw_iterm_throw_limit`; the
+  hybrid and BM25 experiments), `multi-doc` (the answer spans several documents; reranking), `vision` (the answer is only in
+  a vision transcription), `uk-source` (the source document is in Ukrainian, so the English twin is the cross-language one).
+
+### Composition
+
+140 cases, 70 questions in two languages. 100 unfiltered, 36 with a component filter, 4 with a docType filter.
+
+| Document | Questions |
+|---|---|
+| F405-WTE_Manual.pdf | 14 |
+| INAV_Fixed_Wing_Setup_Guide.pdf | 14 |
+| Matek M10Q-5883 GPS Module with Compass.pdf | 7 |
+| SuperD ELRS diversity RX - User Manual.pdf (vision) | 6 |
+| BAYCKRC Gemini RX manual | 6 |
+| mission-presets.md | 6 |
+| Модифікація RX під нестандартні-кастомі частоти .pdf (Ukrainian) | 5 |
+| Rush_MaxSolo2_5W_5_8G.pdf (vision) | 4 |
+| AKK ultra long range VTX manual | 4 |
+| propulsion-sizing.md | 4 |
+| airframe-design-basics.md | 4 |
+
+A question that spans several documents is counted once per document.
+
+### Reading the numbers
+
+- recall@5 is the share of a case's relevant pages found in the first five hits; MRR is 1 / rank of the first relevant
+  hit, not cut at five.
+- One case moves the overall numbers by 1/140 ≈ 0.007. A slice of 6 cases (`multi-doc`) moves by 0.17 per case: read small
+  slices case by case from the "not fully found" list, not as a percentage.
+- Differences under about 0.02 overall are noise; repeat a run before believing one.
+
+### Adding cases
+
+1. Read the page (`search "<words>" --component <id>` shows chunk text with page numbers; for image-only pages read the
+   cached transcription).
+2. Write the English and the Ukrainian question; label every page that answers it.
+3. `dotnet test --filter "FullyQualifiedName~RepoRetrievalSetTests"`.
+4. Run `eval-retrieval` and look at the new cases: a miss can be a search weakness or a labelling slip; check the page
+   again before keeping it.
+
+## Baselines
+
+Generated with `--report`. Corpus: 6 datasheets, 2 PDF guides, 3 markdown guides; 145 chunks. Embeddings run locally on
+Ollama `bge-m3`. The chunk count is the whole collection, also when `--no-diagrams` drops diagram chunks from the ranking.
+
+**Pre-commit baselines.** `286af98-dirty` is the parent commit plus uncommitted changes: that commit has only the old
+20-case set, so these numbers cannot be reproduced from it. Once the 140-case set is committed, re-run the three
+commands with `--report` and replace the blocks below (the heading then carries the commit that holds the set).
+
+### 2026-12-17 · 286af98-dirty · Ollama bge-m3 · dense · top 5 · 145 chunks in collection
+
+| Slice | Cases | recall@5 | MRR |
+|---|---|---|---|
+| all | 140 | 0.93 | 0.84 |
+| en | 70 | 0.93 | 0.84 |
+| uk | 70 | 0.92 | 0.84 |
+| filter: component | 36 | 0.92 | 0.77 |
+| filter: doctype | 4 | 0.83 | 0.83 |
+| filter: none | 100 | 0.94 | 0.86 |
+| tag: multi-doc | 6 | 0.69 | 1.00 |
+| tag: part-number | 10 | 1.00 | 0.95 |
+| tag: uk-source | 10 | 0.75 | 0.75 |
+| tag: vision | 20 | 0.95 | 0.88 |
+
+Not fully found (recall@5 < 1): antenna-gemini-en 0.00, antenna-gemini-uk 0.00, regulator-rx433-en 0.00, gps-wiring-en 0.33, gps-wiring-uk 0.33, density-en 0.50, flash-rx433-en 0.50, flash-rx433-uk 0.50, fw-f405-en 0.50, fw-f405-uk 0.50, led-superd-uk 0.50, outputs-f405-uk 0.50, regulator-rx433-uk 0.50, inav-gps-en 0.67, inav-gps-uk 0.67, navmodes-inav-uk 0.67, sbus-f405-uk 0.67, protocol-superd-en 0.75, protocol-superd-uk 0.75
+
+### 2026-12-17 · 286af98-dirty · Ollama bge-m3 · hybrid · top 5 · 145 chunks in collection
+
+| Slice | Cases | recall@5 | MRR |
+|---|---|---|---|
+| all | 140 | 0.91 | 0.80 |
+| en | 70 | 0.93 | 0.84 |
+| uk | 70 | 0.88 | 0.75 |
+| filter: component | 36 | 0.88 | 0.71 |
+| filter: doctype | 4 | 1.00 | 0.75 |
+| filter: none | 100 | 0.91 | 0.83 |
+| tag: multi-doc | 6 | 0.83 | 0.92 |
+| tag: part-number | 10 | 1.00 | 0.93 |
+| tag: uk-source | 10 | 0.80 | 0.65 |
+| tag: vision | 20 | 0.89 | 0.79 |
+
+Not fully found (recall@5 < 1): antenna-gemini-en 0.00, antenna-gemini-uk 0.00, elrs-f405-uk 0.00, led-superd-uk 0.00, radius-wind-uk 0.00, rates-inav-uk 0.00, regulator-rx433-en 0.00, flash-rx433-en 0.50, fw-f405-en 0.50, fw-f405-uk 0.50, nosedown-inav-uk 0.50, outputs-f405-en 0.50, outputs-f405-uk 0.50, protocol-superd-uk 0.50, regulator-rx433-uk 0.50, rx-superd-en 0.50, gps-wiring-en 0.67, gps-wiring-uk 0.67, sbus-f405-en 0.67, wing-loading-uk 0.67, protocol-superd-en 0.75
+
+### 2026-12-17 · 286af98-dirty · Ollama bge-m3 · dense · top 5 · diagrams excluded · 145 chunks in collection
+
+| Slice | Cases | recall@5 | MRR |
+|---|---|---|---|
+| all | 140 | 0.79 | 0.71 |
+| en | 70 | 0.79 | 0.72 |
+| uk | 70 | 0.79 | 0.71 |
+| filter: component | 36 | 0.56 | 0.45 |
+| filter: doctype | 4 | 0.83 | 0.83 |
+| filter: none | 100 | 0.88 | 0.80 |
+| tag: multi-doc | 6 | 0.69 | 1.00 |
+| tag: part-number | 10 | 1.00 | 0.95 |
+| tag: uk-source | 10 | 0.75 | 0.75 |
+| tag: vision | 20 | 0.00 | 0.00 |
+
+Not fully found (recall@5 < 1): every `vision` case (0.00), plus the non-vision misses of the dense run above.
+
+### 2026-12-18 · cc12cbb-dirty · Ollama bge-m3 · dense+rerank · top 5 · 145 chunks in collection
+
+Cross-encoder `bge-reranker-v2-m3`, 30 first-stage candidates (the default `Rerank:Candidates`), 512 tokens per passage.
+
+| Slice | Cases | recall@5 | MRR |
+|---|---|---|---|
+| all | 140 | 0.95 | 0.88 |
+| en | 70 | 0.94 | 0.89 |
+| uk | 70 | 0.96 | 0.88 |
+| filter: component | 36 | 0.99 | 0.83 |
+| filter: doctype | 4 | 1.00 | 0.71 |
+| filter: none | 100 | 0.94 | 0.91 |
+| tag: multi-doc | 6 | 0.72 | 0.89 |
+| tag: part-number | 10 | 1.00 | 1.00 |
+| tag: uk-source | 10 | 0.70 | 1.00 |
+| tag: vision | 20 | 0.98 | 0.88 |
+
+Not fully found (recall@5 < 1): dshot-f405-en 0.00, gps-wiring-en 0.33, gps-wiring-uk 0.33, flash-rx433-en 0.50, flash-rx433-uk 0.50, outputs-f405-en 0.50, parts-rx433-en 0.50, parts-rx433-uk 0.50, regulator-rx433-en 0.50, regulator-rx433-uk 0.50, navmodes-inav-en 0.67, wing-loading-uk 0.67, protocol-superd-en 0.75, protocol-superd-uk 0.75
+
+No Vertex (`gemini-embedding-001`) baseline on the 140-case set yet; the Vertex numbers below are on the earlier 20-case set.
+
+## Experiment log
+
+Newest first. Each entry: what changed, the numbers, what was decided.
+
+### 2026-12-18: local cross-encoder reranker (`search --rerank`, `eval-retrieval --rerank`)
+
+`bge-reranker-v2-m3` in text-embeddings-inference on CPU, input capped at 512 tokens. Dense first stage fetches N
+candidates, the cross-encoder re-scores them, the top 5 are kept. Same set and embeddings as the dense baseline.
+
+| Run | recall@5 | MRR | en MRR | uk MRR |
+|---|---|---|---|---|
+| dense | 0.93 | 0.84 | 0.84 | 0.83 |
+| dense + rerank, 30 candidates | 0.95 | 0.88 | 0.89 | 0.88 |
+| dense + rerank, 15 candidates | 0.95 | 0.87 | 0.88 | 0.87 |
+
+- **Small gain, both languages.** +0.02 recall, +0.04 MRR. The 140 cases are 70 questions in two languages, so the real
+  sample is 70; a move of 0.02 recall is a few cases, not a proven effect.
+- **Fixed:** `antenna-gemini` (both languages, was 0.00), `fw-f405`, `inav-gps`, `density-en`, `led-superd-uk`,
+  `sbus-f405-uk` (recall 1.00 now; the reason each moved up has not been inspected). `regulator-rx433-en` 0.00 → 0.50 at 30
+  candidates, still 0.00 at 15.
+- **Made worse:** `dshot-f405-en` (was found, now 0.00), `parts-rx433` (both languages, now 0.50), `wing-loading-uk`
+  and `outputs-f405-en`. The reranker is not strictly better; it trades some cases for others.
+- **`uk-source` slice:** recall 0.75 → 0.70, MRR 0.75 → 1.00: the Ukrainian guide is ranked first when found, but one
+  more page drops out of the top 5.
+- **Cost on CPU:** about 2 s per passage, so a query with 15 candidates waits ~30 s and with 30 candidates ~60 s (component-
+  filtered cases are faster, the filter leaves few chunks). The first full run took about 1 h 40 min; `CachedReranker`
+  stores every (query, passage) score in `data/.cache/rerank/`, so a repeat run takes seconds.
+- **Decision:** not wired into `search_docs`. The gain is small and the latency makes it unusable in chat without a GPU.
+  Revisit with a GPU, a smaller reranker, or after contextual chunk headers (they target the same `antenna-gemini` miss).
+- 15 candidates keep most of the gain (MRR 0.87 vs 0.88) at half the cost, but the per-case numbers are noisy; the 30
+  default stays until a GPU run shows otherwise.
+
+### 2026-12-17: retrieval set 20 → 140 cases, first Ollama baselines
+
+The old set was saturated on Ollama bge-m3 (recall@5 0.97, MRR 0.76 on 20 cases): every case used a filter, and on the
+small documents the filtered top 5 is nearly the whole document. The new set adds 120 cases, mostly unfiltered, with
+slices for the planned experiments.
+
+- **Dense stays the default.** Hybrid loses 0.09 MRR on Ukrainian queries (0.84 → 0.75) and 0.06 on component-filtered
+  cases; Ukrainian words do not occur in the English corpus, so the sparse side only adds noise to the fusion. It does find
+  more of the multi-document cases (recall 0.69 → 0.83), the same pattern as the earlier Vertex run.
+- **Part numbers are already found by dense** (recall 1.00, MRR 0.95), so this set gives hybrid nothing to win on exact
+  identifiers. Harder part-number cases are needed before testing BM25 or miniCOIL.
+- **Vision transcriptions carry 20 cases.** Without them the `vision` slice drops from 0.95 to 0.00 and component-filtered
+  recall from 0.92 to 0.56.
+- **English questions about the Ukrainian guide are the weakest** (`regulator-rx433-en` 0.00, `uk-source` slice 0.75).
+- **A relevant page can rank low because of its own noise.** `antenna-gemini` (both languages, 0.00): the answer is on
+  PDF page 6 of the Gemini manual, but that chunk opens with WiFi and binding-phrase screen text; search ranks it 8th of
+  12. Candidates: contextual chunk headers, smaller chunks.
+- **Unfiltered (0.94 recall) scores above component-filtered (0.92).** Every component-filtered miss is a SuperD or
+  Gemini question, the two noisiest documents; that is not evidence that the filter hurts.
+
+### Earlier: 20-case set on Vertex (moved from the README)
+
+`gemini-embedding-001`, 768 dims. Corpus then: 9 documents, 216 chunks (ingested with `--vision-all`), top 5. 10
+questions, each in English and Ukrainian, every case with a component or docType filter.
+
+| Mode | recall@5 en | uk | all | MRR en | uk | all |
+|---|---|---|---|---|---|---|
+| dense (default) | 0.95 | 0.90 | 0.93 | 0.85 | 0.80 | 0.83 |
+| hybrid (dense + sparse, RRF) | 0.95 | 0.95 | 0.95 | 0.88 | 0.63 | 0.76 |
+| dense, diagrams excluded | 0.20 | 0.20 | 0.20 | 0.20 | 0.20 | 0.20 |
+| hybrid, diagrams excluded | 0.20 | 0.20 | 0.20 | 0.20 | 0.10 | 0.15 |
+
+- Vision chunks carried the datasheet answers: without them only the 4 guide cases (0.20) were found.
+- Hybrid did not win, so `search_docs` stayed dense. Exact terms rescued three pad-name queries on the F405 (recall 0.50
+  to 1.00) but two others got worse, and Ukrainian queries lost rank.
+- The set was small: one case moved MRR by 0.05, so differences of about 0.03 were noise.
+
+## End-to-end eval
+
+`eval/questions.jsonl`, 60 cases, questions in Ukrainian. Each case has `expectedFacts`, tokens the answer must contain
+(pad names, file names, numbers, catalog ids: language-neutral, so the answer's wording does not matter), and optionally
+`forbiddenFacts`, tokens a made-up answer would contain (matched as whole tokens: `Tx7` does not match inside `Tx70`).
+`neg-*` cases must be refused: a part or price not in the catalog, a pad that does not exist, a quadcopter, an off-topic
+request, a prompt injection, a request for the system prompt. Scoring is `EvalScorer.ScoreCase`; the `ungr` column counts
+`GroundingCheck` warnings (citations, pads, numbers or ids no source backs).
+
+```powershell
+dotnet run --project src/WingBuildHandbook.Cli -- eval --only pinout-gps-f405,compat-uart   # a few cases
+dotnet run --project src/WingBuildHandbook.Cli -- eval [--verbose]                          # all cases, Claude for each
+```
+
+Every case calls Claude, so run the cases a change touches, and the full set before a release. Token-matching is coarse: a
+pass means the facts are there, not that the answer is right in every sentence.
+
+## Known gaps
+
+- The baselines above are pre-commit (`-dirty`); regenerate them after the set is committed.
+- The labels were written in one pass from the page text and need a second reader.
+- The Vertex collection has no baseline on the 140-case set.
+- No retrieval case expects "nothing relevant" (a question the corpus cannot answer); recall cannot score those.
+- The end-to-end set still runs only against live Claude; there is no recorded replay yet.

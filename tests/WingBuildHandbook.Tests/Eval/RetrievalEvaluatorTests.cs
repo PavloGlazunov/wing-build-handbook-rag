@@ -45,6 +45,42 @@ public class RetrievalEvaluatorTests
     }
 
     [Fact]
+    public async Task Aggregate_takes_the_cases_a_predicate_selects()
+    {
+        RetrievalCase[] cases =
+        [
+            new("a-en", "q", "en", "matek-f405-wte", null, [Gps], ["part-number"]),
+            new("b-en", "q", "en", null, null, [Gps]),
+        ];
+        var ranked = new Dictionary<string, PageRef[]> { ["a-en"] = [Gps], ["b-en"] = [Other] };
+
+        var summary = await RetrievalEvaluator.RunAsync(cases, (c, _) => Task.FromResult<IReadOnlyList<PageRef>>(ranked[c.Id]), k: 5, CancellationToken.None);
+
+        summary.Aggregate(c => c.Tags?.Contains("part-number") == true).Should().Be(new RetrievalAggregate(1, 1.0, 1.0));
+        summary.Aggregate(c => c.Scope == "none").Should().Be(new RetrievalAggregate(1, 0.0, 0.0));
+    }
+
+    [Theory]
+    [InlineData("matek-f405-wte", null, "component")]
+    [InlineData("matek-f405-wte", "datasheet", "component")]
+    [InlineData(null, "guide", "doctype")]
+    [InlineData(null, null, "none")]
+    public void Scope_names_the_filter_the_case_searches_with(string? componentId, string? docType, string scope) =>
+        new RetrievalCase("x", "q", "en", componentId, docType, [Gps]).Scope.Should().Be(scope);
+
+    [Fact]
+    public void Tags_are_read_from_jsonl_and_optional()
+    {
+        var cases = RetrievalCase.ParseJsonl("""
+            {"id":"a","query":"q","lang":"en","relevant":[{"source":"F405.pdf","page":3}],"tags":["vision"]}
+            {"id":"b","query":"q","lang":"uk","relevant":[{"source":"guide.md","page":null}]}
+            """);
+
+        cases[0].Tags.Should().Equal("vision");
+        cases[1].Tags.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Language_without_cases_aggregates_to_zero()
     {
         var summary = await RetrievalEvaluator.RunAsync([Case("a", "en")], (_, _) => Task.FromResult<IReadOnlyList<PageRef>>([Gps]), k: 5, CancellationToken.None);

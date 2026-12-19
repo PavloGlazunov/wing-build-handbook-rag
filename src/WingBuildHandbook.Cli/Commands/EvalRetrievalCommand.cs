@@ -1,17 +1,22 @@
-﻿using Microsoft.Extensions.AI;
+﻿using System.ComponentModel;
+using System.Diagnostics;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using WingBuildHandbook.Core.Embeddings;
 using WingBuildHandbook.Core.Eval;
 using WingBuildHandbook.Core.Ingest;
+using WingBuildHandbook.Core.Rerank;
 using WingBuildHandbook.Core.VectorStore;
 using WingBuildHandbook.Infrastructure.Embeddings;
+using WingBuildHandbook.Rerank.Tei;
 
 namespace WingBuildHandbook.Cli.Commands;
 
 /// <summary>
-/// eval-retrieval [path/to/retrieval.jsonl] [--top 5] [--mode dense|hybrid] [--no-diagrams] — measures how well search finds the labelled
-/// pages. Embeddings only: Claude is not called. --no-diagrams drops diagram chunks from the ranking, to show what
-/// the vision transcriptions add.
+/// eval-retrieval [path/to/retrieval.jsonl] [--top 5] [--mode dense|hybrid] [--no-diagrams] [--rerank] [--report file.md] — measures how
+/// well search finds the labelled pages. Embeddings only: Claude is not called. --no-diagrams drops diagram chunks from the
+/// ranking, to show what the vision transcriptions add. --rerank reorders the first-stage candidates with the local cross-encoder
+/// (.\podman\rerank.ps1). --report writes the run as the markdown block EVALS.md keeps.
 /// </summary>
 public static class EvalRetrievalCommand
 {
@@ -20,8 +25,8 @@ public static class EvalRetrievalCommand
 
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, CancellationToken ct)
     {
-        // The value after --top / --mode is not the file path.
-        var path = args.Skip(1).Where((a, i) => !a.StartsWith("--") && (i == 0 || args[i] is not ("--top" or "--mode")))
+        // The value after --top / --mode / --report is not the file path.
+        var path = args.Skip(1).Where((a, i) => !a.StartsWith("--") && (i == 0 || args[i] is not ("--top" or "--mode" or "--report")))
                        .FirstOrDefault() ?? Path.Combine("eval", "retrieval.jsonl");
         if (!File.Exists(path))
         {
@@ -29,35 +34,68 @@ public static class EvalRetrievalCommand
             return 2;
         }
 
+        // Checked before the run: a bad --report must not cost an embedding run first.
+        string? reportPath = null;
+        if (args.Contains("--report"))
+        {
+            reportPath = Option(args, "--report");
+            if (reportPath is null || reportPath.StartsWith("--"))
+            {
+                Console.Error.WriteLine("--report needs a file path, e.g. --report run.md");
+                return 2;
+            }
+            if (Path.GetDirectoryName(Path.GetFullPath(reportPath)) is { } reportDir) Directory.CreateDirectory(reportDir);
+        }
+
         var k = int.TryParse(Option(args, "--top"), out var n) ? n : 5;
         var noDiagrams = args.Contains("--no-diagrams");
+        var rerank = args.Contains("--rerank");
         var mode = Option(args, "--mode") is { } m ? Enum.Parse<SearchMode>(m, ignoreCase: true) : SearchMode.Dense;
         var cases = RetrievalCase.ParseJsonl(await File.ReadAllTextAsync(path, ct));
         var embedder = services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>();
         var store = services.GetRequiredService<IDocStore>();
+        var reranker = rerank ? services.GetRequiredService<IReranker>() : null;
+        var candidates = Math.Max(k, services.GetRequiredService<TeiOptions>().Candidates);
+
+        // The evaluator runs cases one after another, so a plain counter is enough. Progress goes to stderr: a reranked
+        // run takes an hour and prints nothing else until the end.
+        var done = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
 
         async Task<IReadOnlyList<PageRef>> Search(RetrievalCase c, CancellationToken token)
         {
+            var started = clock.Elapsed;
+            var ranked = await SearchCore(c, token);
+            Console.Error.WriteLine($"[{++done}/{cases.Count}] {c.Id} {(clock.Elapsed - started).TotalSeconds:0.0}s (elapsed {clock.Elapsed:hh\\:mm\\:ss})");
+            return ranked;
+        }
+
+        async Task<IReadOnlyList<PageRef>> SearchCore(RetrievalCase c, CancellationToken token)
+        {
             var vector = await embedder.EmbedQueryAsync(c.Query, token);
             DocType? docType = c.DocType is { } t ? Enum.Parse<DocType>(t, ignoreCase: true) : null;
-            var hits = await store.SearchAsync(new SearchQuery(vector, c.Query, docType, c.ComponentId, noDiagrams ? k * OverfetchFactor : k, mode), token);
+            // Reranking needs a wider first stage; diagrams are dropped before it so the cross-encoder only sees what is ranked.
+            var fetch = reranker is not null ? candidates : noDiagrams ? k * OverfetchFactor : k;
+            IReadOnlyList<SearchHit> hits = await store.SearchAsync(new SearchQuery(vector, c.Query, docType, c.ComponentId, fetch, mode), token);
+            hits = hits.Where(h => !noDiagrams || h.Chunk.DocType != DocType.Diagram).ToList();
+            if (reranker is not null) hits = await reranker.RerankAsync(c.Query, hits, token);
             return hits
-                .Where(h => !noDiagrams || h.Chunk.DocType != DocType.Diagram)
                 .Take(k)
                 .Select(h => new PageRef(h.Chunk.Source, h.Chunk.Page))
                 .ToList();
         }
 
+        var modeLabel = mode.ToString().ToLowerInvariant() + (rerank ? "+rerank" : "");
         var embeddings = services.GetRequiredService<EmbeddingInfo>();
         Console.WriteLine($"embeddings: {embeddings}");
         var summary = await RetrievalEvaluator.RunAsync(cases, Search, k, ct);
 
-        Console.WriteLine($"retrieval eval: {mode.ToString().ToLowerInvariant()}, top {k}{(noDiagrams ? ", diagrams excluded" : "")}, embeddings {embeddings.Provider} {embeddings.Model}");
-        Console.WriteLine($"{"id",-22} {"lang",-5} {"recall",-7} {"rr",-5} first hit");
+        Console.WriteLine($"retrieval eval: {modeLabel}, top {k}{(noDiagrams ? ", diagrams excluded" : "")}, embeddings {embeddings.Provider} {embeddings.Model}");
+        Console.WriteLine($"{"id",-28} {"lang",-5} {"recall",-7} {"rr",-5} first hit");
         foreach (var r in summary.Results)
         {
             var firstHit = r.Ranked.FirstOrDefault(h => r.Case.Relevant.Any(x => string.Equals(x.Source, h.Source, StringComparison.OrdinalIgnoreCase) && x.Page == h.Page));
-            Console.WriteLine($"{r.Case.Id,-22} {r.Case.Lang,-5} {r.Recall,-7:0.00} {r.ReciprocalRank,-5:0.00} {(firstHit is null ? "-" : $"{firstHit.Source} p.{firstHit.Page}")}");
+            Console.WriteLine($"{r.Case.Id,-28} {r.Case.Lang,-5} {r.Recall,-7:0.00} {r.ReciprocalRank,-5:0.00} {(firstHit is null ? "-" : $"{firstHit.Source} p.{firstHit.Page}")}");
         }
 
         Console.WriteLine();
@@ -68,7 +106,51 @@ public static class EvalRetrievalCommand
             Console.WriteLine($"{lang ?? "all",-6} {a.Count,-6} {a.MeanRecall,-9:0.00} {a.Mrr:0.00}");
         }
         Console.WriteLine($"embeddings: {embeddings}");
+
+        if (reportPath is not null)
+        {
+            var run = new RetrievalRunInfo(
+                DateOnly.FromDateTime(TimeProvider.System.GetLocalNow().DateTime), GitCommit(), $"{embeddings.Provider} {embeddings.Model}",
+                await store.CountAsync(ct), modeLabel, k, noDiagrams);
+            await File.WriteAllTextAsync(reportPath, RetrievalReport.Markdown(summary, run), ct);
+            Console.WriteLine($"report: {reportPath}");
+        }
         return 0;
+    }
+
+    /// <summary>
+    /// Short commit id, with -dirty when the working tree has changes (untracked files count: a new label set is one);
+    /// "unknown" outside a git checkout.
+    /// </summary>
+    private static string GitCommit()
+    {
+        var commit = Git("describe --always");
+        if (string.IsNullOrEmpty(commit)) return "unknown";
+        return string.IsNullOrEmpty(Git("status --porcelain")) ? commit : commit + "-dirty";
+    }
+
+    /// <summary>Runs git quietly (stderr is captured, not echoed); null when it fails or is not installed.</summary>
+    private static string? Git(string arguments)
+    {
+        try
+        {
+            using var git = Process.Start(new ProcessStartInfo("git", arguments)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            });
+            if (git is null) return null;
+            var stderr = git.StandardError.ReadToEndAsync();
+            var output = git.StandardOutput.ReadToEnd().Trim();
+            git.WaitForExit();
+            stderr.GetAwaiter().GetResult();
+            return git.ExitCode == 0 ? output : null;
+        }
+        catch (Win32Exception)
+        {
+            return null; // git is not installed
+        }
     }
 
     private static string? Option(string[] args, string name)

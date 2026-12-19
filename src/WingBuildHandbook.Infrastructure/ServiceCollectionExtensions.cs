@@ -8,6 +8,7 @@ using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Embeddings;
 using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
+using WingBuildHandbook.Core.Rerank;
 using WingBuildHandbook.Core.VectorStore;
 using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Embeddings.Ollama;
@@ -15,6 +16,7 @@ using WingBuildHandbook.Embeddings.Vertex;
 using WingBuildHandbook.Infrastructure.Claude;
 using WingBuildHandbook.Infrastructure.Embeddings;
 using WingBuildHandbook.Infrastructure.VectorStore;
+using WingBuildHandbook.Rerank.Tei;
 
 namespace WingBuildHandbook.Infrastructure;
 
@@ -30,6 +32,9 @@ public static class ServiceCollectionExtensions
 
     /// <summary>Name of the <see cref="IHttpClientFactory"/> client used for Ollama embedding calls.</summary>
     public const string OllamaHttpClient = "ollama";
+
+    /// <summary>Name of the <see cref="IHttpClientFactory"/> client used for the local reranker.</summary>
+    public const string RerankHttpClient = "rerank";
 
     public static IServiceCollection AddWingBuildHandbook(this IServiceCollection services, IConfiguration config)
     {
@@ -76,6 +81,17 @@ public static class ServiceCollectionExtensions
                 : new VertexEmbeddingGenerator(() => factory.CreateClient(VertexHttpClient), sp.GetRequiredService<VertexOptions>(), GoogleAccessToken.FromAdc(),
                     logger: sp.GetRequiredService<ILoggerFactory>().CreateLogger<VertexEmbeddingGenerator>());
             return new QueryEmbeddingCache(generator, cacheDir, $"{info.Provider.ToLowerInvariant()}|{info.Model}|{info.Dimensions}");
+        });
+        // The reranker is only called where a command or tool asks for it (--rerank); nothing here touches the network.
+        services.AddSingleton(config.GetSection("Rerank").Get<TeiOptions>() ?? new TeiOptions());
+        // A cross-encoder on a CPU needs tens of seconds for 30 long chunks, so the default 100 s timeout is too tight.
+        services.AddHttpClient(RerankHttpClient, client => client.Timeout = TimeSpan.FromMinutes(10));
+        services.AddSingleton<IReranker>(sp =>
+        {
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            var tei = new TeiReranker(() => factory.CreateClient(RerankHttpClient), sp.GetRequiredService<TeiOptions>());
+            // Scores are remembered on disk, keyed by what the server runs (model, input length): see CachedReranker.
+            return new CachedReranker(tei, Path.Combine(sp.GetRequiredService<DataLayout>().CacheDir, "rerank"), tei.IdentityAsync);
         });
         services.AddSingleton<IDocStore>(sp => new QdrantDocStore(sp.GetRequiredService<QdrantOptions>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger<QdrantDocStore>()));

@@ -22,23 +22,24 @@ dotnet test --filter "FullyQualifiedName~WiringPlannerTests.MethodName"
 
 .\podman\qdrant.ps1                                             # local Qdrant (gRPC 6334)
 .\podman\ollama.ps1 [-Gpu] [-Model bge-m3]                      # optional local embeddings, Ollama on 11434
+.\podman\rerank.ps1 [-Model BAAI/bge-reranker-v2-m3] [-Port 8089]  # optional local cross-encoder (text-embeddings-inference, CPU)
 dotnet run --project src/WingBuildHandbook.Cli -- <command>       # no args = usage
 dotnet run --project src/WingBuildHandbook.Web                    # Blazor chat, http://localhost:5099
 ```
 
 CLI commands: `ingest [--force-catalog] [--vision-all] [--force-embed]`, `extract-pinouts [--component <id>] [--force]`,
-`search "<q>" [--component <id>] [--type ...] [--top 5] [--mode dense|hybrid]`, `chat [--debug]`,
-`eval [--only id1,id2] [--verbose]`, `eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams]`.
+`search "<q>" [--component <id>] [--type ...] [--top 5] [--mode dense|hybrid] [--rerank]`, `chat [--debug]`,
+`eval [--only id1,id2] [--verbose]`, `eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams] [--rerank] [--report f.md]`.
 
 Cost awareness: `ingest` (vision on first run), `extract-pinouts`, `chat`, `eval` call Claude and cost money — use
 `eval --only <ids>` for targeted runs. `search` and `eval-retrieval` use embeddings only. Unit tests call nothing external.
 
 Opt-in integration tests (`SkippableFact`): `FPV_QDRANT_TEST=1` + running Qdrant; `FPV_VERTEX_TEST=1` +
-`FPV_GCP_PROJECT` + ADC (`gcloud auth application-default login`); `FPV_OLLAMA_TEST=1` + the Ollama container with bge-m3.
+`FPV_GCP_PROJECT` + ADC (`gcloud auth application-default login`); `FPV_OLLAMA_TEST=1` + the Ollama container with bge-m3; `FPV_RERANK_TEST=1` + `.\podman\rerank.ps1`.
 
 ## Configuration
 
-`src/WingBuildHandbook.Cli/appsettings.json` + user secrets + env vars (CLI also accepts `--Gcp:*`, `--Embeddings:*`, `--Ollama:*`, `--Bedrock:*`, `--Foundry:*`, `--Qdrant:*`,
+`src/WingBuildHandbook.Cli/appsettings.json` + user secrets + env vars (CLI also accepts `--Gcp:*`, `--Embeddings:*`, `--Ollama:*`, `--Bedrock:*`, `--Foundry:*`, `--Rerank:*`, `--Qdrant:*`,
 `--Claude:*`, `--Data:*` args). Web reads the same user secrets. Sections: `Embeddings` (`Provider` = `Vertex` default or
 `Ollama`), `Gcp` (Vertex embeddings, `gemini-embedding-001`, 768 dims), `Ollama` (local `bge-m3`, 1024 dims, its own
 `Collection` `fpv_docs_bge_m3`; `Dimensions` is checked on every response), `Qdrant` (collection `fpv_docs_v2` for Vertex;
@@ -58,10 +59,14 @@ References point inward: hosts → Infrastructure → adapters → Core → Doma
   `IDocStore`, `IModelConversation` (the model loop, one level above provider messages). Claude calls reach Core as delegates
   (`SpecExtractor`, `PinoutExtractor`, `DiagramDescriber` take completer funcs). Folders: `Agent` (tools, `AdvisorAgent`, `ChatSession`),
   `Ingest`, `Extraction` (spec and pinout extraction, their JSON schemas, `ExtractionCheck`), `Catalog` (`CatalogStore`, the JSON file
-  loader), `Embeddings`, `VectorStore`, `Eval`, `Rendering`, `Usage`.
+  loader), `Embeddings`, `VectorStore`, `Rerank` (`IReranker` port, `RerankAsync` over first-stage hits), `Eval`, `Rendering`, `Usage`.
 - `WingBuildHandbook.Embeddings.Vertex`, `WingBuildHandbook.Embeddings.Ollama` — embedding adapters: each is an
   `IEmbeddingGenerator` plus its options class, no DI code, references only Core (Vertex adds Google.Apis.Auth). A new
   provider is a new `Embeddings.<Name>` project, an `EmbeddingOptions` name and a case in `AddWingBuildHandbook`.
+- `WingBuildHandbook.Rerank.Tei` — the `IReranker` adapter: `POST /rerank` to a local text-embeddings-inference container
+  (bge-reranker-v2-m3, `.\podman\rerank.ps1`), options section `Rerank` (`Endpoint`, `Candidates` = first-stage hits to rerank, `BatchSize`).
+  Opt-in: only `search --rerank` and `eval-retrieval --rerank` call it; `search_docs` in the agent does not yet (wire it in only
+  after EVALS.md shows a gain).
 - `WingBuildHandbook.Infrastructure` — implementations: `Claude/` (`ClaudeConversation` = the tool loop over the Anthropic SDK,
   `ClaudeAdvisor` = the factory hosts call to get an `AdvisorAgent` or `ChatSession`, client factory,
   `ClaudeCompleters` for the extractors and vision), `Embeddings/EmbeddingOptions` (provider choice), `VectorStore/`
@@ -154,7 +159,9 @@ every beta feature the agent uses (strict tools, effort, top-level `cache_contro
 disk (`QueryEmbeddingCache`, `data/.cache/embeddings/`); Qdrant calls retry on transient gRPC errors (`QdrantRetry`).
 
 **Eval**: `eval/questions.jsonl` (end-to-end, `expectedFacts` are language-neutral tokens like pad names and file
-names, `forbiddenFacts` are tokens a made-up answer would contain; `neg-*` cases must be refused (including `neg-offtopic`, `neg-injection`, `neg-prompt-leak`); scored by `EvalScorer.ScoreCase`); `eval/retrieval.jsonl` (recall@k, MRR, labelled PDF pages, en + uk pairs).
+names, `forbiddenFacts` are tokens a made-up answer would contain; `neg-*` cases must be refused (including `neg-offtopic`, `neg-injection`, `neg-prompt-leak`); scored by `EvalScorer.ScoreCase`); `eval/retrieval.jsonl` (recall@k, MRR, labelled PDF pages, en + uk twins, optional `tags` slices; `RepoRetrievalSetTests` checks its shape;
+`eval-retrieval --report f.md` writes the baseline block). Labelling rules, baselines and the experiment log live in `EVALS.md`; paste
+new baselines there from `--report`, never by hand.
 
 ## Tests tied to repo data
 

@@ -16,10 +16,10 @@ if (command is null or "--help" or "-h")
 
           ingest [--force-catalog] [--vision-all] [--force-embed]  index data/ into Qdrant (unchanged documents are skipped), extract catalog JSON
           extract-pinouts [--component <id>] [--force]  add pads to catalog files from the cached datasheet transcriptions
-          search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid]
+          search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid] [--rerank]
           chat                                      interactive advisor
           eval [--only id1,id2]                     run eval/questions.jsonl (all cases, or just the named ones to save money)
-          eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams]  recall@k and MRR of search on eval/retrieval.jsonl (no Claude calls)
+          eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams] [--rerank] [--report f.md]  recall@k and MRR of search on eval/retrieval.jsonl (no Claude calls)
 
         Configuration: src/WingBuildHandbook.Cli/appsettings.json, user secrets, environment variables.
         Embeddings: Embeddings:Provider = Vertex (default) or Ollama (local bge-m3, start it with .\podman\ollama.ps1). Each provider has its own Qdrant collection.

@@ -144,3 +144,15 @@
 {"id":"pn-iterm-uk","query":"Яке значення fw_iterm_throw_limit за замовчуванням і коли ставити 300?","lang":"uk","relevant":[{"source":"INAV_Fixed_Wing_Setup_Guide.pdf","page":11}],"tags":["part-number"]}
 {"id":"pn-esp8285-en","query":"ESP8285 ERx and ETx pads: which UART do I bridge them to?","lang":"en","relevant":[{"source":"F405-WTE_Manual.pdf","page":4}],"tags":["part-number"]}
 {"id":"pn-esp8285-uk","query":"Контакти ERx і ETx від ESP8285: з яким UART їх з'єднати?","lang":"uk","relevant":[{"source":"F405-WTE_Manual.pdf","page":4}],"tags":["part-number"]}
+{"id":"pn-galileo-en","query":"How do I turn on Galileo with set gps_ublox_use_galileo in the CLI?","lang":"en","relevant":[{"source":"INAV_Fixed_Wing_Setup_Guide.pdf","page":12}],"tags":["part-number"]}
+{"id":"pn-galileo-uk","query":"Як увімкнути Galileo командою set gps_ublox_use_galileo у вкладці CLI?","lang":"uk","relevant":[{"source":"INAV_Fixed_Wing_Setup_Guide.pdf","page":12}],"tags":["part-number"]}
+{"id":"pn-dlvr-en","query":"DLVR-L10D digital airspeed sensor: which ARSPD parameters do I set?","lang":"en","relevant":[{"source":"F405-WTE_Manual.pdf","page":5}],"tags":["part-number"]}
+{"id":"pn-dlvr-uk","query":"Цифровий датчик швидкості DLVR-L10D: які параметри ARSPD виставляти?","lang":"uk","relevant":[{"source":"F405-WTE_Manual.pdf","page":5}],"tags":["part-number"]}
+{"id":"pn-sm06b-en","query":"SM06B-GHS-TB connector pitch on the M10Q GPS module","lang":"en","relevant":[{"source":"Matek M10Q-5883 GPS Module with Compass.pdf","page":3}],"tags":["part-number"]}
+{"id":"pn-sm06b-uk","query":"Роз'єм SM06B-GHS-TB на GPS-модулі M10Q: який крок виводів?","lang":"uk","relevant":[{"source":"Matek M10Q-5883 GPS Module with Compass.pdf","page":3}],"tags":["part-number"]}
+{"id":"pn-icm42688-en","query":"ICM42688-P IMU with SPL06-001 barometer and AT7456E OSD on a Matek F405 board","lang":"en","relevant":[{"source":"F405-WTE_Manual.pdf","page":1}],"tags":["part-number"]}
+{"id":"pn-icm42688-uk","query":"Гіроскоп ICM42688-P, барометр SPL06-001 і OSD AT7456E на польотнику Matek F405","lang":"uk","relevant":[{"source":"F405-WTE_Manual.pdf","page":1}],"tags":["part-number"]}
+{"id":"pn-ntf-led-en","query":"NTF_LED_TYPES with SERVO12_FUNCTION 120 for a neopixel LED pad","lang":"en","relevant":[{"source":"F405-WTE_Manual.pdf","page":5}],"tags":["part-number"]}
+{"id":"pn-ntf-led-uk","query":"NTF_LED_TYPES разом із SERVO12_FUNCTION 120 для неопіксель-світлодіодів","lang":"uk","relevant":[{"source":"F405-WTE_Manual.pdf","page":5}],"tags":["part-number"]}
+{"id":"pn-max-m10s-en","query":"MAX-M10S has no built-in flash: do settings survive when the GNSS power is off?","lang":"en","relevant":[{"source":"Matek M10Q-5883 GPS Module with Compass.pdf","page":4}],"tags":["part-number"]}
+{"id":"pn-max-m10s-uk","query":"MAX-M10S без вбудованої флеш-пам'яті: чи зберігаються налаштування після вимкнення живлення GNSS?","lang":"uk","relevant":[{"source":"Matek M10Q-5883 GPS Module with Compass.pdf","page":4}],"tags":["part-number"]}

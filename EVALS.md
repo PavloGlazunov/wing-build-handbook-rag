@@ -79,13 +79,13 @@ labels and tags, page numbers on PDFs and `null` on markdown, known tags only, a
 
 ### Composition
 
-140 cases, 70 questions in two languages. 100 unfiltered, 36 with a component filter, 4 with a docType filter.
+152 cases, 76 questions in two languages. 112 unfiltered, 36 with a component filter, 4 with a docType filter.
 
 | Document | Questions |
 |---|---|
-| F405-WTE_Manual.pdf | 14 |
-| INAV_Fixed_Wing_Setup_Guide.pdf | 14 |
-| Matek M10Q-5883 GPS Module with Compass.pdf | 7 |
+| F405-WTE_Manual.pdf | 17 |
+| INAV_Fixed_Wing_Setup_Guide.pdf | 15 |
+| Matek M10Q-5883 GPS Module with Compass.pdf | 9 |
 | SuperD ELRS diversity RX - User Manual.pdf (vision) | 6 |
 | BAYCKRC Gemini RX manual | 6 |
 | mission-presets.md | 6 |
@@ -193,11 +193,135 @@ Cross-encoder `bge-reranker-v2-m3`, 30 first-stage candidates (the default `Rera
 
 Not fully found (recall@5 < 1): dshot-f405-en 0.00, gps-wiring-en 0.33, gps-wiring-uk 0.33, flash-rx433-en 0.50, flash-rx433-uk 0.50, outputs-f405-en 0.50, parts-rx433-en 0.50, parts-rx433-uk 0.50, regulator-rx433-en 0.50, regulator-rx433-uk 0.50, navmodes-inav-en 0.67, wing-loading-uk 0.67, protocol-superd-en 0.75, protocol-superd-uk 0.75
 
+### 2026-12-19 · a22fb02-dirty · Ollama bge-m3 · dense · top 5 · long chunk header (component, source, page, section) · 145 chunks in collection
+
+Same set and corpus as the first dense block. Superseded by the short header below.
+
+| Slice | Cases | recall@5 | MRR |
+|---|---|---|---|
+| all | 140 | 0.96 | 0.90 |
+| en | 70 | 0.94 | 0.89 |
+| uk | 70 | 0.98 | 0.91 |
+| filter: component | 36 | 0.97 | 0.85 |
+| filter: doctype | 4 | 1.00 | 1.00 |
+| filter: none | 100 | 0.95 | 0.91 |
+| tag: multi-doc | 6 | 0.78 | 1.00 |
+| tag: part-number | 10 | 0.90 | 0.78 |
+| tag: uk-source | 10 | 0.75 | 0.78 |
+| tag: vision | 20 | 1.00 | 0.93 |
+
+Not fully found (recall@5 < 1): antenna-gemini-en 0.00, pn-esp8285-en 0.00, regulator-rx433-en 0.00, gps-wiring-en 0.33, gps-wiring-uk 0.33, flash-rx433-en 0.50, flash-rx433-uk 0.50, regulator-rx433-uk 0.50
+
+### 2026-12-19 · a22fb02-dirty · Ollama bge-m3 · dense · top 5 · short chunk header (component, section) · 145 chunks in collection
+
+Same set and corpus; every chunk is embedded with `Component:` and `Section:` lines only. This is the kept configuration.
+
+| Slice | Cases | recall@5 | MRR |
+|---|---|---|---|
+| all | 140 | 0.95 | 0.91 |
+| en | 70 | 0.95 | 0.89 |
+| uk | 70 | 0.95 | 0.93 |
+| filter: component | 36 | 0.94 | 0.85 |
+| filter: doctype | 4 | 0.83 | 1.00 |
+| filter: none | 100 | 0.96 | 0.93 |
+| tag: multi-doc | 6 | 0.78 | 1.00 |
+| tag: part-number | 10 | 1.00 | 0.88 |
+| tag: uk-source | 10 | 0.75 | 0.80 |
+| tag: vision | 20 | 0.99 | 0.95 |
+
+Not fully found (recall@5 < 1): antenna-gemini-en 0.00, antenna-gemini-uk 0.00, regulator-rx433-en 0.00, gps-wiring-en 0.33, gps-wiring-uk 0.33, flash-rx433-en 0.50, flash-rx433-uk 0.50, regulator-rx433-uk 0.50, inav-gps-en 0.67, inav-gps-uk 0.67, navmodes-inav-uk 0.67, protocol-superd-uk 0.75
+
+**152-case set.** Twelve `part-number` cases were added on 2026-12-19 (see the experiment log); the blocks above are on the 140-case set. These two are the current dense and hybrid baselines: structural chunking, short chunk header, hybrid with whole-identifier sparse terms.
+
+### 2026-12-19 · a22fb02-dirty · Ollama bge-m3 · dense · top 5 · 152-case set, short chunk header · 145 chunks in collection
+
+| Slice | Cases | recall@5 | MRR |
+|---|---|---|---|
+| all | 152 | 0.94 | 0.89 |
+| en | 76 | 0.93 | 0.87 |
+| uk | 76 | 0.95 | 0.92 |
+| filter: component | 36 | 0.94 | 0.85 |
+| filter: doctype | 4 | 0.83 | 1.00 |
+| filter: none | 112 | 0.94 | 0.91 |
+| tag: multi-doc | 6 | 0.78 | 1.00 |
+| tag: part-number | 22 | 0.91 | 0.79 |
+| tag: uk-source | 10 | 0.75 | 0.80 |
+| tag: vision | 20 | 0.99 | 0.95 |
+
+Not fully found (recall@5 < 1): antenna-gemini-en 0.00, antenna-gemini-uk 0.00, pn-dlvr-en 0.00, pn-ntf-led-en 0.00, regulator-rx433-en 0.00, gps-wiring-en 0.33, gps-wiring-uk 0.33, flash-rx433-en 0.50, flash-rx433-uk 0.50, regulator-rx433-uk 0.50, inav-gps-en 0.67, inav-gps-uk 0.67, navmodes-inav-uk 0.67, protocol-superd-uk 0.75
+
+### 2026-12-19 · a22fb02-dirty · Ollama bge-m3 · hybrid · top 5 · 152-case set, whole-identifier sparse terms · 145 chunks in collection
+
+| Slice | Cases | recall@5 | MRR |
+|---|---|---|---|
+| all | 152 | 0.93 | 0.88 |
+| en | 76 | 0.94 | 0.90 |
+| uk | 76 | 0.93 | 0.86 |
+| filter: component | 36 | 0.91 | 0.81 |
+| filter: doctype | 4 | 1.00 | 1.00 |
+| filter: none | 112 | 0.94 | 0.90 |
+| tag: multi-doc | 6 | 0.78 | 0.92 |
+| tag: part-number | 22 | 1.00 | 1.00 |
+| tag: uk-source | 10 | 0.75 | 0.73 |
+| tag: vision | 20 | 0.94 | 0.93 |
+
+Not fully found (recall@5 < 1): antenna-gemini-en 0.00, antenna-gemini-uk 0.00, rates-inav-uk 0.00, regulator-rx433-en 0.00, wing-loading-uk 0.33, flash-rx433-en 0.50, fw-f405-en 0.50, fw-f405-uk 0.50, led-superd-uk 0.50, nosedown-inav-uk 0.50, outputs-f405-en 0.50, parts-rx433-en 0.50, protocol-superd-uk 0.50, regulator-rx433-uk 0.50, gps-wiring-en 0.67, gps-wiring-uk 0.67, sbus-f405-en 0.67, protocol-superd-en 0.75
+
 No Vertex (`gemini-embedding-001`) baseline on the 140-case set yet; the Vertex numbers below are on the earlier 20-case set.
 
 ## Experiment log
 
 Newest first. Each entry: what changed, the numbers, what was decided.
+
+### 2026-12-19: whole-identifier terms in hybrid
+
+Measured on the 152-case set (140 + 12 harder `part-number` cases: `gps_ublox_use_galileo`, `DLVR-L10D`, `SM06B-GHS-TB`,
+`ICM42688-P`, `NTF_LED_TYPES`, `MAX-M10S`, each labelled from the page). Ollama `bge-m3`, short chunk header, top 5.
+
+`SparseEncoder` now emits a hyphen- or underscore-joined chain (and a `.` between
+digits) as one extra term, next to its parts: `SAM-M10Q-00B` gives `sam`, `m10q`, `00b` and `sam-m10q-00b`; `fw_iterm_throw_limit`
+and `2.4` stay whole. An existing index keeps the old sparse vectors until `ingest --force-embed`.
+
+| Run | recall@5 | MRR | en MRR | uk MRR | part-number recall / MRR | uk-source MRR |
+|---|---|---|---|---|---|---|
+| dense | 0.94 | 0.89 | 0.87 | 0.92 | 0.91 / 0.79 | 0.80 |
+| hybrid, parts only (before) | 0.93 | 0.86 | 0.88 | 0.84 | 1.00 / 0.95 | 0.63 |
+| hybrid, whole terms | 0.93 | 0.88 | 0.90 | 0.86 | 1.00 / 1.00 | 0.73 |
+
+- **Part-number MRR 0.95 → 1.00**, the whole slice found. The 12 new cases are what dense misses (`pn-dlvr-en` and
+  `pn-ntf-led-en` at 0.00); hybrid finds them with or without the change.
+- **The overall gain (0.86 → 0.88 MRR) is mostly noise.** The same hybrid configuration scored 0.87 on a first run and 0.88
+  on a repeat after re-ingest (CPU embeddings are not bit-identical), so ±0.01 is the floor. The `part-number` and
+  `uk-source` slices moved more than that, but `uk-source` is 10 cases.
+- **Dense is still ahead on Ukrainian queries** (MRR 0.92 vs 0.86) and overall by 0.01; hybrid is ahead on English (0.90 vs
+  0.87) and on identifier cases. **Decision:** `search_docs` stays dense. The result points at routing, not replacing: fuse
+  only when the query holds an identifier (a token with a digit and a joiner, or a known part number). Not built.
+
+### 2026-12-19: contextual chunk headers (deterministic)
+
+Each chunk is embedded as `Component: <id>` / `Section: <heading path>` + blank line + text (`Core/Ingest/ChunkHeader`;
+lines are left out when empty, so a guide chunk without headings is embedded as is). Stored and cited text is unchanged. The heading path comes from the markdown headings
+`TextChunker` already splits on (vision transcriptions, md guides), reset on every page. The content hash covers the header,
+so a plain `ingest` re-embeds after a header change.
+
+| Run | recall@5 | MRR | en MRR | uk MRR | part-number recall / MRR |
+|---|---|---|---|---|---|
+| dense, no header | 0.93 | 0.84 | 0.84 | 0.83 | 1.00 / 0.95 |
+| dense, long header (+ `Source`, page) | 0.96 | 0.90 | 0.89 | 0.91 | 0.90 / 0.78 |
+| dense, short header (component, section) | 0.95 | 0.91 | 0.89 | 0.93 | 1.00 / 0.88 |
+
+- **Gain on the whole set (short header):** +0.02 recall, +0.07 MRR, mostly on component-filtered and vision cases (recall
+  0.95 → 0.99 on `vision`). Same caveat as before: 70 real questions, so 0.03 is a few cases.
+- **Dropping `Source` fixed the part-number regression:** recall back to 1.00, MRR 0.78 → 0.88 (still under 0.95 without
+  a header). The file name and page were the shared words that diluted the exact identifier. Overall recall is 0.01 lower
+  than the long header, MRR 0.01 higher, `uk` MRR 0.93.
+- **Short header vs none:** `antenna-gemini-uk`, `inav-gps` (both), `navmodes-inav-uk` and `protocol-superd-uk` are still
+  not fully found (they were fixed by the long header); `density-en`, `fw-f405`, `led-superd-uk`, `outputs-f405-uk`,
+  `sbus-f405-uk` and `protocol-superd-en` are fixed. Misses unchanged: `antenna-gemini-en`, `regulator-rx433`,
+  `flash-rx433`, `gps-wiring`.
+- **Decision:** short header is the default. Possible next steps: hybrid with part numbers as whole terms; a header with
+  the heading path only for non-datasheet chunks; the page back in as a separate experiment (it is the other half of
+  `Source`, only the file name was ruled out here).
 
 ### 2026-12-18: local cross-encoder reranker (`search --rerank`, `eval-retrieval --rerank`)
 
@@ -223,7 +347,7 @@ candidates, the cross-encoder re-scores them, the top 5 are kept. Same set and e
   filtered cases are faster, the filter leaves few chunks). The first full run took about 1 h 40 min; `CachedReranker`
   stores every (query, passage) score in `data/.cache/rerank/`, so a repeat run takes seconds.
 - **Decision:** not wired into `search_docs`. The gain is small and the latency makes it unusable in chat without a GPU.
-  Revisit with a GPU, a smaller reranker, or after contextual chunk headers (they target the same `antenna-gemini` miss).
+  Revisit with a GPU or a smaller reranker. (Contextual chunk headers, tried next, fixed `antenna-gemini-uk` but not `-en`.)
 - 15 candidates keep most of the gain (MRR 0.87 vs 0.88) at half the cost, but the per-case numbers are noisy; the 30
   default stays until a GPU run shows otherwise.
 
@@ -237,7 +361,7 @@ slices for the planned experiments.
   cases; Ukrainian words do not occur in the English corpus, so the sparse side only adds noise to the fusion. It does find
   more of the multi-document cases (recall 0.69 → 0.83), the same pattern as the earlier Vertex run.
 - **Part numbers are already found by dense** (recall 1.00, MRR 0.95), so this set gives hybrid nothing to win on exact
-  identifiers. Harder part-number cases are needed before testing BM25 or miniCOIL.
+  identifiers. Harder part-number cases were added on 2026-12-19 (see the log); BM25 and miniCOIL are still untested.
 - **Vision transcriptions carry 20 cases.** Without them the `vision` slice drops from 0.95 to 0.00 and component-filtered
   recall from 0.92 to 0.56.
 - **English questions about the Ukrainian guide are the weakest** (`regulator-rx433-en` 0.00, `uk-source` slice 0.75).

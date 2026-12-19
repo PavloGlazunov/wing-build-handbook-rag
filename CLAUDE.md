@@ -27,7 +27,7 @@ dotnet run --project src/WingBuildHandbook.Cli -- <command>       # no args = us
 dotnet run --project src/WingBuildHandbook.Web                    # Blazor chat, http://localhost:5099
 ```
 
-CLI commands: `ingest [--force-catalog] [--vision-all] [--force-embed]`, `extract-pinouts [--component <id>] [--force]`,
+CLI commands: `ingest [--force-catalog] [--vision-all] [--force-embed] `, `extract-pinouts [--component <id>] [--force]`,
 `search "<q>" [--component <id>] [--type ...] [--top 5] [--mode dense|hybrid] [--rerank]`, `chat [--debug]`,
 `eval [--only id1,id2] [--verbose]`, `eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams] [--rerank] [--report f.md]`.
 
@@ -89,7 +89,8 @@ paragraph chunks → Vertex embeddings → Qdrant. Folder name normalizes to the
 `--vision-all`) are rendered and transcribed by Claude vision (`DiagramDescriber`), cached in `data/.cache/`.
 Datasheets without a catalog file get one via structured output (`Catalog/SpecExtractor`). Chunk ids are
 deterministic GUIDs (component + file + index) → re-ingest is idempotent. A document whose chunk hash matches the
-stored one is not embedded again; pass `--force-embed` after changing the embedding model or dimensions. Existing
+stored one is not embedded again; pass `--force-embed` after changing the embedding model or dimensions, or `SparseEncoder` (the sparse vectors are built at upsert). Each chunk is embedded with a deterministic
+header (`Ingest/ChunkHeader`: component and markdown heading path from `TextChunker`); the stored and cited text stays raw, and the hash covers the header, so a header change re-embeds without a flag. Existing
 catalog JSON is never overwritten unless `--force-catalog`.
 
 **Catalog** (`data/catalog/<id>.json`, `Domain/Catalog` model, `Core/Catalog/CatalogStore` loader): typed components, the source of truth for rules and wiring.

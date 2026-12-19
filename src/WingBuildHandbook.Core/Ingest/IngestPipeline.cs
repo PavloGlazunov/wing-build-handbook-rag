@@ -77,7 +77,7 @@ public sealed class IngestPipeline(
             .Select(c => new DocChunk(
                 c.Text, source, c.Page, c.Index,
                 c.Page is { } p && diagramPages.Contains(p) ? DocType.Diagram : docType,
-                componentId))
+                componentId, c.Heading))
             .ToList();
 
         // Same chunks as the stored version: embedding them again would cost Vertex calls and change nothing.
@@ -90,7 +90,7 @@ public sealed class IngestPipeline(
 
         // Embed first so a failed embedding call leaves the previous version of the document searchable.
         var vectors = docChunks.Count > 0
-            ? await embedder.EmbedDocumentsAsync(docChunks.Select(c => c.Text).ToList(), ct)
+            ? await embedder.EmbedDocumentsAsync(docChunks.Select(ChunkHeader.EmbedText).ToList(), ct)
             : [];
         await store.DeleteDocumentAsync(source, componentId, ct);
         await store.UpsertAsync(docChunks, vectors, ct, hash);
@@ -99,12 +99,15 @@ public sealed class IngestPipeline(
         return (docChunks.Count, diagramPages.Count, text, false);
     }
 
-    /// <summary>SHA-256 over everything stored per chunk, so a changed text, page, type or chunking gives a new hash.</summary>
+    /// <summary>
+    /// SHA-256 over everything stored per chunk plus the text that gets embedded, so a changed text, page, type, chunking
+    /// or header format gives a new hash (and a re-embed on the next ingest, no <c>--force-embed</c> needed).
+    /// </summary>
     public static string ContentHash(IReadOnlyList<DocChunk> chunks)
     {
         var builder = new System.Text.StringBuilder();
         foreach (var c in chunks)
-            builder.Append(c.ChunkIndex).Append('|').Append(c.Page).Append('|').Append(c.DocType).Append('|').Append(c.Text).Append('\u001e');
+            builder.Append(c.ChunkIndex).Append('|').Append(c.Page).Append('|').Append(c.DocType).Append('|').Append(ChunkHeader.EmbedText(c)).Append('\u001e');
         return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(builder.ToString())));
     }
 

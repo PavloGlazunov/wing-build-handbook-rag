@@ -19,11 +19,11 @@ public sealed class TextChunker(int maxChars = 3200, int overlapChars = 400)
             var pieces = PackParagraphs(page.Text);
             for (var i = 0; i < pieces.Count; i++)
             {
-                var (piece, startsSection) = pieces[i];
+                var (piece, startsSection, heading) = pieces[i];
                 var text = i == 0 || overlapChars == 0 || startsSection
                     ? piece
                     : OverlapTail(pieces[i - 1].Text) + "\n" + piece;
-                result.Add(new ChunkText(text, page.Page, result.Count));
+                result.Add(new ChunkText(text, page.Page, result.Count, heading));
             }
         }
         return result;
@@ -32,18 +32,20 @@ public sealed class TextChunker(int maxChars = 3200, int overlapChars = 400)
     /// <summary>
     /// A markdown heading (vision transcriptions, md guides) starts a new piece so one chunk covers one topic,
     /// e.g. the GPS pads rather than the whole wiring page. A heading with no body yet (a document title) stays
-    /// with the section that follows.
+    /// with the section that follows. Each piece carries the heading path in force when it ends, so a piece that opens
+    /// a section is labelled with that section and a continuation inherits its parent's.
     /// </summary>
-    private List<(string Text, bool StartsSection)> PackParagraphs(string text)
+    private List<(string Text, bool StartsSection, string? Heading)> PackParagraphs(string text)
     {
-        var pieces = new List<(string, bool)>();
+        var pieces = new List<(string, bool, string?)>();
         var current = new StringBuilder();
         var currentStartsSection = false;
         var currentHasBody = false;
+        var path = new HeadingPath();
 
         void Flush(bool nextStartsSection = false)
         {
-            if (current.Length > 0) pieces.Add((current.ToString(), currentStartsSection));
+            if (current.Length > 0) pieces.Add((current.ToString(), currentStartsSection, path.Current));
             current.Clear();
             currentStartsSection = nextStartsSection;
             currentHasBody = false;
@@ -54,31 +56,28 @@ public sealed class TextChunker(int maxChars = 3200, int overlapChars = 400)
             var para = raw.Trim();
             if (para.Length == 0) continue;
 
-            var isHeading = IsHeading(para);
+            var isHeading = HeadingPath.IsHeading(para);
             if (isHeading && currentHasBody) Flush(nextStartsSection: true);
             if (!isHeading || para.Contains('\n')) currentHasBody = true;
 
             if (para.Length > _budget)
             {
                 Flush();
-                pieces.AddRange(HardSplit(para).Select(p => (p, false)));
+                path.Enter(para);
+                var heading = path.Current;
+                pieces.AddRange(HardSplit(para).Select(p => (p, false, heading)));
                 currentHasBody = true; // so a heading right after still marks a section start
                 continue;
             }
 
             var needed = current.Length == 0 ? para.Length : current.Length + 2 + para.Length;
             if (needed > _budget) Flush();
+            path.Enter(para);
             if (current.Length > 0) current.Append("\n\n");
             current.Append(para);
         }
         Flush();
         return pieces;
-    }
-
-    private static bool IsHeading(string paragraph)
-    {
-        var level = paragraph.TakeWhile(c => c == '#').Count();
-        return level is >= 1 and <= 6 && paragraph.Length > level && paragraph[level] == ' ';
     }
 
     private IEnumerable<string> HardSplit(string para)

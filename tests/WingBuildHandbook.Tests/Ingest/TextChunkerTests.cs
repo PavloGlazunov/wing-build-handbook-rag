@@ -32,6 +32,37 @@ public class TextChunkerTests
     }
 
     [Fact]
+    public void Chunks_carry_the_heading_path_of_their_section()
+    {
+        const string text = "# Wiring\n\n## GPS\n\nGPS pads TX5 RX5\n\n## VTX\n\nVTX pads 9V\n\n### Audio\n\nSmartAudio on TX3\n\n## Receiver\n\nSBUS on RX2";
+
+        var chunks = new TextChunker().Chunk([new PageText(null, text)]);
+
+        chunks.Select(c => c.Heading).Should().Equal("Wiring > GPS", "Wiring > VTX", "Wiring > VTX > Audio", "Wiring > Receiver");
+    }
+
+    [Fact]
+    public void Continuation_chunks_inherit_the_heading_and_text_without_headings_has_none()
+    {
+        var text = "## Pads\n\n" + Para(2000, 'a') + "\n\n" + Para(2000, 'b');
+
+        var chunks = new TextChunker(maxChars: 3200, overlapChars: 0).Chunk([new PageText(1, text)]);
+
+        chunks.Should().HaveCountGreaterThan(1);
+        chunks.Should().AllSatisfy(c => c.Heading.Should().Be("Pads"));
+        new TextChunker().Chunk([new PageText(1, "plain text")])[0].Heading.Should().BeNull();
+    }
+
+    [Fact]
+    public void Heading_path_restarts_on_every_page()
+    {
+        var chunks = new TextChunker().Chunk([new PageText(1, "## GPS\n\nTX5"), new PageText(2, "no headings here")]);
+
+        chunks[0].Heading.Should().Be("GPS");
+        chunks[1].Heading.Should().BeNull();
+    }
+
+    [Fact]
     public void Heading_after_an_oversized_paragraph_gets_no_overlap()
     {
         var text = Para(5000, 'a') + "\n\n## Next\n\nbody";

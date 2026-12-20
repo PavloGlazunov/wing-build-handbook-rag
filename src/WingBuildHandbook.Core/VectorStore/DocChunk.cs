@@ -5,8 +5,10 @@ namespace WingBuildHandbook.Core.VectorStore;
 /// <summary>
 /// A stored chunk. <see cref="Source"/> is the file name (not full path) the chunk came from.
 /// <see cref="Heading"/> only feeds the embedding header at ingest (<c>ChunkHeader</c>); it is not stored.
+/// <see cref="Parent"/> is set on a small chunk of a small-to-big index: the text of the section it was cut from, which
+/// search returns in its place (<see cref="ParentExpansion"/>).
 /// </summary>
-public sealed record DocChunk(string Text, string Source, int? Page, int ChunkIndex, DocType DocType, string? ComponentId, string? Heading = null)
+public sealed record DocChunk(string Text, string Source, int? Page, int ChunkIndex, DocType DocType, string? ComponentId, string? Heading = null, string? Parent = null)
 {
     /// <summary>Stable id from component, file and chunk index, so re-ingesting a document overwrites its points.</summary>
     public Guid PointId() => DeterministicGuid.FromString($"{ComponentId}/{Source}#{ChunkIndex}");

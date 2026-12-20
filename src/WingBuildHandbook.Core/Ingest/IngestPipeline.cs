@@ -22,7 +22,8 @@ public sealed class IngestPipeline(
     IEmbeddingGenerator<string, Embedding<float>> embedder,
     IDocStore store,
     SpecExtractor? specExtractor = null,
-    ILogger? logger = null)
+    ILogger? logger = null,
+    SemanticChunker? semanticChunker = null)
 {
     /// <summary>Datasheet text handed to the spec extractor is cut here to bound cost.</summary>
     public const int MaxExtractionChars = 30_000;
@@ -72,12 +73,19 @@ public sealed class IngestPipeline(
         var text = string.Join("\n\n", pages.Select(p => p.Text));
 
         var source = Path.GetFileName(path);
-        var docChunks = chunker.Chunk(pages)
+        var cut = options.Chunking switch
+        {
+            ChunkingStrategy.Semantic => await (semanticChunker ?? throw new InvalidOperationException("Semantic chunking needs a SemanticChunker."))
+                .ChunkAsync(pages, options.SemanticPercentile, ct),
+            ChunkingStrategy.SmallToBig => SplitIntoChildren(chunker.Chunk(pages), options.ChildChars),
+            _ => chunker.Chunk(pages),
+        };
+        var docChunks = cut
             .Where(c => !string.IsNullOrWhiteSpace(c.Text))
             .Select(c => new DocChunk(
                 c.Text, source, c.Page, c.Index,
                 c.Page is { } p && diagramPages.Contains(p) ? DocType.Diagram : docType,
-                componentId, c.Heading))
+                componentId, c.Heading, c.Parent))
             .ToList();
 
         // Same chunks as the stored version: embedding them again would cost Vertex calls and change nothing.
@@ -100,6 +108,28 @@ public sealed class IngestPipeline(
     }
 
     /// <summary>
+    /// Small-to-big: each parent chunk is cut into pieces of about <paramref name="childChars"/> (no overlap) that are embedded
+    /// alone and remember the parent's text. A parent that fits in one piece is kept as it is, so it stores no copy of itself.
+    /// </summary>
+    private static List<ChunkText> SplitIntoChildren(IReadOnlyList<ChunkText> parents, int childChars)
+    {
+        var splitter = new TextChunker(childChars, overlapChars: 0);
+        var result = new List<ChunkText>();
+        foreach (var parent in parents)
+        {
+            var children = splitter.Chunk([new PageText(parent.Page, parent.Text)]);
+            if (children.Count <= 1)
+            {
+                result.Add(parent with { Index = result.Count });
+                continue;
+            }
+            foreach (var child in children)
+                result.Add(new ChunkText(child.Text, parent.Page, result.Count, parent.Heading, parent.Text));
+        }
+        return result;
+    }
+
+    /// <summary>
     /// SHA-256 over everything stored per chunk plus the text that gets embedded, so a changed text, page, type, chunking
     /// or header format gives a new hash (and a re-embed on the next ingest, no <c>--force-embed</c> needed).
     /// </summary>
@@ -107,7 +137,7 @@ public sealed class IngestPipeline(
     {
         var builder = new System.Text.StringBuilder();
         foreach (var c in chunks)
-            builder.Append(c.ChunkIndex).Append('|').Append(c.Page).Append('|').Append(c.DocType).Append('|').Append(ChunkHeader.EmbedText(c)).Append('\u001e');
+            builder.Append(c.ChunkIndex).Append('|').Append(c.Page).Append('|').Append(c.DocType).Append('|').Append(ChunkHeader.EmbedText(c)).Append('|').Append(c.Parent).Append('\u001e');
         return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(builder.ToString())));
     }
 

@@ -61,4 +61,45 @@ public class SparseEncoderTests
     {
         SparseEncoder.Encode("Кастомі частоти").Indices.Should().HaveCount(2);
     }
+
+    [Fact]
+    public void Hyphenated_part_number_is_a_whole_term_as_well_as_its_parts()
+    {
+        var encoded = SparseEncoder.Encode("SAM-M10Q-00B");
+
+        encoded.Indices.Should().HaveCount(4);
+        encoded.Indices.Should().Contain(SparseEncoder.Encode("sam m10q 00b").Indices, "the parts stay searchable");
+    }
+
+    [Fact]
+    public void Query_with_the_whole_identifier_shares_a_term_the_parts_alone_do_not()
+    {
+        var chunk = SparseEncoder.Encode("Connector: SM06B-GHS-TB, 1.27mm pitch");
+        var exact = SparseEncoder.Encode("SM06B-GHS-TB");
+        var other = SparseEncoder.Encode("SM06B GHS TB");
+
+        exact.Indices.Intersect(chunk.Indices).Should().HaveCount(4);
+        other.Indices.Intersect(chunk.Indices).Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void Underscore_identifier_and_decimal_number_are_whole_terms()
+    {
+        SparseEncoder.Encode("fw_iterm_throw_limit").Indices.Should().HaveCount(5);
+        SparseEncoder.Encode("2.4 GHz").Indices.Should().HaveCount(4); // 2.4, 2, 4, ghz
+    }
+
+    [Fact]
+    public void Spaced_or_sentence_punctuation_does_not_join_terms()
+    {
+        SparseEncoder.Encode("pads - TX5").Indices.Should().HaveCount(2);
+        SparseEncoder.Encode("one. Two").Indices.Should().HaveCount(2);
+        SparseEncoder.Encode("a.b").Indices.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Chain_of_three_runs_yields_parts_and_the_whole_but_not_the_pairs()
+    {
+        SparseEncoder.Encode("a-b-c").Indices.Should().HaveCount(4);
+    }
 }

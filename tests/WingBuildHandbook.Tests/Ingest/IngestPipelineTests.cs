@@ -73,6 +73,18 @@ public class IngestPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task Embeds_chunk_with_context_header_but_stores_the_raw_text()
+    {
+        Write("datasheets/Matek F405 WTE/x.md", "# Wiring\n\n## GPS\n\nGPS pads TX5 RX5");
+
+        await Pipeline().RunAsync(Options(_root), CancellationToken.None);
+
+        _embedder.Inputs.Should().ContainSingle().Which.Should()
+            .StartWith("Component: matek-f405-wte\nSection: Wiring > GPS\n\n").And.EndWith("GPS pads TX5 RX5");
+        _store.Points.Values.Single().Chunk.Text.Should().NotContain("Component:");
+    }
+
+    [Fact]
     public async Task Pages_below_text_threshold_go_to_vision()
     {
         WritePdf("datasheets/fc/sheet.pdf", "A", string.Join(" ", Enumerable.Repeat("UART pad description", 10)));
@@ -276,6 +288,7 @@ public class IngestPipelineTests : IDisposable
             IngestPipeline.ContentHash([chunk with { Page = 4 }]),
             IngestPipeline.ContentHash([chunk with { DocType = DocType.Diagram }]),
             IngestPipeline.ContentHash([chunk with { Text = "TX5 RX5" }]),
+            IngestPipeline.ContentHash([chunk with { Heading = "Wiring > GPS" }]),
         };
 
         hashes.Should().OnlyHaveUniqueItems();

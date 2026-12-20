@@ -273,6 +273,68 @@ No Vertex (`gemini-embedding-001`) baseline on the 140-case set yet; the Vertex 
 
 Newest first. Each entry: what changed, the numbers, what was decided.
 
+### 2026-12-19: small-to-big (`ingest --chunking small-to-big --child-chars N`)
+
+Each structural chunk (up to 3200 characters, with overlap) is cut again into pieces of about N characters with no overlap.
+The pieces are embedded (with the component and section header) and indexed for sparse search; each point also stores the
+parent's text. `search` over-fetches 4× the pieces, replaces each hit by its parent, keeps the best hit per parent and returns
+the top 5 (`ParentExpansion.Collapse`), so what the agent reads is the whole section. A parent that fits in one piece stores no
+copy of itself. Separate collections, 152-case set, `bge-m3`, short header. The recall labels are pages, so this measures
+whether a small piece finds the right section, not whether the bigger text answers better.
+
+| Run | chunks | recall@5 | MRR | en MRR | uk MRR | part-number recall / MRR | vision MRR |
+|---|---|---|---|---|---|---|---|
+| structural, dense | 145 | 0.94 | 0.89 | 0.87 | 0.92 | 0.91 / 0.79 | 0.95 |
+| small-to-big 500, dense | 379 | 0.93 | 0.87 | 0.86 | 0.87 | 0.95 / 0.83 | 0.95 |
+| small-to-big 800, dense | 254 | 0.96 | 0.89 | 0.89 | 0.89 | 1.00 / 0.90 | 0.94 |
+| small-to-big 1200, dense | 204 | 0.94 | 0.88 | 0.85 | 0.90 | 0.91 / 0.78 | 0.91 |
+| structural, hybrid | 145 | 0.93 | 0.88 | 0.90 | 0.86 | 1.00 / 1.00 | 0.93 |
+| small-to-big 800, hybrid | 254 | 0.93 | 0.84 | 0.88 | 0.80 | 1.00 / 0.95 | 0.85 |
+
+- **Not a clear win.** 800 characters gives +0.02 recall (a few cases) and the same MRR; 500 and 1200 are at or under
+  structural. A real effect would not jump up and down with the piece size, so the 800 run is read as noise plus luck.
+- **`antenna-gemini`** (0.00 in every structural run) is found in both languages at 800, still missed at 500 and 1200. One
+  configuration out of three: not evidence that smaller pieces fix it.
+- **Small pieces hurt hybrid** (MRR 0.88 → 0.84): the sparse side sees fewer terms per piece and the Ukrainian queries lose
+  most (0.86 → 0.80).
+- **Costs:** more points (254 vs 145 at 800), a parent copy in the payload, and a 4× over-fetch on every search.
+- **Decision:** structural stays the default; `--chunking small-to-big` stays as an experiment flag. The case for it would
+  be answer quality (the agent reads a whole section while retrieval matches a small piece), which needs the end-to-end
+  eval, not this one. Not tried: parents without overlap, pieces cut at heading boundaries only.
+
+### 2026-12-19: semantic chunking (`ingest --chunking semantic`)
+
+152-case set, Ollama `bge-m3`, short chunk header, top 5.
+
+`SemanticChunker`: sentence and line units, each embedded; a chunk ends where the cosine distance to
+the next unit is above a percentile of the document's adjacent distances. Headings still start a chunk; no chunk spans a
+page, passes 3200 characters, or is cut under 400; no overlap. It costs one embedding per unit (about 5 minutes for the
+corpus on CPU, against about 2 for structural). Separate collections, same set, dense:
+
+| Run | chunks | recall@5 | MRR | en MRR | uk MRR | part-number MRR | vision MRR |
+|---|---|---|---|---|---|---|---|
+| structural (overlap 400) | 145 | 0.94 | 0.89 | 0.87 | 0.92 | 0.79 | 0.95 |
+| semantic, percentile 90 | 201 | 0.93 | 0.88 | 0.89 | 0.87 | 0.77 | 0.92 |
+| semantic, percentile 97 | 162 | 0.93 | 0.86 | 0.85 | 0.87 | 0.75 | 0.92 |
+
+Hybrid on the same collections: semantic 90 gives 0.92 / 0.85 and semantic 97 gives 0.92 / 0.86 (recall / MRR), against
+0.93 / 0.88 structural.
+
+- **No gain, a small loss.** Recall is 0.01 lower on both settings and MRR 0.01 to 0.03 lower, where a repeat run alone
+  moves 0.01. The solid conclusion is only that semantic chunking does not beat the structural chunker here.
+- **Why it can lose on this corpus.** Datasheet pages are short and already sectioned, by headings (the vision
+  transcriptions) or by layout; a sentence-level distance over pad tables and spec lists mostly finds line boundaries the
+  structural chunker already keeps. The 400-character overlap is gone too, which costs where an answer straddles a cut.
+  Not checked per case.
+- **Confounded with chunk count.** Percentile 90 gives about 40 % more chunks than structural (201 vs 145), 97 about 12 %
+  more (162). The looser setting is not better, so smaller chunks alone do not explain it either. A cleaner test of chunk
+  size is small-to-big (plan item 4), which returns the parent text.
+- **Decision:** structural stays the default; `--chunking semantic` stays as an experiment flag. Not tried: embedding each
+  unit together with its neighbours, a fixed absolute threshold, semantic cuts only inside long vision pages.
+- Running it: `ingest --chunking semantic --semantic-percentile 90 --Ollama:Collection=fpv_docs_bge_m3_sem90`, then the
+  same `--Ollama:Collection=...` on `eval-retrieval`. Write the override with `=`: the host drops a space-separated value
+  from its argument filter, and the run then overwrites the default collection (it happened once while measuring this).
+
 ### 2026-12-19: whole-identifier terms in hybrid
 
 Measured on the 152-case set (140 + 12 harder `part-number` cases: `gps_ublox_use_galileo`, `DLVR-L10D`, `SM06B-GHS-TB`,

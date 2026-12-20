@@ -379,7 +379,7 @@ flying-wing specifics (centre of gravity, elevons, one or two motors).
 `eval-retrieval` scores search on [`eval/retrieval.jsonl`](eval/retrieval.jsonl): 152 cases (76 questions in English and
 Ukrainian) with the relevant PDF pages labelled from page content. Embeddings only, no Claude calls: $0 on local Ollama.
 On `bge-m3`, dense search finds 0.94 of the relevant pages in the top 5 (MRR 0.89); hybrid scores lower on Ukrainian
-queries (it wins on exact identifiers), so `search_docs` stays dense. Baselines, labelling rules, slices and the experiment log are in [EVALS.md](EVALS.md).
+queries (it wins on exact identifiers) and semantic chunking did not beat the structural chunker, so `search_docs` stays dense. Baselines, labelling rules, slices and the experiment log are in [EVALS.md](EVALS.md).
 
 ## Known limitations
 

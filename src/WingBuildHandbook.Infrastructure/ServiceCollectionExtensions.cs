@@ -96,6 +96,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IDocStore>(sp => new QdrantDocStore(sp.GetRequiredService<QdrantOptions>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger<QdrantDocStore>()));
         services.AddSingleton(new TextChunker());
+        services.AddSingleton(sp => new SemanticChunker(sp.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>()));
 
         // Claude is created on first use so md-only ingest and search work without Claude credentials.
         services.AddSingleton(sp => new Lazy<AnthropicClient>(() => ClaudeClientFactory.Create(
@@ -140,7 +141,8 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>(),
             sp.GetRequiredService<IDocStore>(),
             sp.GetRequiredService<SpecExtractor>(),
-            sp.GetRequiredService<ILoggerFactory>().CreateLogger<IngestPipeline>()));
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger<IngestPipeline>(),
+            sp.GetRequiredService<SemanticChunker>()));
 
         return services;
     }

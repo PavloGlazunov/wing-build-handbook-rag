@@ -10,13 +10,16 @@ namespace WingBuildHandbook.Infrastructure.VectorStore;
 public sealed class QdrantDocStore(QdrantOptions options, ILogger? logger = null, TimeSpan? retryDelay = null) : IDocStore
 {
     private const string TextKey = "text", SourceKey = "source", PageKey = "page", ChunkIndexKey = "chunkIndex",
-        DocTypeKey = "docType", ComponentIdKey = "componentId", ContentHashKey = "contentHash";
+        DocTypeKey = "docType", ComponentIdKey = "componentId", ContentHashKey = "contentHash", ParentTextKey = "parentText";
 
     /// <summary>Named vectors: embeddings under "dense", term weights under "sparse" (IDF applied by Qdrant).</summary>
     private const string DenseVector = "dense", SparseVectorName = "sparse";
 
     /// <summary>Each side of a hybrid query fetches this many times topK candidates before fusion.</summary>
     private const int PrefetchFactor = 4, MinPrefetch = 20;
+
+    /// <summary>A small-to-big index returns small chunks that collapse into fewer parents, so more are fetched than asked for.</summary>
+    private const int ParentFetchFactor = 4;
 
     private readonly QdrantClient _client = new(options.Host, options.Port);
 
@@ -74,6 +77,7 @@ public sealed class QdrantDocStore(QdrantOptions options, ILogger? logger = null
             point.Payload[ChunkIndexKey] = chunk.ChunkIndex;
             point.Payload[DocTypeKey] = DocTypeName(chunk.DocType);
             point.Payload[ComponentIdKey] = chunk.ComponentId is { } c ? c : new Value { NullValue = NullValue.NullValue };
+            if (chunk.Parent is { } parent) point.Payload[ParentTextKey] = parent;
             if (contentHash is not null) point.Payload[ContentHashKey] = contentHash;
             return point;
         }).ToList();
@@ -125,6 +129,7 @@ public sealed class QdrantDocStore(QdrantOptions options, ILogger? logger = null
         }
 
         var sparse = SparseEncoder.Encode(query.Text);
+        var fetch = query.TopK * ParentFetchFactor;
         IReadOnlyList<ScoredPoint> points;
         if (query.Mode == SearchMode.Hybrid && sparse.Indices.Length > 0)
         {
@@ -135,13 +140,13 @@ public sealed class QdrantDocStore(QdrantOptions options, ILogger? logger = null
                 new() { Query = query.Dense, Using = DenseVector, Filter = filter, Limit = candidates },
                 new() { Query = new VectorInput { Sparse = new Qdrant.Client.Grpc.SparseVector { Values = { sparse.Values }, Indices = { sparse.Indices } } }, Using = SparseVectorName, Filter = filter, Limit = candidates },
             };
-            points = await _client.QueryAsync(options.Collection, prefetch: prefetch, query: Fusion.Rrf, limit: (ulong)query.TopK, cancellationToken: ct);
+            points = await _client.QueryAsync(options.Collection, prefetch: prefetch, query: Fusion.Rrf, limit: (ulong)fetch, cancellationToken: ct);
         }
         else
         {
-            points = await _client.QueryAsync(options.Collection, query: query.Dense, usingVector: DenseVector, filter: filter, limit: (ulong)query.TopK, cancellationToken: ct);
+            points = await _client.QueryAsync(options.Collection, query: query.Dense, usingVector: DenseVector, filter: filter, limit: (ulong)fetch, cancellationToken: ct);
         }
-        return points.Select(p => new SearchHit(ToChunk(p.Payload), p.Score)).ToList();
+        return ParentExpansion.Collapse(points.Select(p => new SearchHit(ToChunk(p.Payload), p.Score)), query.TopK);
     }
 
     public async Task<ulong> CountAsync(CancellationToken ct) =>
@@ -155,5 +160,7 @@ public sealed class QdrantDocStore(QdrantOptions options, ILogger? logger = null
         Page: payload.TryGetValue(PageKey, out var page) && page.KindCase == Value.KindOneofCase.IntegerValue ? (int)page.IntegerValue : null,
         ChunkIndex: (int)payload[ChunkIndexKey].IntegerValue,
         DocType: Enum.Parse<DocType>(payload[DocTypeKey].StringValue, ignoreCase: true),
-        ComponentId: payload.TryGetValue(ComponentIdKey, out var cid) && cid.KindCase == Value.KindOneofCase.StringValue ? cid.StringValue : null);
+        ComponentId: payload.TryGetValue(ComponentIdKey, out var cid) && cid.KindCase == Value.KindOneofCase.StringValue ? cid.StringValue : null,
+        Heading: null,
+        Parent: payload.TryGetValue(ParentTextKey, out var parent) && parent.KindCase == Value.KindOneofCase.StringValue ? parent.StringValue : null);
 }

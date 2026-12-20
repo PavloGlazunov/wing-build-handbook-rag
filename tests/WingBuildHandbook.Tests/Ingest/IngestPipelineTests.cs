@@ -25,7 +25,7 @@ public class IngestPipelineTests : IDisposable
             _visionCalls++;
             return Task.FromResult("PAD TX2 RX2 4V5");
         });
-        return new IngestPipeline(layout, new TextChunker(), describer, _embedder, _store, extractor?.Extractor);
+        return new IngestPipeline(layout, new TextChunker(), describer, _embedder, _store, extractor?.Extractor, semanticChunker: new SemanticChunker(_embedder));
     }
 
     private static IngestOptions Options(string root, bool force = false) => new(root, force, VisionAll: false);
@@ -82,6 +82,45 @@ public class IngestPipelineTests : IDisposable
         _embedder.Inputs.Should().ContainSingle().Which.Should()
             .StartWith("Component: matek-f405-wte\nSection: Wiring > GPS\n\n").And.EndWith("GPS pads TX5 RX5");
         _store.Points.Values.Single().Chunk.Text.Should().NotContain("Component:");
+    }
+
+    [Fact]
+    public async Task Semantic_chunking_option_cuts_with_the_semantic_chunker()
+    {
+        Write("guides/a.md", "# Wiring\n\n## GPS\n\nGPS pads TX5 RX5.\n\n## VTX\n\nVTX pads 9V VID G.");
+
+        await Pipeline().RunAsync(Options(_root) with { Chunking = ChunkingStrategy.Semantic }, CancellationToken.None);
+
+        _store.Points.Values.Select(p => p.Chunk).OrderBy(c => c.ChunkIndex).Select(c => c.Heading)
+            .Should().Equal("Wiring > GPS", "Wiring > VTX");
+        _embedder.Inputs.Should().Contain(i => i.StartsWith("## GPS") || i.Contains("GPS pads"), "units are embedded to find the cuts");
+    }
+
+    [Fact]
+    public async Task Small_to_big_embeds_small_pieces_and_stores_the_parent_text()
+    {
+        var paragraphs = Enumerable.Range(0, 6).Select(i => $"Paragraph {i} " + new string((char)('a' + i), 500));
+        Write("guides/a.md", string.Join("\n\n", paragraphs));
+
+        await Pipeline().RunAsync(Options(_root) with { Chunking = ChunkingStrategy.SmallToBig, ChildChars = 1200 }, CancellationToken.None);
+
+        var chunks = _store.Points.Values.Select(p => p.Chunk).OrderBy(c => c.ChunkIndex).ToList();
+        chunks.Should().HaveCountGreaterThan(2);
+        chunks.Should().AllSatisfy(c => c.Text.Length.Should().BeLessThanOrEqualTo(1200));
+        chunks.Count(c => c.Parent is not null).Should().BeGreaterThan(1);
+        chunks.Where(c => c.Parent is not null).Should().AllSatisfy(c => c.Parent.Should().Contain(c.Text).And.NotBe(c.Text));
+        chunks.Select(c => c.ChunkIndex).Should().Equal(Enumerable.Range(0, chunks.Count));
+        _embedder.Inputs.Should().AllSatisfy(i => i.Length.Should().BeLessThan(1400), "only the small pieces are embedded");
+    }
+
+    [Fact]
+    public async Task Small_to_big_keeps_a_chunk_that_fits_in_one_piece_without_a_parent()
+    {
+        Write("guides/a.md", "# ELRS\n\n900 MHz goes further than 2.4 GHz.");
+
+        await Pipeline().RunAsync(Options(_root) with { Chunking = ChunkingStrategy.SmallToBig }, CancellationToken.None);
+
+        _store.Points.Values.Single().Chunk.Parent.Should().BeNull();
     }
 
     [Fact]
@@ -289,6 +328,7 @@ public class IngestPipelineTests : IDisposable
             IngestPipeline.ContentHash([chunk with { DocType = DocType.Diagram }]),
             IngestPipeline.ContentHash([chunk with { Text = "TX5 RX5" }]),
             IngestPipeline.ContentHash([chunk with { Heading = "Wiring > GPS" }]),
+            IngestPipeline.ContentHash([chunk with { Parent = "whole section" }]),
         };
 
         hashes.Should().OnlyHaveUniqueItems();

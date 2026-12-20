@@ -14,7 +14,7 @@ if (command is null or "--help" or "-h")
     Console.WriteLine("""
         WingBuildHandbook
 
-          ingest [--force-catalog] [--vision-all] [--force-embed]  index data/ into Qdrant (unchanged documents are skipped), extract catalog JSON
+          ingest [--force-catalog] [--vision-all] [--force-embed] [--chunking structural|semantic|small-to-big] [--semantic-percentile 90] [--child-chars 800]  index data/ into Qdrant (unchanged documents are skipped), extract catalog JSON
           extract-pinouts [--component <id>] [--force]  add pads to catalog files from the cached datasheet transcriptions
           search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid] [--rerank]
           chat                                      interactive advisor

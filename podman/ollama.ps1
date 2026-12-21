@@ -1,8 +1,9 @@
-# Starts (or creates) the local Ollama container used for local embeddings (Embeddings:Provider = Ollama) and pulls the model.
+# Starts (or creates) the local Ollama container used for local embeddings (Embeddings:Provider = Ollama) and for the local chat model
+# (chat --local, eval --local) and pulls the models. Example: .\podman\ollama.ps1 -Model bge-m3,qwen3:8b
 # API: http://localhost:11434  Models: named volume ollama_models
 # -Gpu adds NVIDIA GPU passthrough (needs the NVIDIA container toolkit / CDI set up in podman); without it embeddings run on the CPU.
 param(
-    [string]$Model = "bge-m3",
+    [string[]]$Model = @("bge-m3"),
     [switch]$Gpu
 )
 
@@ -34,6 +35,8 @@ for ($i = 0; $i -lt 30 -and -not $ready; $i++) {
 }
 if (-not $ready) { Write-Error "Ollama did not answer on http://127.0.0.1:11434 within 30 s. Check: podman logs ollama"; exit 1 }
 
-podman exec ollama ollama pull $Model
-if ($LASTEXITCODE -ne 0) { Write-Error "ollama pull $Model failed."; exit 1 }
+foreach ($m in $Model) {
+    podman exec ollama ollama pull $m
+    if ($LASTEXITCODE -ne 0) { Write-Error "ollama pull $m failed."; exit 1 }
+}
 podman ps --filter "name=^ollama$"

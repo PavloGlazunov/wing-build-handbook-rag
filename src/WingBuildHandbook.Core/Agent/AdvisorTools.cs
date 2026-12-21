@@ -18,6 +18,9 @@ namespace WingBuildHandbook.Core.Agent;
 
 public sealed record SourceRef(string Source, int? Page, string? ComponentId);
 
+/// <summary>One executed tool call: its name, the arguments as the model sent them and the result JSON returned to the model.</summary>
+public sealed record ToolInvocation(string Name, string InputJson, string Result);
+
 /// <summary>
 /// Executes advisor tool calls against the catalog, the rule engine and the vector store. Every result is
 /// compact JSON; failures are reported as <c>{"error": ...}</c> so the model can recover instead of the loop crashing.
@@ -52,6 +55,16 @@ public sealed class AdvisorTools(
     public IReadOnlyList<string> ToolResults => _results;
 
     private readonly List<string> _results = [];
+    private readonly List<ToolInvocation> _invocations = [];
+
+    /// <summary>
+    /// Whether <see cref="Invocations"/> is filled. Off by default: the results can be large (search_docs chunks), and only the eval
+    /// recorder reads them.
+    /// </summary>
+    public bool TraceInvocations { get; set; }
+
+    /// <summary>Every dispatch of the conversation in order, failed ones included, while <see cref="TraceInvocations"/> is on: what eval record saves.</summary>
+    public IReadOnlyList<ToolInvocation> Invocations => _invocations;
 
     /// <summary>Components read from files the user attached; the tools see them next to the catalog until the conversation resets.</summary>
     public IReadOnlyCollection<Component> Uploaded => _uploaded.Values;
@@ -86,6 +99,7 @@ public sealed class AdvisorTools(
         _retrieved.Clear();
         _toolTexts.Clear();
         _results.Clear();
+        _invocations.Clear();
         _uploaded.Clear();
         _sheets.Clear();
     }
@@ -110,6 +124,7 @@ public sealed class AdvisorTools(
             };
             var json = JsonSerializer.Serialize(result, ToolJson.Options);
             if (!IsErrorResult(json)) _results.Add(json);
+            if (TraceInvocations) _invocations.Add(new ToolInvocation(toolName, input.GetRawText(), json));
             _log.LogDebug("Tool {Tool} finished in {ElapsedMs} ms", toolName, stopwatch.ElapsedMilliseconds);
             return json;
         }
@@ -118,9 +133,11 @@ public sealed class AdvisorTools(
             // Any failure (bad arguments, Qdrant/Vertex down, ...) is reported to the model instead of breaking the loop.
             // A service that cannot be reached is flagged so the model says the search is down instead of answering from memory.
             _log.LogWarning(e, "Tool {Tool} failed after {ElapsedMs} ms", toolName, stopwatch.ElapsedMilliseconds);
-            return IsUnavailable(e)
+            var failure = IsUnavailable(e)
                 ? JsonSerializer.Serialize(new { error = $"{toolName}: {e.Message}", unavailable = true }, ToolJson.Options)
                 : JsonSerializer.Serialize(new { error = $"{toolName}: {e.Message}" }, ToolJson.Options);
+            if (TraceInvocations) _invocations.Add(new ToolInvocation(toolName, input.GetRawText(), failure));
+            return failure;
         }
     }
 

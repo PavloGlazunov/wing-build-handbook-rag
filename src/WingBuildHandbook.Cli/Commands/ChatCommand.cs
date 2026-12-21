@@ -1,5 +1,4 @@
-﻿using Anthropic;
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using WingBuildHandbook.Core.Agent;
 using WingBuildHandbook.Core.Usage;
@@ -7,37 +6,40 @@ using WingBuildHandbook.Infrastructure.Claude;
 
 namespace WingBuildHandbook.Cli.Commands;
 
-/// <summary>Interactive advisor. Commands: /reset, /sources, /quit. --debug prints token usage per turn.</summary>
+/// <summary>Interactive advisor. Commands: /reset, /sources, /quit. --debug prints token usage per turn; --local answers with the Ollama model (OllamaChat section) instead of Claude.</summary>
 public static class ChatCommand
 {
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, CancellationToken ct)
     {
         var debug = args.Contains("--debug");
         var tools = services.GetRequiredService<AdvisorTools>();
-        var client = services.GetRequiredService<Lazy<AnthropicClient>>().Value;
+        var local = args.Contains("--local");
         var options = services.GetRequiredService<ClaudeOptions>();
         // The answer streams to the console as it is written; this is the text of the round in progress.
         var streamed = new System.Text.StringBuilder();
-        var agent = ClaudeAdvisor.Create(client, options, tools,
-            call =>
-            {
-                // The text so far was the lead-in to this call.
-                if (streamed.Length > 0 && streamed[^1] != '\n') Console.WriteLine();
-                streamed.Clear();
-                Dim($"  ⚙ {call.Name} {Shorten(call.CompactInput)}");
-            },
-            services.GetRequiredService<ILoggerFactory>().CreateLogger<AdvisorAgent>(),
-            onText: piece =>
-            {
-                streamed.Append(piece);
-                Console.Write(piece);
-            },
-            onRetry: () =>
-            {
-                if (streamed.Length > 0 && streamed[^1] != '\n') Console.WriteLine();
-                streamed.Clear();
-                Dim("  ↻ a citation matches no retrieved page; answering again");
-            });
+        void OnToolCall(ToolCall call)
+        {
+            // The text so far was the lead-in to this call.
+            if (streamed.Length > 0 && streamed[^1] != '\n') Console.WriteLine();
+            streamed.Clear();
+            Dim($"  ⚙ {call.Name} {Shorten(call.CompactInput)}");
+        }
+
+        void OnRetry()
+        {
+            if (streamed.Length > 0 && streamed[^1] != '\n') Console.WriteLine();
+            streamed.Clear();
+            Dim("  ↻ a citation matches no retrieved page; answering again");
+        }
+
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger<AdvisorAgent>();
+        // The local model does not stream: its answer is printed whole when the turn ends.
+        var conversation = Conversations.Create(services, local, tools, OnToolCall, piece =>
+        {
+            streamed.Append(piece);
+            Console.Write(piece);
+        });
+        var agent = new AdvisorAgent(tools, conversation, logger, OnRetry);
 
         Console.WriteLine("WingBuildHandbook chat. /reset clears history, /sources lists retrieved chunks, /quit exits.");
         while (!ct.IsCancellationRequested)
@@ -81,7 +83,7 @@ public static class ChatCommand
                 {
                     // Whole turn (all tool rounds), not just the last request.
                     var u = agent.TurnUsage;
-                    var cost = u.Cost(options.Pricing) is { } dollars ? $" / ${dollars:0.000}" : "";
+                    var cost = !local && u.Cost(options.Pricing) is { } dollars ? $" / ${dollars:0.000}" : "";
                     Dim($"  usage: in {u.Input} / out {u.Output} / cache read {u.CacheRead} / cache write {u.CacheWrite} / {stopwatch.Elapsed.TotalSeconds:0.0} s{cost}");
                 }
             }

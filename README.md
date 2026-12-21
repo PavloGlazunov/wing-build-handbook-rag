@@ -174,8 +174,10 @@ dotnet run --project src/WingBuildHandbook.Cli -- ingest [--force-catalog] [--vi
 dotnet run --project src/WingBuildHandbook.Cli -- extract-pinouts [--component <id>] [--force]   # one Claude call per component without a pinout
 dotnet run --project src/WingBuildHandbook.Cli -- search "F405 UART pinout" --component matek-f405-wte --top 5 [--mode dense|hybrid]
 dotnet run --project src/WingBuildHandbook.Cli -- eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams] [--rerank] [--report run.md]   # no Claude calls; see EVALS.md
-dotnet run --project src/WingBuildHandbook.Cli -- chat [--debug]      # /reset, /sources, /quit; --debug: tokens, time, cost per turn, a log line per Claude round and tool call
-dotnet run --project src/WingBuildHandbook.Cli -- eval [eval/questions.jsonl] [--verbose]
+dotnet run --project src/WingBuildHandbook.Cli -- chat [--debug] [--local]      # --local: the Ollama model of the OllamaChat section (.\podman\ollama.ps1 -Model bge-m3,qwen3:8b), no Claude key; /reset, /sources, /quit; --debug: tokens, time, cost per turn, a log line per Claude round and tool call
+dotnet run --project src/WingBuildHandbook.Cli -- eval [eval/questions.jsonl] [--only id1,id2] [--verbose]   # Claude calls; add --record to save each case's tool calls and answer to eval/cassettes/
+dotnet run --project src/WingBuildHandbook.Cli -- eval --local [--only id1,id2]   # same cases on the local Ollama model: checks tool loop, grounding and scoring plumbing for $0, not answer quality
+dotnet run --project src/WingBuildHandbook.Cli -- eval --replay [--only id1,id2]   # plays the cassettes back: no model call, no credentials; tools and grounding still run
 ```
 
 `eval/questions.jsonl` holds the end-to-end cases (selection, compatibility with Fail and Unknown verdicts, estimates, wiring plans,

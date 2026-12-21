@@ -3,6 +3,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using WingBuildHandbook.Chat.Ollama;
 using WingBuildHandbook.Core.Agent;
 using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Embeddings;
@@ -32,6 +33,9 @@ public static class ServiceCollectionExtensions
 
     /// <summary>Name of the <see cref="IHttpClientFactory"/> client used for Ollama embedding calls.</summary>
     public const string OllamaHttpClient = "ollama";
+
+    /// <summary>Name of the <see cref="IHttpClientFactory"/> client used for the local chat model.</summary>
+    public const string OllamaChatHttpClient = "ollama-chat";
 
     /// <summary>Name of the <see cref="IHttpClientFactory"/> client used for the local reranker.</summary>
     public const string RerankHttpClient = "rerank";
@@ -81,6 +85,15 @@ public static class ServiceCollectionExtensions
                 : new VertexEmbeddingGenerator(() => factory.CreateClient(VertexHttpClient), sp.GetRequiredService<VertexOptions>(), GoogleAccessToken.FromAdc(),
                     logger: sp.GetRequiredService<ILoggerFactory>().CreateLogger<VertexEmbeddingGenerator>());
             return new QueryEmbeddingCache(generator, cacheDir, $"{info.Provider.ToLowerInvariant()}|{info.Model}|{info.Dimensions}");
+        });
+        // The local chat model is only used by `chat --local` and `eval --local`; nothing here touches the network.
+        services.AddSingleton(config.GetSection("OllamaChat").Get<OllamaChatOptions>() ?? new OllamaChatOptions());
+        // A model on a CPU needs minutes for a long answer, so the default 100 s timeout is too tight.
+        services.AddHttpClient(OllamaChatHttpClient, client => client.Timeout = TimeSpan.FromMinutes(10));
+        services.AddSingleton(sp =>
+        {
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            return new OllamaConversationFactory(sp.GetRequiredService<OllamaChatOptions>(), () => factory.CreateClient(OllamaChatHttpClient));
         });
         // The reranker is only called where a command or tool asks for it (--rerank); nothing here touches the network.
         services.AddSingleton(config.GetSection("Rerank").Get<TeiOptions>() ?? new TeiOptions());

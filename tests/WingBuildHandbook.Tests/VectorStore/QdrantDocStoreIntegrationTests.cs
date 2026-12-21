@@ -134,6 +134,27 @@ public class QdrantDocStoreIntegrationTests : IAsyncLifetime
     }
 
     [SkippableFact]
+    public async Task Hybrid_search_takes_its_terms_from_SparseText_when_it_is_set()
+    {
+        Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
+        var store = new QdrantDocStore(Options($"t_sparsetext_{Guid.NewGuid():N}"));
+        await store.EnsureCollectionAsync(CancellationToken.None);
+        List<DocChunk> chunks =
+        [
+            new("servo outputs S1 S2 PWM", "sheet.pdf", 1, 0, DocType.Datasheet, "fc"),
+            new("GPS pads TX5 RX5 4V5", "sheet.pdf", 2, 1, DocType.Datasheet, "fc"),
+            new("battery sense Vbat Curr", "sheet.pdf", 3, 2, DocType.Datasheet, "fc"),
+        ];
+        await store.UpsertAsync(chunks, chunks.Select(_ => Vec(8, 1f)).ToList(), CancellationToken.None);
+
+        // The text has no term the chunks contain; the sparse text names one.
+        var query = new SearchQuery(Vec(8, 1f), "куди паяти", null, null, 3, SearchMode.Hybrid) { SparseText = "куди паяти GPS" };
+        var hits = await store.SearchAsync(query, CancellationToken.None);
+
+        hits.First().Chunk.Page.Should().Be(2);
+    }
+
+    [SkippableFact]
     public async Task Hybrid_search_still_applies_the_filters()
     {
         Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");

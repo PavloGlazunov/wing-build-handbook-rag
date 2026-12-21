@@ -128,7 +128,7 @@ public sealed class QdrantDocStore(QdrantOptions options, ILogger? logger = null
             filter = filter is null ? byComponent : filter & byComponent;
         }
 
-        var sparse = SparseEncoder.Encode(query.Text);
+        var sparse = SparseEncoder.Encode(query.SparseText ?? query.Text);
         var fetch = query.TopK * ParentFetchFactor;
         IReadOnlyList<ScoredPoint> points;
         if (query.Mode == SearchMode.Hybrid && sparse.Indices.Length > 0)

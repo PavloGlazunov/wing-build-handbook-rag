@@ -2,6 +2,8 @@
 using System.Diagnostics;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using WingBuildHandbook.Core.Agent;
+using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Embeddings;
 using WingBuildHandbook.Core.Eval;
 using WingBuildHandbook.Core.Ingest;
@@ -13,10 +15,13 @@ using WingBuildHandbook.Rerank.Tei;
 namespace WingBuildHandbook.Cli.Commands;
 
 /// <summary>
-/// eval-retrieval [path/to/retrieval.jsonl] [--top 5] [--mode dense|hybrid] [--no-diagrams] [--rerank] [--report file.md] — measures how
+/// eval-retrieval [path/to/retrieval.jsonl] [--top 5] [--mode dense|hybrid] [--no-diagrams] [--rerank] [--route] [--expand] [--expand-sparse] [--report file.md] — measures how
 /// well search finds the labelled pages. Embeddings only: Claude is not called. --no-diagrams drops diagram chunks from the
 /// ranking, to show what the vision transcriptions add. --rerank reorders the first-stage candidates with the local cross-encoder
-/// (.\podman\rerank.ps1). --report writes the run as the markdown block EVALS.md keeps.
+/// (.\podman\rerank.ps1). --route filters a case with no componentId and no docType to the one catalog component its query names
+/// (what search_docs does in the agent). --expand appends the English terms of a Ukrainian query's glossary words (QueryGlossary,
+/// what search_docs does when the model sends no English wording). --expand-sparse appends them to the hybrid sparse text only; the
+/// dense query stays as written. --report writes the run as the markdown block EVALS.md keeps.
 /// </summary>
 public static class EvalRetrievalCommand
 {
@@ -50,6 +55,9 @@ public static class EvalRetrievalCommand
         var k = int.TryParse(Option(args, "--top"), out var n) ? n : 5;
         var noDiagrams = args.Contains("--no-diagrams");
         var rerank = args.Contains("--rerank");
+        var expand = args.Contains("--expand");
+        var expandSparse = args.Contains("--expand-sparse");
+        ComponentRouter? router = args.Contains("--route") ? new(services.GetRequiredService<CatalogStore>().All) : null;
         var mode = Option(args, "--mode") is { } m ? Enum.Parse<SearchMode>(m, ignoreCase: true) : SearchMode.Dense;
         var cases = RetrievalCase.ParseJsonl(await File.ReadAllTextAsync(path, ct));
         var embedder = services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>();
@@ -72,20 +80,27 @@ public static class EvalRetrievalCommand
 
         async Task<IReadOnlyList<PageRef>> SearchCore(RetrievalCase c, CancellationToken token)
         {
-            var vector = await embedder.EmbedQueryAsync(c.Query, token);
+            var query = expand ? QueryGlossary.Expand(c.Query) : c.Query;
+            var vector = await embedder.EmbedQueryAsync(query, token);
+            var sparseText = expandSparse ? QueryGlossary.Expand(c.Query) : null;
             DocType? docType = c.DocType is { } t ? Enum.Parse<DocType>(t, ignoreCase: true) : null;
             // Reranking needs a wider first stage; diagrams are dropped before it so the cross-encoder only sees what is ranked.
             var fetch = reranker is not null ? candidates : noDiagrams ? k * OverfetchFactor : k;
-            IReadOnlyList<SearchHit> hits = await store.SearchAsync(new SearchQuery(vector, c.Query, docType, c.ComponentId, fetch, mode), token);
+            var componentId = c.ComponentId ?? (docType is null ? router?.Route(c.Query) : null);
+            IReadOnlyList<SearchHit> hits = await store.SearchAsync(new SearchQuery(vector, query, docType, componentId, fetch, mode) { SparseText = sparseText }, token);
+            // Like search_docs, a routed search that finds nothing is repeated without the filter. Unlike it, the case has one wording to
+            // route on; the agent also has the model's English rewrite.
+            if (hits.Count == 0 && componentId != c.ComponentId)
+                hits = await store.SearchAsync(new SearchQuery(vector, query, docType, null, fetch, mode) { SparseText = sparseText }, token);
             hits = hits.Where(h => !noDiagrams || h.Chunk.DocType != DocType.Diagram).ToList();
-            if (reranker is not null) hits = await reranker.RerankAsync(c.Query, hits, token);
+            if (reranker is not null) hits = await reranker.RerankAsync(query, hits, token);
             return hits
                 .Take(k)
                 .Select(h => new PageRef(h.Chunk.Source, h.Chunk.Page))
                 .ToList();
         }
 
-        var modeLabel = mode.ToString().ToLowerInvariant() + (rerank ? "+rerank" : "");
+        var modeLabel = mode.ToString().ToLowerInvariant() + (rerank ? "+rerank" : "") + (router is not null ? "+route" : "") + (expand ? "+expand" : "") + (expandSparse ? "+expand-sparse" : "");
         var embeddings = services.GetRequiredService<EmbeddingInfo>();
         Console.WriteLine($"embeddings: {embeddings}");
         var summary = await RetrievalEvaluator.RunAsync(cases, Search, k, ct);

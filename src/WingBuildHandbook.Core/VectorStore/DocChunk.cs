@@ -24,6 +24,12 @@ public enum SearchMode
     Hybrid,
 }
 
-/// <summary>A search request. <see cref="Text"/> is the raw query; hybrid mode matches its terms against the chunks.</summary>
+/// <summary>
+/// A search request. <see cref="Text"/> is the raw query; hybrid mode matches its terms against the chunks, unless
+/// <see cref="SparseText"/> is set: that text feeds the sparse side alone, while the dense vector stays the query's.
+/// </summary>
 public sealed record SearchQuery(
-    float[] Dense, string Text, DocType? DocType, string? ComponentId, int TopK, SearchMode Mode = SearchMode.Dense);
+    float[] Dense, string Text, DocType? DocType, string? ComponentId, int TopK, SearchMode Mode = SearchMode.Dense)
+{
+    public string? SparseText { get; init; }
+}

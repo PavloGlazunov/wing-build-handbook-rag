@@ -167,6 +167,44 @@ public class AdvisorToolsTests
     }
 
     [Fact]
+    public async Task Search_docs_limits_itself_to_the_one_component_the_question_names()
+    {
+        _tools.RouteToNamedComponent = true;
+        var routed = await Call("search_docs", """{"query":"куди паяти GPS на F405-WTE","englishQuery":"GPS UART pads on the F405-WTE","docType":null,"componentId":null,"topK":10}""");
+        var unnamed = await Call("search_docs", """{"query":"long range link","englishQuery":"long range link","docType":null,"componentId":null,"topK":10}""");
+
+        routed.GetProperty("results").EnumerateArray().Select(r => r.GetProperty("componentId").GetString()).Should().OnlyContain(id => id == "matek-f405-wte");
+        unnamed.GetProperty("results").GetArrayLength().Should().Be(3);
+    }
+
+    [Fact]
+    public async Task Search_docs_does_not_route_unless_asked_to()
+    {
+        var result = await Call("search_docs", """{"query":"GPS on F405-WTE","englishQuery":"GPS on F405-WTE","docType":null,"componentId":null,"topK":10}""");
+
+        result.GetProperty("results").GetArrayLength().Should().Be(3);
+    }
+
+    [Fact]
+    public async Task Search_docs_keeps_the_filter_the_model_gave_over_the_routed_one()
+    {
+        _tools.RouteToNamedComponent = true;
+        var guides = await Call("search_docs", """{"query":"F405-WTE","englishQuery":"F405-WTE","docType":"guide","componentId":null,"topK":10}""");
+
+        guides.GetProperty("results").EnumerateArray().Should().ContainSingle().Which.GetProperty("source").GetString().Should().Be("elrs.md");
+    }
+
+    [Fact]
+    public async Task Search_docs_falls_back_to_all_documents_when_the_named_part_has_none()
+    {
+        _tools.RouteToNamedComponent = true;
+        // The catalog knows the GPS module, the store has no documents of it.
+        var result = await Call("search_docs", """{"query":"pinout of the M10Q-5883","englishQuery":"M10Q-5883 pinout","docType":null,"componentId":null,"topK":10}""");
+
+        result.GetProperty("results").GetArrayLength().Should().Be(3);
+    }
+
+    [Fact]
     public void Search_docs_schema_asks_for_both_wordings()
     {
         var schema = JsonDocument.Parse(ToolSchemas.All.Single(t => t.Name == "search_docs").InputSchemaJson).RootElement;

@@ -8,9 +8,10 @@ namespace WingBuildHandbook.Core.Extraction;
 
 /// <summary>
 /// Turns datasheet text into a catalog entry with Claude structured outputs. The completion delegate is
-/// injected so the parsing/normalization logic is testable without the API.
+/// injected so the parsing/normalization logic is testable without the API. With a <paramref name="cache"/>, a document whose text
+/// was extracted before (same model, prompt and schema) is not sent again; only a completion that parsed is stored.
 /// </summary>
-public sealed class SpecExtractor(Func<string, string, string, CancellationToken, Task<string>> completeJson)
+public sealed class SpecExtractor(Func<string, string, string, CancellationToken, Task<string>> completeJson, ExtractionCache? cache = null)
 {
     public const string SystemPrompt =
         "Extract the component's specification from the datasheet text into the given JSON schema. " +
@@ -28,18 +29,49 @@ public sealed class SpecExtractor(Func<string, string, string, CancellationToken
 
     public async Task<string> ExtractJsonAsync(string componentId, string text, CancellationToken ct)
     {
-        var raw = await completeJson(SystemPrompt, $"Component id: {componentId}\n\n{text}", ComponentSchema.Json, ct);
+        var body = $"Component id: {componentId}\n\n{text}";
+        return await CachedAsync(SystemPrompt, ComponentSchema.Json, $"{componentId}\n{text}", () => completeJson(SystemPrompt, body, ComponentSchema.Json, ct),
+            raw => ParseOne(raw, componentId), $"Spec extraction for '{componentId}'", ct);
+    }
 
+    private static string ParseOne(string raw, string componentId)
+    {
+        var node = JsonNode.Parse(raw) as JsonObject ?? throw new JsonException("completion is not a JSON object");
+        node["id"] = componentId;
+        var component = CatalogJson.Deserialize(node.ToJsonString());
+        return CatalogJson.Serialize(component);
+    }
+
+    /// <summary>
+    /// Reads the cached completion when there is one, otherwise asks the model; either way the completion goes through
+    /// <paramref name="parse"/>. A cached completion that no longer parses (the schema moved on) is dropped and replaced by a fresh
+    /// call. A fresh completion is stored only after it parsed, so a bad answer is never replayed.
+    /// </summary>
+    private async Task<T> CachedAsync<T>(string system, string schema, string keyText, Func<Task<string>> complete, Func<string, T> parse, string what, CancellationToken ct)
+    {
+        var key = cache?.Key(system, schema, keyText);
+        if (key is not null && cache!.TryGet(key) is { } cached)
+        {
+            try
+            {
+                return parse(cached);
+            }
+            catch (JsonException)
+            {
+                cache.Remove(key);
+            }
+        }
+
+        var raw = await complete();
         try
         {
-            var node = JsonNode.Parse(raw) as JsonObject ?? throw new JsonException("completion is not a JSON object");
-            node["id"] = componentId;
-            var component = CatalogJson.Deserialize(node.ToJsonString());
-            return CatalogJson.Serialize(component);
+            var result = parse(raw);
+            if (key is not null) await cache!.PutAsync(key, raw, ct);
+            return result;
         }
         catch (JsonException e)
         {
-            throw new InvalidDataException($"Spec extraction for '{componentId}' returned invalid JSON: {e.Message}", e);
+            throw new InvalidDataException($"{what} returned invalid JSON: {e.Message}", e);
         }
     }
 
@@ -49,31 +81,31 @@ public sealed class SpecExtractor(Func<string, string, string, CancellationToken
     /// attachments in the conversation); <see cref="Component.SourceFile"/> is <paramref name="fileName"/>. A voltage, current or weight
     /// that the text never states as a number is dropped (<see cref="ExtractionCheck"/>).
     /// </summary>
-    public async Task<IReadOnlyList<Component>> ExtractManyAsync(string fileName, string text, IEnumerable<string>? takenIds, CancellationToken ct)
+    public Task<IReadOnlyList<Component>> ExtractManyAsync(string fileName, string text, IEnumerable<string>? takenIds, CancellationToken ct)
     {
-        var raw = await completeJson(ManySystemPrompt, $"Document: {fileName}\n\n{text}", ComponentSchema.ListJson, ct);
+        // The key is the document text alone: the same content under another file name is the same extraction, and ids are assigned
+        // by code below, not by the model.
+        var taken = takenIds?.ToList() ?? [];
+        return CachedAsync(ManySystemPrompt, ComponentSchema.ListJson, text, () => completeJson(ManySystemPrompt, $"Document: {fileName}\n\n{text}", ComponentSchema.ListJson, ct),
+            raw => ParseMany(raw, fileName, text, taken), $"Spec extraction for '{fileName}'", ct);
+    }
 
-        try
+    private static IReadOnlyList<Component> ParseMany(string raw, string fileName, string text, List<string> takenIds)
+    {
+        var items = (JsonNode.Parse(raw) as JsonObject)?["components"] as JsonArray
+            ?? throw new JsonException("completion has no components array");
+        var ids = new HashSet<string>(takenIds, StringComparer.OrdinalIgnoreCase);
+        List<Component> result = [];
+        foreach (var item in items.OfType<JsonObject>())
         {
-            var items = (JsonNode.Parse(raw) as JsonObject)?["components"] as JsonArray
-                ?? throw new JsonException("completion has no components array");
-            var ids = new HashSet<string>(takenIds ?? [], StringComparer.OrdinalIgnoreCase);
-            var result = new List<Component>();
-            foreach (var item in items.OfType<JsonObject>())
-            {
-                ExtractionCheck.DropUnstated(item, text);
-                CleanFreeText(item);
-                item["id"] = "pending";
-                item["id"] = UniqueId(ids, CatalogJson.Deserialize(item.ToJsonString()), fileName);
-                item["sourceFile"] = fileName;
-                result.Add(CatalogJson.Deserialize(item.ToJsonString()));
-            }
-            return result;
+            ExtractionCheck.DropUnstated(item, text);
+            CleanFreeText(item);
+            item["id"] = "pending";
+            item["id"] = UniqueId(ids, CatalogJson.Deserialize(item.ToJsonString()), fileName);
+            item["sourceFile"] = fileName;
+            result.Add(CatalogJson.Deserialize(item.ToJsonString()));
         }
-        catch (JsonException e)
-        {
-            throw new InvalidDataException($"Spec extraction for '{fileName}' returned invalid JSON: {e.Message}", e);
-        }
+        return result;
     }
 
     /// <summary>

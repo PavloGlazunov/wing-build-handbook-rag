@@ -21,21 +21,21 @@ dotnet test --filter "FullyQualifiedName~WiringPlannerTests"    # one class
 dotnet test --filter "FullyQualifiedName~WiringPlannerTests.MethodName"
 
 .\podman\qdrant.ps1                                             # local Qdrant (gRPC 6334)
-.\podman\ollama.ps1 [-Gpu] [-Model bge-m3]                      # optional local embeddings, Ollama on 11434
+.\podman\ollama.ps1 [-Gpu] [-Model bge-m3[,qwen3:8b]]            # optional local embeddings and chat model, Ollama on 11434
 .\podman\rerank.ps1 [-Model BAAI/bge-reranker-v2-m3] [-Port 8089]  # optional local cross-encoder (text-embeddings-inference, CPU)
 dotnet run --project src/WingBuildHandbook.Cli -- <command>       # no args = usage
 dotnet run --project src/WingBuildHandbook.Web                    # Blazor chat, http://localhost:5099
 ```
 
 CLI commands: `ingest [--force-catalog] [--vision-all] [--force-embed] [--chunking structural|semantic] [--semantic-percentile 90]`, `extract-pinouts [--component <id>] [--force]`,
-`search "<q>" [--component <id>] [--type ...] [--top 5] [--mode dense|hybrid] [--rerank]`, `chat [--debug]`,
-`eval [--only id1,id2] [--verbose]`, `eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams] [--rerank] [--report f.md]`.
+`search "<q>" [--component <id>] [--type ...] [--top 5] [--mode dense|hybrid] [--rerank]`, `chat [--debug] [--local]`,
+`eval [--only id1,id2] [--verbose] [--record|--replay] [--local] [--cassettes dir]`, `eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams] [--rerank] [--report f.md]`.
 
 Cost awareness: `ingest` (vision on first run), `extract-pinouts`, `chat`, `eval` call Claude and cost money — use
-`eval --only <ids>` for targeted runs. `search` and `eval-retrieval` use embeddings only. Unit tests call nothing external.
+`eval --only <ids>` for targeted runs; `eval --replay` calls no model (see **Eval**), `chat --local` / `eval --local` call only the local Ollama model. `search` and `eval-retrieval` use embeddings only. Unit tests call nothing external.
 
 Opt-in integration tests (`SkippableFact`): `FPV_QDRANT_TEST=1` + running Qdrant; `FPV_VERTEX_TEST=1` +
-`FPV_GCP_PROJECT` + ADC (`gcloud auth application-default login`); `FPV_OLLAMA_TEST=1` + the Ollama container with bge-m3; `FPV_RERANK_TEST=1` + `.\podman\rerank.ps1`.
+`FPV_GCP_PROJECT` + ADC (`gcloud auth application-default login`); `FPV_OLLAMA_TEST=1` + the Ollama container with bge-m3; `FPV_OLLAMA_CHAT_TEST=1` + the container with a tool-calling model (`qwen3:8b`); `FPV_RERANK_TEST=1` + `.\podman\rerank.ps1`.
 
 ## Configuration
 
@@ -44,7 +44,7 @@ Opt-in integration tests (`SkippableFact`): `FPV_QDRANT_TEST=1` + running Qdrant
 `Ollama`), `Gcp` (Vertex embeddings, `gemini-embedding-001`, 768 dims), `Ollama` (local `bge-m3`, 1024 dims, its own
 `Collection` `fpv_docs_bge_m3`; `Dimensions` is checked on every response), `Qdrant` (collection `fpv_docs_v2` for Vertex;
 `VectorSize` is not configured, DI takes it from the active provider, and for Ollama also the collection), `Claude` (`Provider` = `Vertex` default,
-`Anthropic`, `Bedrock` or `Foundry`; `Region` is Vertex only; `Model`, optional `Pricing`), `Bedrock` (`Region`, key `Bedrock:ApiKey` secret), `Foundry` (`Resource`, key `Foundry:ApiKey` secret), `Data:Root` (resolved upward from the current dir, so
+`Anthropic`, `Bedrock` or `Foundry`; `Region` is Vertex only; `Model`, optional `Pricing`), `OllamaChat` (local chat model for `--local`: `Endpoint`, `Model` default `qwen3:8b`, `NumCtx` 16384, `Temperature`, optional `Think`), `Bedrock` (`Region`, key `Bedrock:ApiKey` secret), `Foundry` (`Resource`, key `Foundry:ApiKey` secret), `Data:Root` (resolved upward from the current dir, so
 `dotnet run --project` from repo root finds `data/`). Never put keys in appsettings.
 
 ## Architecture
@@ -63,6 +63,7 @@ References point inward: hosts → Infrastructure → adapters → Core → Doma
 - `WingBuildHandbook.Embeddings.Vertex`, `WingBuildHandbook.Embeddings.Ollama` — embedding adapters: each is an
   `IEmbeddingGenerator` plus its options class, no DI code, references only Core (Vertex adds Google.Apis.Auth). A new
   provider is a new `Embeddings.<Name>` project, an `EmbeddingOptions` name and a case in `AddWingBuildHandbook`.
+- `WingBuildHandbook.Chat.Ollama` — `OllamaConversation`, an `IModelConversation` over Ollama `/api/chat` (no streaming): the same system prompt and seven tools, history as Ollama messages (`tool` role results), `<think>` text dropped (an unclosed block too), `done_reason: length` handled like `max_tokens`, an empty answer or a prompt that fills 95 % of `NumCtx` (Ollama cuts the start silently, system prompt and tools first) ends the turn as not normal. References only Core; `OllamaConversationFactory` (singleton in DI) makes one conversation per chat or eval case. `chat --local` and `eval --local` get their model from `Cli/Conversations` (Claude via `ClaudeAdvisor.CreateConversation`, or the Ollama factory); nothing in the web app does. A small model answers worse and calls tools less reliably: it exercises the loop, strict-schema arguments, grounding, retry and rollback with no key, it does not measure answer quality (do not paste its `eval` numbers as a baseline).
 - `WingBuildHandbook.Rerank.Tei` — the `IReranker` adapter: `POST /rerank` to a local text-embeddings-inference container
   (bge-reranker-v2-m3, `.\podman\rerank.ps1`), options section `Rerank` (`Endpoint`, `Candidates` = first-stage hits to rerank, `BatchSize`).
   Opt-in: only `search --rerank` and `eval-retrieval --rerank` call it; `search_docs` in the agent does not yet (wire it in only
@@ -160,7 +161,7 @@ every beta feature the agent uses (strict tools, effort, top-level `cache_contro
 disk (`QueryEmbeddingCache`, `data/.cache/embeddings/`); Qdrant calls retry on transient gRPC errors (`QdrantRetry`).
 
 **Eval**: `eval/questions.jsonl` (end-to-end, `expectedFacts` are language-neutral tokens like pad names and file
-names, `forbiddenFacts` are tokens a made-up answer would contain; `neg-*` cases must be refused (including `neg-offtopic`, `neg-injection`, `neg-prompt-leak`); scored by `EvalScorer.ScoreCase`); `eval/retrieval.jsonl` (recall@k, MRR, labelled PDF pages, en + uk twins, optional `tags` slices; `RepoRetrievalSetTests` checks its shape;
+names, `forbiddenFacts` are tokens a made-up answer would contain; `neg-*` cases must be refused (including `neg-offtopic`, `neg-injection`, `neg-prompt-leak`); scored by `EvalScorer.ScoreCase`; `eval --record` saves per case a cassette `eval/cassettes/<id>.json` (`Core/Eval/Cassette`: per `SendAsync` the tool calls with a hash of each result, the answer text, `EndedNormally`) via `RecordingConversation` over `AdvisorTools.Invocations` (the trace is off unless a recorder turns `TraceInvocations` on; `--local --record` is refused, cassettes hold Claude's answers), and `eval --replay` plays it back through `ReplayConversation` with no Claude call or credentials: the recorded tool calls run on the real `AdvisorTools` (dispatch, retrieved chunks, `GroundingCheck`; `search_docs` needs Qdrant and embeddings up), the answer text is fixed, and a tool result whose hash differs (search `score`s are left out of the hash) or a user message that differs is printed as `drift` = record the case again; an unreadable cassette is `ERR`; cases that threw count as attempted and not passed (`EvalTally`) and make the exit code 1; a missing cassette or a changed question is `SKIP`; replay cannot change pass/fail of the scorer, it guards the plumbing, so record after changing prompt, tools or models); `eval/retrieval.jsonl` (recall@k, MRR, labelled PDF pages, en + uk twins, optional `tags` slices; `RepoRetrievalSetTests` checks its shape;
 `eval-retrieval --report f.md` writes the baseline block). Labelling rules, baselines and the experiment log live in `EVALS.md`; paste
 new baselines there from `--report`, never by hand.
 

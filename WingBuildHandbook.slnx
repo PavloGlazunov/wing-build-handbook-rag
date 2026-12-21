@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/WingBuildHandbook.Chat.Ollama/WingBuildHandbook.Chat.Ollama.csproj" />
     <Project Path="src/WingBuildHandbook.Cli/WingBuildHandbook.Cli.csproj" />
     <Project Path="src/WingBuildHandbook.Core/WingBuildHandbook.Core.csproj" />
     <Project Path="src/WingBuildHandbook.Domain/WingBuildHandbook.Domain.csproj" />

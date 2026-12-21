@@ -13,7 +13,7 @@ public static class Composition
     /// Configuration sections that can be set on the command line, in the form <c>--Section:Key=value</c> (the value after a space is
     /// not read: commands take bare words as their own arguments, like the query of <c>search</c>).
     /// </summary>
-    private static readonly string[] ConfigPrefixes = ["--Data", "--Gcp", "--Qdrant", "--Claude", "--Embeddings", "--Ollama", "--Bedrock", "--Foundry", "--Rerank"];
+    private static readonly string[] ConfigPrefixes = ["--Data", "--Gcp", "--Qdrant", "--Claude", "--Embeddings", "--Ollama", "--OllamaChat", "--Bedrock", "--Foundry", "--Rerank"];
 
     public static IServiceProvider Build(string[] args)
     {

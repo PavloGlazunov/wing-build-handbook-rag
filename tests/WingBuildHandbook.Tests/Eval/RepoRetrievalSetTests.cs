@@ -16,10 +16,14 @@ public class RepoRetrievalSetTests
     }
 
     [SkippableFact]
-    public void Every_case_is_labelled_and_has_a_unique_id_ending_in_its_language()
+    public void ParseJsonl_RepoSet_EveryCaseLabelledWithUniqueIdEndingInItsLanguage()
     {
+        // Arrange
+
+        // Act
         var cases = LoadRepoSet();
 
+        // Assert
         cases.Should().HaveCountGreaterThanOrEqualTo(100);
         cases.Select(c => c.Id).Should().OnlyHaveUniqueItems();
         cases.Should().OnlyContain(c => (c.Lang == "en" || c.Lang == "uk") && c.Id.EndsWith("-" + c.Lang, StringComparison.Ordinal));
@@ -28,23 +32,32 @@ public class RepoRetrievalSetTests
     }
 
     [SkippableFact]
-    public void Pdf_pages_are_numbered_and_markdown_guides_have_no_page()
+    public void ParseJsonl_RepoSet_PdfPagesAreNumberedAndMarkdownGuidesHaveNoPage()
     {
-        var cases = LoadRepoSet();
+        // Arrange
 
+        // Act
+        var cases = LoadRepoSet();
         var pages = cases.SelectMany(c => c.Relevant).ToList();
+
+        // Assert
         pages.Where(p => p.Source.EndsWith(".md", StringComparison.OrdinalIgnoreCase)).Should().OnlyContain(p => p.Page == null);
         pages.Where(p => p.Source.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)).Should().OnlyContain(p => p.Page >= 1);
         pages.Should().OnlyContain(p => p.Source.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || p.Source.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase));
     }
 
     [SkippableFact]
-    public void Every_question_has_an_english_and_a_ukrainian_twin_with_the_same_filters_labels_and_tags()
+    public void ParseJsonl_RepoSet_EveryQuestionHasEnglishAndUkrainianTwinWithSameFiltersLabelsAndTags()
     {
-        var cases = LoadRepoSet();
+        // Arrange
 
+        // Act
+        var cases = LoadRepoSet();
         // An id without its language suffix keeps its whole id as the key, so the assertion below names it.
-        foreach (var pair in cases.GroupBy(c => c.Id.EndsWith("-" + c.Lang, StringComparison.Ordinal) ? c.Id[..^(c.Lang.Length + 1)] : c.Id))
+        var pairs = cases.GroupBy(c => c.Id.EndsWith("-" + c.Lang, StringComparison.Ordinal) ? c.Id[..^(c.Lang.Length + 1)] : c.Id);
+
+        // Assert
+        foreach (var pair in pairs)
         {
             pair.Select(c => c.Lang).Should().BeEquivalentTo(["en", "uk"], $"{pair.Key} needs one case per language");
             var (en, uk) = (pair.Single(c => c.Lang == "en"), pair.Single(c => c.Lang == "uk"));

@@ -30,7 +30,7 @@ public sealed class DiagramDescriber(string cacheDir, Func<byte[], CancellationT
         var png = PdfPageRenderer.RenderPng(pdfPath, page);
         var text = await describe(png, ct);
         // An empty answer is not a transcription; caching it would hide the page from every later run.
-        if (!string.IsNullOrWhiteSpace(text)) await WriteCacheAsync(CacheFile(CacheKey(pdfPath, page)), text, ct);
+        if (!string.IsNullOrWhiteSpace(text)) await AtomicFile.WriteAllTextAsync(CacheFile(CacheKey(pdfPath, page)), text, ct);
         return text;
     }
 
@@ -66,42 +66,13 @@ public sealed class DiagramDescriber(string cacheDir, Func<byte[], CancellationT
         var legacyFile = CacheFile(LegacyCacheKey(pdfPath, page));
         if (!File.Exists(legacyFile) || File.GetLastWriteTimeUtc(legacyFile) < File.GetLastWriteTimeUtc(pdfPath)) return null;
         if (ReadNonEmpty(legacyFile) is not { } text) return null;
-        WriteCache(cacheFile, text);
+        AtomicFile.WriteAllText(cacheFile, text);
         return text;
     }
 
     /// <summary>File text, or null when the file is missing or blank (a truncated write is a miss, not a hit).</summary>
     private static string? ReadNonEmpty(string file) =>
         File.Exists(file) && File.ReadAllText(file) is { } text && !string.IsNullOrWhiteSpace(text) ? text : null;
-
-    // Write to a temp file and move it into place, so a cancel or crash never leaves a half-written cache entry.
-    private static async Task WriteCacheAsync(string file, string text, CancellationToken ct)
-    {
-        var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            await File.WriteAllTextAsync(temp, text, ct);
-            File.Move(temp, file, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(temp);
-        }
-    }
-
-    private static void WriteCache(string file, string text)
-    {
-        var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(temp, text);
-            File.Move(temp, file, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(temp);
-        }
-    }
 
     private string CacheFile(string key) => Path.Combine(cacheDir, key + ".md");
 

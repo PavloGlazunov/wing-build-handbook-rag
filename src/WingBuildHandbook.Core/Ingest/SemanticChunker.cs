@@ -45,7 +45,7 @@ public sealed partial class SemanticChunker(
         var all = distances.SelectMany(d => d).ToList();
         var threshold = all.Count < MinDistances ? double.PositiveInfinity : Percentile(all, percentile);
 
-        var result = new List<ChunkText>();
+        List<ChunkText> result = [];
         for (var p = 0; p < pages.Count; p++)
         {
             var units = perPage[p];
@@ -79,7 +79,7 @@ public sealed partial class SemanticChunker(
     private List<Unit> Units(string text)
     {
         var path = new HeadingPath();
-        var units = new List<Unit>();
+        List<Unit> units = [];
         var pendingHeading = new StringBuilder(); // heading-only paragraphs wait for the body they introduce
         var startsSection = false;
         var bodySinceHeading = false;

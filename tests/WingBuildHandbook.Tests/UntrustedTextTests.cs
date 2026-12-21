@@ -6,16 +6,32 @@ namespace WingBuildHandbook.Tests;
 public class UntrustedTextTests
 {
     [Fact]
-    public void Clean_makes_one_line_without_brackets_backticks_or_control_characters()
+    public void Clean_TextWithBracketsBackticksAndControlCharacters_ReturnsOneLineWithoutThem()
     {
-        UntrustedText.Clean("a\r\nb [c]  `d`\te").Should().Be("a b c d e");
+        // Arrange
+        const string text = "a\r\nb [c]  `d`\te";
+
+        // Act
+        var result = UntrustedText.Clean(text);
+
+        // Assert
+        result.Should().Be("a b c d e");
     }
 
     [Fact]
-    public void Clean_cuts_to_the_given_length_and_marks_the_cut()
+    public void Clean_TextLongerThanLength_CutsToGivenLengthAndMarksCut()
     {
-        UntrustedText.Clean(new string('x', 70)).Should().Be(new string('x', 60) + "…");
-        UntrustedText.Clean("abcdef", 3).Should().Be("abc…");
-        UntrustedText.Clean("abc", 3).Should().Be("abc");
+        // Arrange
+        var longText = new string('x', 70);
+
+        // Act
+        var cutByDefault = UntrustedText.Clean(longText);
+        var cutToThree = UntrustedText.Clean("abcdef", 3);
+        var fitsExactly = UntrustedText.Clean("abc", 3);
+
+        // Assert
+        cutByDefault.Should().Be(new string('x', 60) + "…");
+        cutToThree.Should().Be("abc…");
+        fitsExactly.Should().Be("abc");
     }
 }

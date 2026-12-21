@@ -36,10 +36,10 @@ public sealed class QdrantDocStore(QdrantOptions options, ILogger? logger = null
         {
             var info = await Retry(() => _client.GetCollectionInfoAsync(options.Collection, ct), ct);
             var vectors = info.Config.Params.VectorsConfig;
-            if (vectors.ConfigCase != VectorsConfig.ConfigOneofCase.ParamsMap || !vectors.ParamsMap.Map.ContainsKey(DenseVector))
+            if (vectors.ConfigCase != VectorsConfig.ConfigOneofCase.ParamsMap || !vectors.ParamsMap.Map.TryGetValue(DenseVector, out var dense))
                 throw new AdvisorConfigurationException(
                     $"Collection '{options.Collection}' uses the old single-vector layout. Use a new collection name (Qdrant:Collection) and re-ingest; vision descriptions come from the cache.");
-            var existing = (int)vectors.ParamsMap.Map[DenseVector].Size;
+            var existing = (int)dense.Size;
             if (existing != options.VectorSize)
                 throw new AdvisorConfigurationException(
                     $"Collection '{options.Collection}' has vector size {existing} but configured size is {options.VectorSize}. Drop the collection or change the embedding model.");

@@ -31,19 +31,29 @@ public class RetrievalReportTests
     }
 
     [Fact]
-    public async Task Markdown_heads_the_table_with_date_commit_embeddings_and_corpus()
+    public async Task Markdown_RunInfo_HeadsTableWithDateCommitEmbeddingsAndCorpus()
     {
-        var md = RetrievalReport.Markdown(await SummaryAsync(), Run);
+        // Arrange
+        var summary = await SummaryAsync();
 
+        // Act
+        var md = RetrievalReport.Markdown(summary, Run);
+
+        // Assert
         md.Should().StartWith("### 2026-12-17 · 286af98-dirty · Ollama bge-m3 · dense · top 5 · 145 chunks in collection");
         md.Should().Contain("| Slice | Cases | recall@5 | MRR |");
     }
 
     [Fact]
-    public async Task Markdown_has_a_row_per_language_filter_scope_and_tag()
+    public async Task Markdown_CasesWithFiltersAndTags_HasRowPerLanguageFilterScopeAndTag()
     {
-        var md = RetrievalReport.Markdown(await SummaryAsync(), Run);
+        // Arrange
+        var summary = await SummaryAsync();
 
+        // Act
+        var md = RetrievalReport.Markdown(summary, Run);
+
+        // Assert
         md.Should().Contain("| all | 4 | 0.58 | 0.50 |"); // recall (1 + 1 + 0 + 1/3) / 4, MRR (1 + 1/2 + 0 + 1/2) / 4
         md.Should().Contain("| en | 2 | 0.50 | 0.50 |");
         md.Should().Contain("| uk | 2 | 0.67 | 0.50 |");
@@ -54,18 +64,29 @@ public class RetrievalReportTests
     }
 
     [Fact]
-    public async Task Markdown_lists_the_cases_that_missed_a_relevant_page_worst_first()
+    public async Task Markdown_CasesMissingRelevantPage_ListsThemWorstFirst()
     {
-        var md = RetrievalReport.Markdown(await SummaryAsync(), Run);
+        // Arrange
+        var summary = await SummaryAsync();
 
+        // Act
+        var md = RetrievalReport.Markdown(summary, Run);
+
+        // Assert
         md.Should().Contain("Not fully found (recall@5 < 1): pn-en 0.00, pn-uk 0.33");
     }
 
     [Fact]
-    public async Task Markdown_says_when_diagram_chunks_were_left_out()
+    public async Task Markdown_DiagramsExcluded_SaysDiagramChunksWereLeftOut()
     {
-        var md = RetrievalReport.Markdown(await SummaryAsync(), Run with { NoDiagrams = true });
+        // Arrange
+        var summary = await SummaryAsync();
+        var run = Run with { NoDiagrams = true };
 
+        // Act
+        var md = RetrievalReport.Markdown(summary, run);
+
+        // Assert
         md.Should().StartWith("### 2026-12-17 · 286af98-dirty · Ollama bge-m3 · dense · top 5 · diagrams excluded · 145 chunks in collection");
     }
 }

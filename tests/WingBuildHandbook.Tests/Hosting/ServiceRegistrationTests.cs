@@ -5,10 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using WingBuildHandbook.Core;
 using WingBuildHandbook.Core.Agent;
 using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
-using WingBuildHandbook.Core.Usage;
-using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Infrastructure;
 using WingBuildHandbook.Infrastructure.Claude;
 using WingBuildHandbook.Infrastructure.Embeddings;
@@ -28,8 +25,9 @@ public class ServiceRegistrationTests
     }
 
     [Fact]
-    public void Options_are_bound_from_configuration()
+    public void AddWingBuildHandbook_ConfigurationValues_BindsOptions()
     {
+        // Arrange
         using var provider = Build(new()
         {
             ["Data:Root"] = Path.GetTempPath(),
@@ -38,13 +36,19 @@ public class ServiceRegistrationTests
             ["Qdrant:Collection"] = "test-collection",
         });
 
-        provider.GetRequiredService<ClaudeOptions>().Model.Should().Be("test-model");
-        provider.GetRequiredService<QdrantOptions>().Collection.Should().Be("test-collection");
+        // Act
+        var claude = provider.GetRequiredService<ClaudeOptions>();
+        var qdrant = provider.GetRequiredService<QdrantOptions>();
+
+        // Assert
+        claude.Model.Should().Be("test-model");
+        qdrant.Collection.Should().Be("test-collection");
     }
 
     [Fact]
-    public void Claude_hosting_is_chosen_and_configured_from_the_claude_bedrock_and_foundry_sections()
+    public void AddWingBuildHandbook_ClaudeBedrockAndFoundrySections_ChoosesAndConfiguresClaudeHosting()
     {
+        // Arrange
         using var provider = Build(new()
         {
             ["Data:Root"] = Path.GetTempPath(),
@@ -54,46 +58,70 @@ public class ServiceRegistrationTests
             ["Foundry:Resource"] = "my-resource",
         });
 
-        provider.GetRequiredService<ClaudeOptions>().Provider.Should().Be(ClaudeProvider.Bedrock);
-        provider.GetRequiredService<BedrockOptions>().Region.Should().Be("eu-west-1");
-        provider.GetRequiredService<FoundryOptions>().Resource.Should().Be("my-resource");
-        provider.GetRequiredService<Lazy<Anthropic.AnthropicClient>>().IsValueCreated.Should().BeFalse();
+        // Act
+        var claude = provider.GetRequiredService<ClaudeOptions>();
+        var bedrock = provider.GetRequiredService<BedrockOptions>();
+        var foundry = provider.GetRequiredService<FoundryOptions>();
+        var client = provider.GetRequiredService<Lazy<Anthropic.AnthropicClient>>();
+
+        // Assert
+        claude.Provider.Should().Be(ClaudeProvider.Bedrock);
+        bedrock.Region.Should().Be("eu-west-1");
+        foundry.Resource.Should().Be("my-resource");
+        client.IsValueCreated.Should().BeFalse();
     }
 
     [Fact]
-    public void Vertex_embedding_generator_resolves_with_a_factory_http_client()
+    public void AddWingBuildHandbook_VertexProvider_ResolvesEmbeddingGeneratorWithFactoryHttpClient()
     {
+        // Arrange
         using var provider = Build();
 
-        provider.GetRequiredService<IHttpClientFactory>().CreateClient(ServiceCollectionExtensions.VertexHttpClient).Should().NotBeNull();
-        provider.GetRequiredService<Microsoft.Extensions.AI.IEmbeddingGenerator<string, Microsoft.Extensions.AI.Embedding<float>>>().Should().NotBeNull();
+        // Act
+        var httpClient = provider.GetRequiredService<IHttpClientFactory>().CreateClient(ServiceCollectionExtensions.VertexHttpClient);
+        var generator = provider.GetRequiredService<Microsoft.Extensions.AI.IEmbeddingGenerator<string, Microsoft.Extensions.AI.Embedding<float>>>();
+
+        // Assert
+        httpClient.Should().NotBeNull();
+        generator.Should().NotBeNull();
     }
 
     [Fact]
-    public void Vertex_is_the_default_provider_and_sizes_qdrant_from_its_dimensions()
+    public void AddWingBuildHandbook_DefaultProvider_UsesVertexAndSizesQdrantFromItsDimensions()
     {
+        // Arrange
         using var provider = Build();
 
+        // Act
         var qdrant = provider.GetRequiredService<QdrantOptions>();
+
+        // Assert
         qdrant.Collection.Should().Be("fpv_docs_v2");
         qdrant.VectorSize.Should().Be(768);
     }
 
     [Fact]
-    public void Ollama_provider_resolves_without_a_gcp_project_and_uses_its_own_collection_and_size()
+    public void AddWingBuildHandbook_OllamaProviderWithoutGcpProject_ResolvesWithOwnCollectionAndSize()
     {
+        // Arrange
         using var provider = Build(new() { ["Data:Root"] = Path.GetTempPath(), ["Embeddings:Provider"] = "ollama" });
 
-        provider.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>().Should().NotBeNull();
-        provider.GetRequiredService<IngestPipeline>().Should().NotBeNull();
+        // Act
+        var generator = provider.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>();
+        var pipeline = provider.GetRequiredService<IngestPipeline>();
         var qdrant = provider.GetRequiredService<QdrantOptions>();
+
+        // Assert
+        generator.Should().NotBeNull();
+        pipeline.Should().NotBeNull();
         qdrant.Collection.Should().Be("fpv_docs_bge_m3");
         qdrant.VectorSize.Should().Be(1024);
     }
 
     [Fact]
-    public void Ollama_collection_and_dimensions_come_from_the_ollama_section()
+    public void AddWingBuildHandbook_OllamaSectionOverrides_TakesCollectionAndDimensionsFromOllamaSection()
     {
+        // Arrange
         using var provider = Build(new()
         {
             ["Data:Root"] = Path.GetTempPath(),
@@ -102,36 +130,47 @@ public class ServiceRegistrationTests
             ["Ollama:Collection"] = "my_collection",
         });
 
+        // Act
         var qdrant = provider.GetRequiredService<QdrantOptions>();
+
+        // Assert
         qdrant.Collection.Should().Be("my_collection");
         qdrant.VectorSize.Should().Be(768);
     }
 
     [Fact]
-    public void Embedding_info_names_the_active_provider_model_size_target_and_collection()
+    public void ToString_VertexAndOllamaProviders_NamesProviderModelSizeTargetAndCollection()
     {
+        // Arrange
         using var vertex = Build();
         using var ollama = Build(new() { ["Data:Root"] = Path.GetTempPath(), ["Embeddings:Provider"] = "Ollama" });
 
-        vertex.GetRequiredService<EmbeddingInfo>().ToString().Should()
-            .Be("Vertex gemini-embedding-001, 768 dims, us-central1, collection fpv_docs_v2");
-        ollama.GetRequiredService<EmbeddingInfo>().ToString().Should()
-            .Be("Ollama bge-m3, 1024 dims, http://localhost:11434, collection fpv_docs_bge_m3");
+        // Act
+        var vertexInfo = vertex.GetRequiredService<EmbeddingInfo>().ToString();
+        var ollamaInfo = ollama.GetRequiredService<EmbeddingInfo>().ToString();
+
+        // Assert
+        vertexInfo.Should().Be("Vertex gemini-embedding-001, 768 dims, us-central1, collection fpv_docs_v2");
+        ollamaInfo.Should().Be("Ollama bge-m3, 1024 dims, http://localhost:11434, collection fpv_docs_bge_m3");
     }
 
     [Fact]
-    public void Unknown_embedding_provider_is_a_configuration_error()
+    public void AddWingBuildHandbook_UnknownEmbeddingProvider_ThrowsAdvisorConfigurationException()
     {
+        // Arrange
         using var provider = Build(new() { ["Data:Root"] = Path.GetTempPath(), ["Embeddings:Provider"] = "openai" });
 
+        // Act
         var act = () => provider.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>();
 
+        // Assert
         act.Should().Throw<AdvisorConfigurationException>().WithMessage("*Embeddings:Provider*openai*Vertex*Ollama*");
     }
 
     [Fact]
-    public void Relative_data_root_is_resolved_against_the_current_directory_and_its_parents()
+    public void ResolveDataRoot_RelativePath_ResolvesAgainstCurrentDirectoryAndItsParents()
     {
+        // Arrange
         var root = Directory.CreateTempSubdirectory();
         try
         {
@@ -139,31 +178,50 @@ public class ServiceRegistrationTests
             var nested = Directory.CreateDirectory(Path.Combine(root.FullName, "a", "b"));
             var previous = Directory.GetCurrentDirectory();
             Directory.SetCurrentDirectory(nested.FullName);
-            try { ServiceCollectionExtensions.ResolveDataRoot("data").Should().Be(data.FullName); }
+            try
+            {
+                // Act
+                var resolved = ServiceCollectionExtensions.ResolveDataRoot("data");
+
+                // Assert
+                resolved.Should().Be(data.FullName);
+            }
             finally { Directory.SetCurrentDirectory(previous); }
         }
         finally { root.Delete(true); }
     }
 
     [Fact]
-    public void Each_scope_gets_its_own_advisor_tools_but_shares_the_catalog()
+    public void AddWingBuildHandbook_TwoScopes_GivesEachItsOwnAdvisorToolsAndSharesCatalog()
     {
+        // Arrange
         using var provider = Build();
 
         using var first = provider.CreateScope();
         using var second = provider.CreateScope();
 
-        first.ServiceProvider.GetRequiredService<AdvisorTools>().Should().NotBeSameAs(second.ServiceProvider.GetRequiredService<AdvisorTools>());
-        first.ServiceProvider.GetRequiredService<AdvisorTools>().Should().BeSameAs(first.ServiceProvider.GetRequiredService<AdvisorTools>());
+        // Act
+        var firstTools = first.ServiceProvider.GetRequiredService<AdvisorTools>();
+        var secondTools = second.ServiceProvider.GetRequiredService<AdvisorTools>();
+
+        // Assert
+        firstTools.Should().NotBeSameAs(secondTools);
+        firstTools.Should().BeSameAs(first.ServiceProvider.GetRequiredService<AdvisorTools>());
         first.ServiceProvider.GetRequiredService<CatalogStore>().Should().BeSameAs(second.ServiceProvider.GetRequiredService<CatalogStore>());
     }
 
     [Fact]
-    public void The_pipelines_can_be_resolved_without_an_anthropic_key()
+    public void AddWingBuildHandbook_NoAnthropicKey_ResolvesPipelines()
     {
+        // Arrange
         using var provider = Build();
 
-        provider.GetRequiredService<IngestPipeline>().Should().NotBeNull();
-        provider.GetRequiredService<Lazy<Anthropic.AnthropicClient>>().IsValueCreated.Should().BeFalse();
+        // Act
+        var pipeline = provider.GetRequiredService<IngestPipeline>();
+        var client = provider.GetRequiredService<Lazy<Anthropic.AnthropicClient>>();
+
+        // Assert
+        pipeline.Should().NotBeNull();
+        client.IsValueCreated.Should().BeFalse();
     }
 }

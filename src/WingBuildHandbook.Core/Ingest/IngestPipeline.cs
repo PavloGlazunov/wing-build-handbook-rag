@@ -1,11 +1,9 @@
 ﻿using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Embeddings;
 using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.VectorStore;
-using WingBuildHandbook.Domain.Catalog;
 
 namespace WingBuildHandbook.Core.Ingest;
 
@@ -32,6 +30,10 @@ public sealed class IngestPipeline(
 
     public async Task<IngestSummary> RunAsync(IngestOptions options, CancellationToken ct)
     {
+        // Checked first: per document this would only fail after the vision calls were paid for.
+        if (options.Chunking == ChunkingStrategy.Semantic && semanticChunker is null)
+            throw new InvalidOperationException("Semantic chunking needs a SemanticChunker.");
+
         await store.EnsureCollectionAsync(ct);
 
         int documents = 0, chunks = 0, visionPages = 0, failed = 0, unchanged = 0;
@@ -61,11 +63,13 @@ public sealed class IngestPipeline(
             }
         }
 
-        var catalogWritten = specExtractor is null ? 0 : await ExtractCatalogAsync(componentText, options.ForceCatalog, ct);
+        var catalogWritten = specExtractor is null ? 0 : await ExtractCatalogAsync(specExtractor, componentText, options.ForceCatalog, ct);
         return new IngestSummary(documents, chunks, visionPages, catalogWritten, failed, unchanged);
     }
 
-    private async Task<(int Chunks, int VisionPages, string Text, bool Unchanged)> IngestDocumentAsync(
+    private sealed record DocumentResult(int Chunks, int VisionPages, string Text, bool Unchanged);
+
+    private async Task<DocumentResult> IngestDocumentAsync(
         string path, DocType docType, string? componentId, IngestOptions options, CancellationToken ct)
     {
         var doc = DocumentLoader.Load(path, docType, componentId);
@@ -93,7 +97,7 @@ public sealed class IngestPipeline(
         if (!options.ForceEmbed && docChunks.Count > 0 && await store.GetDocumentHashAsync(source, componentId, ct) == hash)
         {
             _log.LogInformation("Unchanged {Source}: {Chunks} chunks kept", source, docChunks.Count);
-            return (docChunks.Count, diagramPages.Count, text, true);
+            return new DocumentResult(docChunks.Count, diagramPages.Count, text, Unchanged: true);
         }
 
         // Embed first so a failed embedding call leaves the previous version of the document searchable.
@@ -104,7 +108,7 @@ public sealed class IngestPipeline(
         await store.UpsertAsync(docChunks, vectors, ct, hash);
 
         _log.LogInformation("Ingested {Source}: {Chunks} chunks, {Vision} vision pages", source, docChunks.Count, diagramPages.Count);
-        return (docChunks.Count, diagramPages.Count, text, false);
+        return new DocumentResult(docChunks.Count, diagramPages.Count, text, Unchanged: false);
     }
 
     /// <summary>
@@ -114,7 +118,7 @@ public sealed class IngestPipeline(
     private static List<ChunkText> SplitIntoChildren(IReadOnlyList<ChunkText> parents, int childChars)
     {
         var splitter = new TextChunker(childChars, overlapChars: 0);
-        var result = new List<ChunkText>();
+        List<ChunkText> result = [];
         foreach (var parent in parents)
         {
             var children = splitter.Chunk([new PageText(parent.Page, parent.Text)]);
@@ -144,7 +148,7 @@ public sealed class IngestPipeline(
     private async Task<(IReadOnlyList<PageText> Pages, HashSet<int> DiagramPages)> ResolveDiagramPagesAsync(
         LoadedDocument doc, bool visionAll, CancellationToken ct)
     {
-        var diagramPages = new HashSet<int>();
+        HashSet<int> diagramPages = [];
         if (!doc.Path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return (doc.Pages, diagramPages);
 
         // --vision-all targets datasheets: their pinout diagrams carry enough label text to pass the
@@ -167,7 +171,7 @@ public sealed class IngestPipeline(
         return (pages, diagramPages);
     }
 
-    private async Task<int> ExtractCatalogAsync(Dictionary<string, List<string>> componentText, bool force, CancellationToken ct)
+    private async Task<int> ExtractCatalogAsync(SpecExtractor extractor, Dictionary<string, List<string>> componentText, bool force, CancellationToken ct)
     {
         Directory.CreateDirectory(layout.CatalogDir);
         var written = 0;
@@ -186,8 +190,8 @@ public sealed class IngestPipeline(
 
             try
             {
-                var json = await specExtractor!.ExtractJsonAsync(componentId, text, ct);
-                await File.WriteAllTextAsync(target, json, ct);
+                var json = await extractor.ExtractJsonAsync(componentId, text, ct);
+                await AtomicFile.WriteAllTextAsync(target, json, ct);
                 written++;
                 _log.LogInformation("Catalog written: {Target}", target);
             }

@@ -22,6 +22,19 @@ charset = utf-8-bom
 dotnet_analyzer_diagnostic.category-Security.severity = error
 dotnet_code_quality.ca1802.api_surface = private, internal
 
+# Culture and string comparison: a message or a comparison must not depend on the machine's locale
+dotnet_diagnostic.CA1305.severity = warning
+dotnet_diagnostic.CA1310.severity = warning
+dotnet_diagnostic.CA1847.severity = warning
+dotnet_diagnostic.CA1854.severity = warning
+dotnet_diagnostic.CA2026.severity = warning
+
+# Collection expressions and target-typed new (IDE0005 unused usings is only enforced in build with GenerateDocumentationFile, so it stays a hint)
+dotnet_diagnostic.IDE0005.severity = suggestion
+dotnet_diagnostic.IDE0028.severity = warning
+dotnet_diagnostic.IDE0300.severity = warning
+dotnet_diagnostic.IDE0090.severity = warning
+
 # Miscellaneous style rules
 dotnet_sort_system_directives_first = true
 dotnet_style_predefined_type_for_locals_parameters_members = true:suggestion
@@ -195,3 +208,7 @@ indent_size = 2
 end_of_line = lf
 [*.{cmd, bat}]
 end_of_line = crlf
+
+# Tests parse small JSON documents they never keep
+[tests/**.cs]
+dotnet_diagnostic.CA2026.severity = none

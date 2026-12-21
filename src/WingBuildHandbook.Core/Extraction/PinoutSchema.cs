@@ -15,7 +15,7 @@ public static class PinoutSchema
     public static readonly string Json = Build().ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
     public static Dictionary<string, JsonElement> AsDictionary() =>
-        JsonDocument.Parse(Json).RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone());
+        JsonElement.Parse(Json).EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone());
 
     private static JsonObject Build()
     {

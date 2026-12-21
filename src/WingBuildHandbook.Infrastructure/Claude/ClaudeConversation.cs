@@ -1,6 +1,5 @@
 ﻿using System.Diagnostics;
 using System.Text.Json;
-using Anthropic;
 using Anthropic.Models.Beta.Messages;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -95,12 +94,12 @@ public sealed class ClaudeConversation(
 
             if (toolUses.Count == 0) return new ModelTurn(text, true);
 
-            var results = new List<BetaContentBlockParam>();
+            List<BetaContentBlockParam> results = [];
             foreach (var toolUse in toolUses)
             {
                 var inputJson = JsonSerializer.Serialize(toolUse.Input);
                 onToolCall?.Invoke(new ToolCall(toolUse.Name, inputJson));
-                var result = await tools.DispatchAsync(toolUse.Name, JsonDocument.Parse(inputJson).RootElement, ct);
+                var result = await tools.DispatchAsync(toolUse.Name, JsonElement.Parse(inputJson), ct);
                 results.Add(new BetaToolResultBlockParam
                 {
                     ToolUseID = toolUse.ID,
@@ -135,8 +134,8 @@ public sealed class ClaudeConversation(
 
     private static (List<BetaContentBlockParam> Blocks, List<BetaToolUseBlock> ToolUses, string Text) Split(IReadOnlyList<BetaContentBlock> content)
     {
-        var blocks = new List<BetaContentBlockParam>();
-        var toolUses = new List<BetaToolUseBlock>();
+        List<BetaContentBlockParam> blocks = [];
+        List<BetaToolUseBlock> toolUses = [];
         var text = new System.Text.StringBuilder();
 
         foreach (var block in content)
@@ -179,10 +178,10 @@ public sealed class ClaudeConversation(
 
     private static List<BetaToolUnion> BuildTools()
     {
-        var list = new List<BetaToolUnion>();
+        List<BetaToolUnion> list = [];
         foreach (var definition in ToolSchemas.All)
         {
-            var raw = JsonDocument.Parse(definition.InputSchemaJson).RootElement.EnumerateObject()
+            var raw = JsonElement.Parse(definition.InputSchemaJson).EnumerateObject()
                 .ToDictionary(p => p.Name, p => p.Value.Clone());
             // No breakpoint here: the one on the system block already caches the tools in front of it.
             list.Add(new BetaTool

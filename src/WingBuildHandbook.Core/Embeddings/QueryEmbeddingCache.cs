@@ -24,7 +24,7 @@ public sealed class QueryEmbeddingCache(IEmbeddingGenerator<string, Embedding<fl
 
         var texts = values.ToList();
         var vectors = new float[]?[texts.Count];
-        var missing = new List<int>();
+        List<int> missing = [];
         for (var i = 0; i < texts.Count; i++)
         {
             vectors[i] = Read(texts[i]);

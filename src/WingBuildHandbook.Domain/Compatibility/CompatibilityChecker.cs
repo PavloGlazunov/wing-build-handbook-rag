@@ -1,6 +1,4 @@
-﻿using System.Globalization;
-using System.Text.RegularExpressions;
-using WingBuildHandbook.Domain.Catalog;
+﻿using WingBuildHandbook.Domain.Catalog;
 
 namespace WingBuildHandbook.Domain.Compatibility;
 
@@ -19,17 +17,17 @@ public static partial class CompatibilityChecker
 
     public static IReadOnlyList<CompatibilityIssue> Check(IReadOnlyList<PartQty> parts, Platform platform = Platform.Unspecified)
     {
-        var issues = CheckParts(parts).ToList();
+        var issues = CheckParts(parts);
         if (platform != Platform.Unspecified) issues.AddRange(PlatformRules(parts, platform));
         return issues;
     }
 
     private static List<CompatibilityIssue> CheckParts(IReadOnlyList<PartQty> parts)
     {
-        var issues = new List<CompatibilityIssue>();
-        var fc = parts.FirstOrDefault(p => p.Component.Type == ComponentType.FlightController)?.Component;
-        var battery = parts.FirstOrDefault(p => p.Component.Type == ComponentType.Battery)?.Component;
-        var airframe = parts.FirstOrDefault(p => p.Component.Type == ComponentType.Airframe)?.Component;
+        List<CompatibilityIssue> issues = [];
+        var fc = parts.FirstOfType(ComponentType.FlightController);
+        var battery = parts.FirstOfType(ComponentType.Battery);
+        var airframe = parts.FirstOfType(ComponentType.Airframe);
 
         issues.AddRange(BatteryDirect(parts, battery));
         issues.AddRange(BecRails(parts));
@@ -46,113 +44,6 @@ public static partial class CompatibilityChecker
         if (airframe is not null) issues.AddRange(Mtow(parts, airframe));
         return issues;
     }
-
-    /// <summary>What a fixed-wing build asks of a stack on its own, without the servos, receiver or GPS in the parts list.</summary>
-    private static IEnumerable<CompatibilityIssue> PlatformRules(IReadOnlyList<PartQty> parts, Platform platform)
-    {
-        var label = platform == Platform.FlyingWing ? "flying wing" : "plane";
-        var servos = Math.Max(MinServos(platform), parts.Where(p => p.Component.Type == ComponentType.Servo).Sum(p => p.Qty));
-        var fc = parts.FirstOrDefault(p => p.Component.Type == ComponentType.FlightController)?.Component;
-        if (fc is not null)
-        {
-            yield return PlatformOutputs(fc, servos, label);
-            yield return PlatformUarts(fc, label);
-            yield return PlatformFirmware(fc);
-        }
-        if (PlatformServoBec(parts, servos) is { } bec) yield return bec;
-        var esc = parts.FirstOrDefault(p => p.Component.Type == ComponentType.Esc)?.Component;
-        var motor = parts.FirstOrDefault(p => p.Component.Type == ComponentType.Motor)?.Component;
-        if (esc is not null && PlatformEsc(esc, motor, label) is { } escIssue) yield return escIssue;
-    }
-
-    private static CompatibilityIssue PlatformOutputs(Component fc, int servos, string label)
-    {
-        const string rule = "platform.outputs";
-        var needed = servos + 1;
-        if (fc.ServoOutputs is not { } servoOutputs || fc.MotorOutputs is not { } motorOutputs)
-        {
-            // One undocumented count makes any verdict a guess: say which field to fill in.
-            var missing = new List<MissingField>();
-            if (fc.ServoOutputs is null) missing.Add(new(fc.Id, "servoOutputs"));
-            if (fc.MotorOutputs is null) missing.Add(new(fc.Id, "motorOutputs"));
-            return new(Severity.Unknown, rule,
-                $"{fc.Name}: {string.Join(" and ", missing.Select(m => m.Field))} not stated; a {label} needs 1 motor and {servos} servo outputs", [fc.Id], missing);
-        }
-
-        var total = servoOutputs + motorOutputs;
-        if (total < needed)
-            return new(Severity.Fail, rule, $"A {label} needs {needed} outputs (1 motor + {servos} servos) but {fc.Name} has {total}", [fc.Id]);
-        if (servoOutputs >= servos)
-            return new(Severity.Ok, rule, $"{fc.Name}: {servoOutputs} servo outputs for the {servos} servos of a {label}", [fc.Id]);
-        return new(Severity.Warn, rule,
-            $"{fc.Name} lists {servoOutputs} servo outputs; the {servos} servos of a {label} must run on motor outputs, which iNav and " +
-            "ArduPlane can reassign only where the firmware target's timer groups allow it: check the target before buying", [fc.Id]);
-    }
-
-    private static CompatibilityIssue PlatformUarts(Component fc, string label)
-    {
-        const string rule = "platform.uarts";
-        return fc.UartCount switch
-        {
-            null => new(Severity.Unknown, rule, $"{fc.Name}: UART count unknown; a {label} with navigation needs 2 (receiver and GPS)", [fc.Id], [new(fc.Id, "uartCount")]),
-            < 2 => new(Severity.Fail, rule, $"{fc.Name} has {fc.UartCount} UART; a {label} with navigation needs 2 (receiver and GPS)", [fc.Id]),
-            var uarts => new(Severity.Ok, rule, $"{fc.Name}: {uarts} UARTs, enough for a receiver and GPS", [fc.Id]),
-        };
-    }
-
-    private static CompatibilityIssue PlatformFirmware(Component fc)
-    {
-        const string rule = "platform.firmware";
-        var text = string.Join(" ", fc.Features.Append(fc.Notes ?? "").Append(fc.Name));
-        var firmware = new[] { "iNav", "ArduPilot", "ArduPlane" }.Where(f => text.Contains(f, StringComparison.OrdinalIgnoreCase)).ToList();
-        return firmware.Count > 0
-            ? new(Severity.Ok, rule, $"{fc.Name}: {string.Join("/", firmware)} support stated", [fc.Id])
-            : new(Severity.Unknown, rule, $"{fc.Name}: iNav / ArduPilot support not stated; check that a firmware target exists for this board", [fc.Id], [new(fc.Id, "features")]);
-    }
-
-    /// <summary>Servo supply when no servos are listed (listed ones are checked by power.bec against their own draw).</summary>
-    private static CompatibilityIssue? PlatformServoBec(IReadOnlyList<PartQty> parts, int servos)
-    {
-        if (parts.Any(p => p.Component.Type == ComponentType.Servo)) return null;
-        var boards = parts.Select(p => p.Component).Where(c => c.Type is ComponentType.FlightController or ComponentType.Esc).ToList();
-        if (boards.Count == 0) return null;
-
-        const string rule = "platform.servo-bec";
-        var need = servos * ServoPeakCurrentA;
-        // Any part can supply the servos (a separate BEC or PDB board), the same as in power.bec; the FC and ESC are only the fallback owners of the missing field.
-        var rails = parts.SelectMany(p => p.Component.BecOutputs.Select(b => (Board: p.Component, Bec: b))).ToList();
-        var ids = boards.Select(c => c.Id).Concat(rails.Select(r => r.Board.Id)).Distinct().ToList();
-        if (rails.Count == 0)
-            return new(Severity.Unknown, rule, $"No BEC rails listed for {string.Join(", ", boards.Select(c => c.Name))}; {servos} servos need a 5–8.4 V rail of about {Amps(need)} A",
-                ids, boards.Select(c => new MissingField(c.Id, "becOutputs")).ToList());
-
-        var servoRails = rails.Where(r => r.Bec.Voltage is >= 4.5 and <= 8.4).ToList();
-        if (servoRails.Count == 0)
-            return new(Severity.Fail, rule, $"No 5–8.4 V rail for servos (rails: {string.Join(", ", rails.Select(r => $"{Volts(r.Bec.Voltage)} V"))}); add a servo BEC", ids);
-
-        var best = servoRails.MaxBy(r => r.Bec.MaxCurrentA);
-        return best.Bec.MaxCurrentA >= need
-            ? new(Severity.Ok, rule, $"{best.Board.Name} {Volts(best.Bec.Voltage)} V BEC gives {Amps(best.Bec.MaxCurrentA)} A for {servos} servos (about {Amps(need)} A peak)", ids)
-            : new(Severity.Warn, rule,
-                $"Best servo rail is {best.Board.Name} {Volts(best.Bec.Voltage)} V {Amps(best.Bec.MaxCurrentA)} A, below the about {Amps(need)} A peak of {servos} servos " +
-                $"({Amps(ServoPeakCurrentA)} A each assumed) and shared with the receiver and GPS; add a separate servo BEC", ids);
-    }
-
-    private static CompatibilityIssue? PlatformEsc(Component esc, Component? motor, string label)
-    {
-        const string rule = "platform.esc";
-        if (motor is { MaxCurrentA: { } motorA } && esc.MaxCurrentA is { } escA)
-            return escA < motorA
-                ? new(Severity.Fail, rule, $"{esc.Name} is rated {Amps(escA)} A per motor but {motor.Name} draws up to {Amps(motorA)} A", [esc.Id, motor.Id])
-                : new(Severity.Ok, rule, $"{esc.Name} {Amps(escA)} A covers {motor.Name} at {Amps(motorA)} A", [esc.Id, motor.Id]);
-        if (FourInOne().IsMatch(string.Join(" ", esc.Features.Append(esc.Notes ?? "").Append(esc.Name))))
-            return new(Severity.Warn, rule,
-                $"{esc.Name} is a 4-in-1 ESC: a single-motor {label} uses one channel and three stay idle. It works, but a single ESC is lighter", [esc.Id]);
-        return null;
-    }
-
-    [GeneratedRegex(@"4\s*-?\s*in\s*-?\s*1", RegexOptions.IgnoreCase)]
-    private static partial Regex FourInOne();
 
     private static IEnumerable<CompatibilityIssue> BatteryDirect(IReadOnlyList<PartQty> parts, Component? battery)
     {
@@ -176,66 +67,60 @@ public static partial class CompatibilityChecker
         else if (unknown.Count > 0)
             yield return new(Severity.Unknown, rule,
                 $"Cell range unknown for: {string.Join(", ", unknown.Select(c => c.Name))}", unknown.Select(c => c.Id).ToList(),
-                unknown.SelectMany(c => Missing(c, (c.CellsMin, "cellsMin"), (c.CellsMax, "cellsMax"))).ToList());
+                unknown.SelectMany(c => Missing(c, (c.CellsMin is null, "cellsMin"), (c.CellsMax is null, "cellsMax"))).ToList());
         else
             yield return new(Severity.Ok, rule, $"All battery-powered parts accept {cells}S", consumers.Select(c => c.Id).ToList());
     }
 
     private static IEnumerable<CompatibilityIssue> BecRails(IReadOnlyList<PartQty> parts)
     {
-        var consumers = parts.Where(p => BecVoltage(p.Component.PowerInput) is not null).ToList();
+        var consumers = parts.Select(p => (Part: p, Volts: p.Component.PowerInput.BecVolts())).Where(c => c.Volts is not null).ToList();
         if (consumers.Count == 0) yield break;
 
         const string rule = "power.bec";
         var rails = parts.SelectMany(p => p.Component.BecOutputs.Select(b => (p.Component, Bec: b))).ToList();
         var worst = Severity.Ok;
-        var messages = new List<string>();
-        var ids = new List<string>();
-        var missing = new List<MissingField>();
+        List<string> messages = [];
+        List<string> ids = [];
+        List<MissingField> missing = [];
 
-        foreach (var group in consumers.GroupBy(p => BecVoltage(p.Component.PowerInput)!.Value))
+        foreach (var group in consumers.GroupBy(c => c.Volts.GetValueOrDefault(), c => c.Part))
         {
-            var voltage = group.Key;
-            var supply = rails.Where(r => Math.Abs(r.Bec.Voltage - voltage) < 0.5).ToList();
-            var names = string.Join(", ", group.Select(p => p.Qty > 1 ? $"{p.Qty}× {p.Component.Name}" : p.Component.Name));
+            var check = CheckRail(group.Key, group.ToList(), rails);
+            worst = Worst(worst, check.Severity);
+            messages.Add(check.Message);
             ids.AddRange(group.Select(p => p.Component.Id));
-
-            if (supply.Count == 0)
-            {
-                worst = Severity.Fail;
-                messages.Add($"{names} need a {Volts(voltage)} V BEC but no part provides one");
-                continue;
-            }
-
-            if (group.Any(p => p.Component.CurrentDrawA is null))
-            {
-                worst = Worst(worst, Severity.Unknown);
-                messages.Add($"{Volts(voltage)} V rail: current draw unknown for {string.Join(", ", group.Where(p => p.Component.CurrentDrawA is null).Select(p => p.Component.Name))}");
-                missing.AddRange(group.Where(p => p.Component.CurrentDrawA is null).Select(p => new MissingField(p.Component.Id, "currentDrawA")));
-                continue;
-            }
-
-            var draw = group.Sum(p => p.Component.CurrentDrawA!.Value * p.Qty);
-            var largestRail = supply.Max(r => r.Bec.MaxCurrentA);
-            var combined = supply.Sum(r => r.Bec.MaxCurrentA);
-            if (draw > combined)
-            {
-                worst = Severity.Fail;
-                messages.Add($"{Volts(voltage)} V: {names} draw {Amps(draw)} A but all {Volts(voltage)} V BECs together supply {Amps(combined)} A");
-            }
-            else if (draw > largestRail)
-            {
-                // Separate rails are not one supply: the load must be split across them deliberately.
-                worst = Worst(worst, Severity.Warn);
-                messages.Add($"{Volts(voltage)} V: {names} draw {Amps(draw)} A; the largest single BEC ({string.Join("/", supply.Select(r => r.Component.Name).Distinct())}) supplies {Amps(largestRail)} A, so the load must be split across rails");
-            }
-            else
-            {
-                messages.Add($"{Volts(voltage)} V rail: {Amps(draw)} A of {Amps(largestRail)} A used");
-            }
+            missing.AddRange(check.Missing);
         }
 
         yield return new(worst, rule, string.Join("; ", messages), ids.Distinct().ToList(), worst == Severity.Unknown && missing.Count > 0 ? missing.Distinct().ToList() : null);
+    }
+
+    private sealed record RailCheck(Severity Severity, string Message, IReadOnlyList<MissingField> Missing);
+
+    /// <summary>One voltage: do the BEC rails of that voltage cover what the parts on it draw?</summary>
+    private static RailCheck CheckRail(double voltage, List<PartQty> consumers, List<(Component Component, BecOutput Bec)> rails)
+    {
+        var supply = rails.Where(r => Math.Abs(r.Bec.Voltage - voltage) < 0.5).ToList();
+        var names = Names(consumers);
+        if (supply.Count == 0)
+            return new RailCheck(Severity.Fail, $"{names} need a {Volts(voltage)} V BEC but no part provides one", []);
+
+        var unknownDraw = consumers.Where(p => p.Component.CurrentDrawA is null).ToList();
+        if (unknownDraw.Count > 0)
+            return new RailCheck(Severity.Unknown, $"{Volts(voltage)} V rail: current draw unknown for {string.Join(", ", unknownDraw.Select(p => p.Component.Name))}",
+                unknownDraw.Select(p => new MissingField(p.Component.Id, "currentDrawA")).ToList());
+
+        var draw = consumers.Sum(p => p.Component.CurrentDrawA.GetValueOrDefault() * p.Qty);
+        var largestRail = supply.Max(r => r.Bec.MaxCurrentA);
+        var combined = supply.Sum(r => r.Bec.MaxCurrentA);
+        if (draw > combined)
+            return new RailCheck(Severity.Fail, $"{Volts(voltage)} V: {names} draw {Amps(draw)} A but all {Volts(voltage)} V BECs together supply {Amps(combined)} A", []);
+        if (draw > largestRail)
+            // Separate rails are not one supply: the load must be split across them deliberately.
+            return new RailCheck(Severity.Warn,
+                $"{Volts(voltage)} V: {names} draw {Amps(draw)} A; the largest single BEC ({string.Join("/", supply.Select(r => r.Component.Name).Distinct())}) supplies {Amps(largestRail)} A, so the load must be split across rails", []);
+        return new RailCheck(Severity.Ok, $"{Volts(voltage)} V rail: {Amps(draw)} A of {Amps(largestRail)} A used", []);
     }
 
     private static IEnumerable<CompatibilityIssue> UartCount(IReadOnlyList<PartQty> parts, Component fc)
@@ -289,8 +174,8 @@ public static partial class CompatibilityChecker
 
     private static IEnumerable<CompatibilityIssue> VideoSystemMatch(IReadOnlyList<PartQty> parts)
     {
-        var camera = parts.FirstOrDefault(p => p.Component.Type == ComponentType.Camera)?.Component;
-        var vtx = parts.FirstOrDefault(p => p.Component.Type == ComponentType.Vtx)?.Component;
+        var camera = parts.FirstOfType(ComponentType.Camera);
+        var vtx = parts.FirstOfType(ComponentType.Vtx);
         if (camera is null || vtx is null) yield break;
 
         const string rule = "video.system";
@@ -324,30 +209,29 @@ public static partial class CompatibilityChecker
 
         var total = parts.Sum(p => p.Component.WeightGrams!.Value * p.Qty);
         yield return total > mtow
-            ? new(Severity.Fail, rule, $"Total {total:0} g exceeds the {mtow:0} g MTOW of {airframe.Name}", ids)
-            : new(Severity.Ok, rule, $"Total {total:0} g within the {mtow:0} g MTOW ({mtow - total:0} g margin)", ids);
+            ? new(Severity.Fail, rule, $"Total {total.ToInvariant("0")} g exceeds the {mtow.ToInvariant("0")} g MTOW of {airframe.Name}", ids)
+            : new(Severity.Ok, rule, $"Total {total.ToInvariant("0")} g within the {mtow.ToInvariant("0")} g MTOW ({(mtow - total).ToInvariant("0")} g margin)", ids);
     }
 
-    /// <summary>The fields among the given pairs (value, JSON name) that are empty, as missing fields of <paramref name="component"/>.</summary>
-    private static IEnumerable<MissingField> Missing(Component component, params (object? Value, string Field)[] fields) =>
-        fields.Where(f => f.Value is null).Select(f => new MissingField(component.Id, f.Field));
+    /// <summary>The fields among the given pairs (is it empty, JSON name) that are empty, as missing fields of <paramref name="component"/>.</summary>
+    private static IEnumerable<MissingField> Missing(Component component, params (bool IsEmpty, string Field)[] fields) =>
+        fields.Where(f => f.IsEmpty).Select(f => new MissingField(component.Id, f.Field));
 
-    private static double? BecVoltage(PowerInput input) => input switch
+    private static Severity Worst(Severity a, Severity b) => Rank(a) >= Rank(b) ? a : b;
+
+    /// <summary>A rule that cannot tell (Unknown) outranks a warning but not a failure.</summary>
+    private static int Rank(Severity severity) => severity switch
     {
-        PowerInput.Bec5V => 5,
-        PowerInput.Bec6V => 6,
-        PowerInput.Bec9V => 9,
-        PowerInput.Bec12V => 12,
-        _ => null,
+        Severity.Ok => 0,
+        Severity.Warn => 1,
+        Severity.Unknown => 2,
+        Severity.Fail => 3,
+        _ => throw new ArgumentOutOfRangeException(nameof(severity), severity, null),
     };
 
-    private static Severity Worst(Severity a, Severity b) => a == Severity.Fail || b == Severity.Fail ? Severity.Fail
-        : a == Severity.Unknown || b == Severity.Unknown ? Severity.Unknown
-        : a == Severity.Warn || b == Severity.Warn ? Severity.Warn : Severity.Ok;
+    private static string Amps(double a) => a.ToInvariant("0.##");
 
-    private static string Amps(double a) => a.ToString("0.##", CultureInfo.InvariantCulture);
-
-    private static string Volts(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+    private static string Volts(double v) => v.ToInvariant("0.#");
 
     private static string Names(IEnumerable<PartQty> parts) =>
         string.Join(", ", parts.Select(p => p.Qty > 1 ? $"{p.Qty}× {p.Component.Name}" : p.Component.Name));

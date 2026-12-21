@@ -31,7 +31,7 @@ public static class EvalRetrievalCommand
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, CancellationToken ct)
     {
         // The value after --top / --mode / --report is not the file path.
-        var path = args.Skip(1).Where((a, i) => !a.StartsWith("--") && (i == 0 || args[i] is not ("--top" or "--mode" or "--report")))
+        var path = args.Skip(1).Where((a, i) => !a.StartsWith("--", StringComparison.Ordinal) && (i == 0 || args[i] is not ("--top" or "--mode" or "--report")))
                        .FirstOrDefault() ?? Path.Combine("eval", "retrieval.jsonl");
         if (!File.Exists(path))
         {
@@ -44,7 +44,7 @@ public static class EvalRetrievalCommand
         if (args.Contains("--report"))
         {
             reportPath = Option(args, "--report");
-            if (reportPath is null || reportPath.StartsWith("--"))
+            if (reportPath is null || reportPath.StartsWith("--", StringComparison.Ordinal))
             {
                 Console.Error.WriteLine("--report needs a file path, e.g. --report run.md");
                 return 2;

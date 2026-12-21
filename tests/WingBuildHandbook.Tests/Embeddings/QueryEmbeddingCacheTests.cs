@@ -18,26 +18,34 @@ public class QueryEmbeddingCacheTests : IDisposable
     private QueryEmbeddingCache Cache(string identity = "vertex|m|8") => new(_inner, _dir, identity);
 
     [Fact]
-    public async Task A_repeated_query_is_answered_from_disk()
+    public async Task EmbedQueryAsync_RepeatedQuery_IsAnsweredFromDisk()
     {
-        var first = await Cache().EmbedQueryAsync("GPS pads", CancellationToken.None);
-        var second = await Cache().EmbedQueryAsync("GPS pads", CancellationToken.None);
+        // Arrange
+        var query = "GPS pads";
 
+        // Act
+        var first = await Cache().EmbedQueryAsync(query, CancellationToken.None);
+        var second = await Cache().EmbedQueryAsync(query, CancellationToken.None);
+
+        // Assert
         _inner.Inputs.Should().Equal("GPS pads");
         second.Should().Equal(first);
     }
 
     [Fact]
-    public async Task Only_the_queries_not_seen_before_go_to_the_service_and_the_order_is_kept()
+    public async Task GenerateAsync_SomeQueriesCached_SendsOnlyUnseenQueriesAndKeepsOrder()
     {
+        // Arrange
         await Cache().EmbedQueryAsync("b", CancellationToken.None);
         _inner.Inputs.Clear();
 
+        // Act
         var result = await Cache().GenerateAsync(["a", "b", "ccc"], new EmbeddingGenerationOptions
         {
             AdditionalProperties = new AdditionalPropertiesDictionary { [EmbeddingExtensions.PurposeKey] = EmbeddingPurpose.Query },
         });
 
+        // Assert
         _inner.Inputs.Should().Equal("a", "ccc");
         result.Select(e => e.Vector.Length).Should().Equal(8, 8, 8);
         var expected = await new FakeEmbeddingGenerator().GenerateAsync(["a", "b", "ccc"]);
@@ -45,35 +53,50 @@ public class QueryEmbeddingCacheTests : IDisposable
     }
 
     [Fact]
-    public async Task Documents_are_never_cached()
+    public async Task EmbedDocumentsAsync_RepeatedDocuments_AreNeverCached()
     {
-        await Cache().EmbedDocumentsAsync(["chunk"], CancellationToken.None);
-        await Cache().EmbedDocumentsAsync(["chunk"], CancellationToken.None);
+        // Arrange
+        var documents = new[] { "chunk" };
 
+        // Act
+        await Cache().EmbedDocumentsAsync(documents, CancellationToken.None);
+        await Cache().EmbedDocumentsAsync(documents, CancellationToken.None);
+
+        // Assert
         _inner.Inputs.Should().Equal("chunk", "chunk");
         Directory.Exists(_dir).Should().BeFalse();
     }
 
     [Fact]
-    public async Task A_query_text_does_not_reuse_a_vector_of_another_model()
+    public async Task EmbedQueryAsync_SameTextWithDifferentModelIdentity_DoesNotReuseVector()
     {
-        await Cache("vertex|model-a|768").EmbedQueryAsync("GPS pads", CancellationToken.None);
-        await Cache("vertex|model-b|768").EmbedQueryAsync("GPS pads", CancellationToken.None);
+        // Arrange
+        var query = "GPS pads";
 
+        // Act
+        await Cache("vertex|model-a|768").EmbedQueryAsync(query, CancellationToken.None);
+        await Cache("vertex|model-b|768").EmbedQueryAsync(query, CancellationToken.None);
+
+        // Assert
         _inner.Inputs.Should().HaveCount(2);
     }
 
     [Fact]
-    public async Task A_damaged_cache_file_is_ignored_and_replaced()
+    public async Task EmbedQueryAsync_DamagedCacheFile_IsIgnoredAndReplaced()
     {
+        // Arrange
         await Cache().EmbedQueryAsync("GPS pads", CancellationToken.None);
         foreach (var file in Directory.GetFiles(_dir, "*.bin")) File.WriteAllBytes(file, [1, 2, 3]);
 
+        // Act
         var vector = await Cache().EmbedQueryAsync("GPS pads", CancellationToken.None);
+        var inputsAfterDamagedRead = _inner.Inputs.Count;
+        var vectorAfterReplace = await Cache().EmbedQueryAsync("GPS pads", CancellationToken.None);
 
+        // Assert
         vector.Should().HaveCount(8);
-        _inner.Inputs.Should().HaveCount(2);
-        (await Cache().EmbedQueryAsync("GPS pads", CancellationToken.None)).Should().Equal(vector);
+        inputsAfterDamagedRead.Should().Be(2);
+        vectorAfterReplace.Should().Equal(vector);
         _inner.Inputs.Should().HaveCount(2);
     }
 }

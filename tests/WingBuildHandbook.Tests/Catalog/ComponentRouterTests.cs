@@ -31,8 +31,17 @@ public class ComponentRouterTests
     [InlineData("What KV is the X2216 880KV motor?", "sunnysky-x2216-880kv")]
     [InlineData("wing area of the Nano Talon", "zohd-nano-talon")]
     [InlineData("RP3 V2 binding phrase", "radiomaster-rp3-v2")]
-    public void Names_the_one_component_a_question_is_about(string question, string expected) =>
-        Router.Route(question).Should().Be(expected);
+    public void Route_QuestionNamingOneComponent_ReturnsThatComponentId(string question, string expected)
+    {
+        // Arrange
+        var router = Router;
+
+        // Act
+        var result = router.Route(question);
+
+        // Assert
+        result.Should().Be(expected);
+    }
 
     [Theory]
     [InlineData("How to enable GPS in INAV")]
@@ -46,36 +55,62 @@ public class ComponentRouterTests
     [InlineData("the dartxlerator is not a part")]              // an alias inside a longer word
     [InlineData("rp3")]                                         // too short to be a name
     [InlineData("")]
-    public void Routes_to_nothing_when_no_single_component_is_named(string question) =>
-        Router.Route(question).Should().BeNull();
-
-    [Fact]
-    public void The_end_of_one_text_and_the_start_of_the_next_never_spell_an_alias()
+    public void Route_QuestionNamingNoSingleComponent_ReturnsNull(string question)
     {
-        Router.Route("pads of the F405", "WTE board").Should().BeNull();
-        Router.Route("пади F405-WTE", "pads of the F405-WTE").Should().Be("matek-f405-wte");
+        // Arrange
+        var router = Router;
+
+        // Act
+        var result = router.Route(question);
+
+        // Assert
+        result.Should().BeNull();
     }
 
     [Fact]
-    public void A_longer_name_wins_over_the_shorter_one_it_contains()
+    public void Route_TextsSplitAcrossAnAlias_DoesNotJoinEndOfOneTextAndStartOfNext()
     {
+        // Arrange
+        var router = Router;
+
+        // Act
+        var splitAlias = router.Route("pads of the F405", "WTE board");
+        var fullAlias = router.Route("пади F405-WTE", "pads of the F405-WTE");
+
+        // Assert
+        splitAlias.Should().BeNull();
+        fullAlias.Should().Be("matek-f405-wte");
+    }
+
+    [Fact]
+    public void Route_NameContainedInLongerName_PrefersTheLongerName()
+    {
+        // Arrange
         var router = new ComponentRouter([Part("matek-f405-wte", "Matek F405-WTE"), Part("matek-f405-wte-v2", "Matek F405-WTE V2")]);
 
-        router.Route("pads of the F405-WTE V2").Should().Be("matek-f405-wte-v2");
-        router.Route("pads of the F405-WTE").Should().Be("matek-f405-wte");
+        // Act
+        var longer = router.Route("pads of the F405-WTE V2");
+        var shorter = router.Route("pads of the F405-WTE");
+
+        // Assert
+        longer.Should().Be("matek-f405-wte-v2");
+        shorter.Should().Be("matek-f405-wte");
     }
 
     [Fact]
-    public void Every_repo_catalog_component_is_routed_by_its_own_name_and_id()
+    public void Route_EveryRepoCatalogComponentNameAndId_ReturnsThatComponentId()
     {
+        // Arrange
         var dir = RepoCatalogTests.FindRepoDataDir();
         if (dir is null) return; // running outside the repo checkout
 
         var store = CatalogStore.Load(dir);
         var router = new ComponentRouter(store.All);
 
+        // Act
         foreach (var component in store.All)
         {
+            // Assert
             router.Route($"tell me about {component.Name}").Should().Be(component.Id, component.Id);
             router.Route(component.Id).Should().Be(component.Id, component.Id);
         }

@@ -1,6 +1,4 @@
-﻿using WingBuildHandbook.Core.Ingest;
-
-namespace WingBuildHandbook.Core.VectorStore;
+﻿namespace WingBuildHandbook.Core.VectorStore;
 
 public interface IDocStore
 {

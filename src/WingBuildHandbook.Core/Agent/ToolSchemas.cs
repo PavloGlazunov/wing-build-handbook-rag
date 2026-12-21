@@ -1,6 +1,4 @@
 ﻿using System.Text.Json.Nodes;
-using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Domain.Compatibility;
@@ -118,6 +116,12 @@ public static class ToolSchemas
                 ["topK"] = Nullable(Int("Number of chunks to return, default 5")),
             })),
     ];
+
+    /// <summary>What the model sends for "no temperature given" (strict schemas allow no null here); keep in step with <c>TemperatureHelp</c>.</summary>
+    public const double NoTemperatureC = 15;
+
+    /// <summary>What the model sends for "no altitude given"; keep in step with <c>AltitudeHelp</c>.</summary>
+    public const double NoAltitudeM = 0;
 
     private const string TemperatureHelp = "Air temperature at the flying site in °C; send 15 when the user gave none (15 means the standard temperature for the altitude)";
     private const string AltitudeHelp = "Altitude of the flying site above sea level in metres; send 0 when the user gave none";

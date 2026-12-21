@@ -41,23 +41,27 @@ public class QdrantDocStoreIntegrationTests : IAsyncLifetime
         new($"text {i}", "sheet.pdf", Page: i + 1, ChunkIndex: i, type, component);
 
     [SkippableFact]
-    public async Task Upsert_twice_does_not_duplicate()
+    public async Task UpsertAsync_SameChunksTwice_DoesNotDuplicate()
     {
+        // Arrange
         Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
         var store = new QdrantDocStore(Options($"t_dup_{Guid.NewGuid():N}"));
         await store.EnsureCollectionAsync(CancellationToken.None);
         var chunks = Enumerable.Range(0, 3).Select(i => Chunk(i, DocType.Datasheet, "fc")).ToList();
         var vectors = chunks.Select(c => Vec(8, c.ChunkIndex)).ToList();
 
+        // Act
         await store.UpsertAsync(chunks, vectors, CancellationToken.None);
         await store.UpsertAsync(chunks, vectors, CancellationToken.None);
 
+        // Assert
         (await store.CountAsync(CancellationToken.None)).Should().Be(3);
     }
 
     [SkippableFact]
-    public async Task DeleteDocument_removes_only_that_source_and_component()
+    public async Task DeleteDocumentAsync_SourceAndComponent_RemovesOnlyThatSourceAndComponent()
     {
+        // Arrange
         Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
         var store = new QdrantDocStore(Options($"t_del_{Guid.NewGuid():N}"));
         await store.EnsureCollectionAsync(CancellationToken.None);
@@ -68,16 +72,21 @@ public class QdrantDocStoreIntegrationTests : IAsyncLifetime
         };
         await store.UpsertAsync(chunks, chunks.Select(_ => Vec(8, 1f)).ToList(), CancellationToken.None);
 
+        // Act
         await store.DeleteDocumentAsync("sheet.pdf", "fc", CancellationToken.None);
-        (await store.CountAsync(CancellationToken.None)).Should().Be(2);
-
+        var countAfterComponentDelete = await store.CountAsync(CancellationToken.None);
         await store.DeleteDocumentAsync("sheet.pdf", null, CancellationToken.None);
-        (await store.CountAsync(CancellationToken.None)).Should().Be(1);
+        var countAfterSourceDelete = await store.CountAsync(CancellationToken.None);
+
+        // Assert
+        countAfterComponentDelete.Should().Be(2);
+        countAfterSourceDelete.Should().Be(1);
     }
 
     [SkippableFact]
-    public async Task Content_hash_is_stored_per_document_and_removed_with_it()
+    public async Task GetDocumentHashAsync_HashStoredPerDocument_IsRemovedWithDocument()
     {
+        // Arrange
         Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
         var store = new QdrantDocStore(Options($"t_hash_{Guid.NewGuid():N}"));
         await store.EnsureCollectionAsync(CancellationToken.None);
@@ -86,17 +95,24 @@ public class QdrantDocStoreIntegrationTests : IAsyncLifetime
         await store.UpsertAsync(fc, fc.Select(_ => Vec(8, 1f)).ToList(), CancellationToken.None, "hash-fc");
         await store.UpsertAsync(guide, guide.Select(_ => Vec(8, 1f)).ToList(), CancellationToken.None);
 
-        (await store.GetDocumentHashAsync("sheet.pdf", "fc", CancellationToken.None)).Should().Be("hash-fc");
-        (await store.GetDocumentHashAsync("sheet.pdf", null, CancellationToken.None)).Should().BeNull();
-        (await store.GetDocumentHashAsync("other.pdf", "fc", CancellationToken.None)).Should().BeNull();
-
+        // Act
+        var storedHash = await store.GetDocumentHashAsync("sheet.pdf", "fc", CancellationToken.None);
+        var hashWithoutComponent = await store.GetDocumentHashAsync("sheet.pdf", null, CancellationToken.None);
+        var hashOtherSource = await store.GetDocumentHashAsync("other.pdf", "fc", CancellationToken.None);
         await store.DeleteDocumentAsync("sheet.pdf", "fc", CancellationToken.None);
-        (await store.GetDocumentHashAsync("sheet.pdf", "fc", CancellationToken.None)).Should().BeNull();
+        var hashAfterDelete = await store.GetDocumentHashAsync("sheet.pdf", "fc", CancellationToken.None);
+
+        // Assert
+        storedHash.Should().Be("hash-fc");
+        hashWithoutComponent.Should().BeNull();
+        hashOtherSource.Should().BeNull();
+        hashAfterDelete.Should().BeNull();
     }
 
     [SkippableFact]
-    public async Task Search_filters_by_docType_and_componentId()
+    public async Task SearchAsync_DocTypeAndComponentIdFilters_ReturnsOnlyMatchingChunks()
     {
+        // Arrange
         Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
         var store = new QdrantDocStore(Options($"t_filter_{Guid.NewGuid():N}"));
         await store.EnsureCollectionAsync(CancellationToken.None);
@@ -106,16 +122,19 @@ public class QdrantDocStoreIntegrationTests : IAsyncLifetime
         };
         await store.UpsertAsync(chunks, chunks.Select(_ => Vec(8, 1f)).ToList(), CancellationToken.None);
 
+        // Act
         var guides = await store.SearchAsync(new SearchQuery(Vec(8, 1f), "x", DocType.Guide, null, 10), CancellationToken.None);
         var fcA = await store.SearchAsync(new SearchQuery(Vec(8, 1f), "x", null, "fc-a", 10), CancellationToken.None);
 
+        // Assert
         guides.Should().ContainSingle().Which.Chunk.DocType.Should().Be(DocType.Guide);
         fcA.Should().ContainSingle().Which.Chunk.ComponentId.Should().Be("fc-a");
     }
 
     [SkippableFact]
-    public async Task Hybrid_search_puts_the_exact_term_match_first_when_dense_vectors_tie()
+    public async Task SearchAsync_HybridModeWithTiedDenseVectors_PutsExactTermMatchFirst()
     {
+        // Arrange
         Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
         var store = new QdrantDocStore(Options($"t_hybrid_{Guid.NewGuid():N}"));
         await store.EnsureCollectionAsync(CancellationToken.None);
@@ -128,14 +147,17 @@ public class QdrantDocStoreIntegrationTests : IAsyncLifetime
         // Identical dense vectors: only the sparse (term) side can tell the chunks apart.
         await store.UpsertAsync(chunks, chunks.Select(_ => Vec(8, 1f)).ToList(), CancellationToken.None);
 
+        // Act
         var hits = await store.SearchAsync(new SearchQuery(Vec(8, 1f), "TX5", null, null, 3, SearchMode.Hybrid), CancellationToken.None);
 
+        // Assert
         hits.First().Chunk.Page.Should().Be(2);
     }
 
     [SkippableFact]
-    public async Task Hybrid_search_takes_its_terms_from_SparseText_when_it_is_set()
+    public async Task SearchAsync_HybridModeWithSparseText_TakesTermsFromSparseText()
     {
+        // Arrange
         Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
         var store = new QdrantDocStore(Options($"t_sparsetext_{Guid.NewGuid():N}"));
         await store.EnsureCollectionAsync(CancellationToken.None);
@@ -149,14 +171,18 @@ public class QdrantDocStoreIntegrationTests : IAsyncLifetime
 
         // The text has no term the chunks contain; the sparse text names one.
         var query = new SearchQuery(Vec(8, 1f), "куди паяти", null, null, 3, SearchMode.Hybrid) { SparseText = "куди паяти GPS" };
+
+        // Act
         var hits = await store.SearchAsync(query, CancellationToken.None);
 
+        // Assert
         hits.First().Chunk.Page.Should().Be(2);
     }
 
     [SkippableFact]
-    public async Task Hybrid_search_still_applies_the_filters()
+    public async Task SearchAsync_HybridModeWithComponentFilter_StillAppliesFilter()
     {
+        // Arrange
         Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
         var store = new QdrantDocStore(Options($"t_hybfilter_{Guid.NewGuid():N}"));
         await store.EnsureCollectionAsync(CancellationToken.None);
@@ -167,14 +193,17 @@ public class QdrantDocStoreIntegrationTests : IAsyncLifetime
         };
         await store.UpsertAsync(chunks, chunks.Select(_ => Vec(8, 1f)).ToList(), CancellationToken.None);
 
+        // Act
         var hits = await store.SearchAsync(new SearchQuery(Vec(8, 1f), "TX5", null, "fc-b", 5, SearchMode.Hybrid), CancellationToken.None);
 
+        // Assert
         hits.Should().ContainSingle().Which.Chunk.ComponentId.Should().Be("fc-b");
     }
 
     [SkippableFact]
-    public async Task EnsureCollection_rejects_a_collection_with_the_old_unnamed_vector_layout()
+    public async Task EnsureCollectionAsync_OldUnnamedVectorLayout_ThrowsInvalidOperationException()
     {
+        // Arrange
         Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
         var name = $"t_old_{Guid.NewGuid():N}";
         _created.Add(name);
@@ -182,20 +211,25 @@ public class QdrantDocStoreIntegrationTests : IAsyncLifetime
         (await http.PutAsync($"http://localhost:6333/collections/{name}",
             new StringContent("""{"vectors":{"size":8,"distance":"Cosine"}}""", System.Text.Encoding.UTF8, "application/json"))).EnsureSuccessStatusCode();
 
+        // Act
         var act = () => new QdrantDocStore(Options(name)).EnsureCollectionAsync(CancellationToken.None);
 
+        // Assert
         (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("*re-ingest*");
     }
 
     [SkippableFact]
-    public async Task EnsureCollection_throws_on_vector_size_mismatch()
+    public async Task EnsureCollectionAsync_VectorSizeMismatch_ThrowsInvalidOperationException()
     {
+        // Arrange
         Skip.IfNot(Enabled, "set FPV_QDRANT_TEST=1 and start podman/qdrant.ps1");
         var name = $"t_size_{Guid.NewGuid():N}";
         await new QdrantDocStore(Options(name, 8)).EnsureCollectionAsync(CancellationToken.None);
 
+        // Act
         var act = () => new QdrantDocStore(Options(name, 768)).EnsureCollectionAsync(CancellationToken.None);
 
+        // Assert
         (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("*8*").WithMessage("*768*");
     }
 }

@@ -36,13 +36,16 @@ public class OllamaConversationTests
         new(bodies.Select(b => FakeHttpHandler.Json(b)));
 
     [Fact]
-    public async Task Text_answer_is_returned_and_the_request_carries_model_system_prompt_and_all_tools()
+    public async Task SendAsync_TextAnswer_ReturnsTextAndRequestCarriesModelSystemPromptAndAllTools()
     {
+        // Arrange
         var (conversation, handler, _) = Create(Queue(Reply("""{"role":"assistant","content":"Use UART2."}""")),
             new OllamaChatOptions { Model = "qwen3:8b", NumCtx = 8192, Think = false });
 
+        // Act
         var turn = await conversation.SendAsync("where?", CancellationToken.None);
 
+        // Assert
         turn.Should().Be(new ModelTurn("Use UART2.", true));
         conversation.HistoryLength.Should().Be(2);
         var call = handler.Calls.Should().ContainSingle().Subject;
@@ -62,19 +65,23 @@ public class OllamaConversationTests
     }
 
     [Fact]
-    public async Task Think_is_left_out_of_the_request_unless_set()
+    public async Task SendAsync_ThinkOptionNotSet_LeavesThinkOutOfRequest()
     {
+        // Arrange
         var (conversation, handler, _) = Create(Queue(Reply("""{"role":"assistant","content":"ok"}""")));
 
+        // Act
         await conversation.SendAsync("q", CancellationToken.None);
 
+        // Assert
         using var body = JsonDocument.Parse(handler.Calls.Single().Body);
         body.RootElement.TryGetProperty("think", out _).Should().BeFalse();
     }
 
     [Fact]
-    public async Task Tool_call_runs_the_tool_and_the_next_request_carries_its_result()
+    public async Task SendAsync_ToolCallResponse_RunsToolAndNextRequestCarriesItsResult()
     {
+        // Arrange
         var calls = new List<ToolCall>();
         var tools = Tools();
         var handler = new FakeHttpHandler((_, _) => FakeHttpHandler.Json(
@@ -82,9 +89,11 @@ public class OllamaConversationTests
         var http = new HttpClient(handler);
         var conversation = new OllamaConversation(tools, new OllamaChatOptions(), () => http, calls.Add);
 
+        // Act
         conversation.BeginTurn();
         var turn = await conversation.SendAsync("where is Rx?", CancellationToken.None);
 
+        // Assert
         turn.Text.Should().Be("Rx pads: see the table.");
         turn.EndedNormally.Should().BeTrue();
         calls.Should().ContainSingle().Which.Name.Should().Be("get_component");
@@ -104,69 +113,87 @@ public class OllamaConversationTests
     }
 
     [Fact]
-    public async Task Arguments_sent_as_a_json_string_are_read()
+    public async Task SendAsync_ArgumentsAsJsonString_ReadsArguments()
     {
+        // Arrange
         const string message =
             """{"role":"assistant","content":"","tool_calls":[{"function":{"name":"get_component","arguments":"{\"id\":\"matek-f405-wte\"}"}}]}""";
         var (conversation, _, tools) = Create(Queue(Reply(message), Reply("""{"role":"assistant","content":"done"}""")));
 
+        // Act
         await conversation.SendAsync("q", CancellationToken.None);
 
+        // Assert
         tools.Invocations.Single().Result.Should().Contain("matek-f405-wte").And.NotContain("\"error\"");
     }
 
     [Fact]
-    public async Task Unknown_tool_is_reported_to_the_model_instead_of_breaking_the_loop()
+    public async Task SendAsync_UnknownTool_ReportsToModelInsteadOfBreakingLoop()
     {
+        // Arrange
         const string message = """{"role":"assistant","content":"","tool_calls":[{"function":{"name":"fly_to_moon","arguments":{}}}]}""";
         var (conversation, handler, _) = Create(Queue(Reply(message), Reply("""{"role":"assistant","content":"sorry"}""")));
 
+        // Act
         var turn = await conversation.SendAsync("q", CancellationToken.None);
 
+        // Assert
         turn.Text.Should().Be("sorry");
         handler.Calls[1].Body.Should().Contain("unknown tool");
     }
 
     [Fact]
-    public async Task Reasoning_in_think_tags_is_dropped_from_the_answer()
+    public async Task SendAsync_ReasoningInThinkTags_DropsReasoningFromAnswer()
     {
+        // Arrange
         var (conversation, _, _) = Create(Queue(Reply("""{"role":"assistant","content":"<think>hmm\nwhich pad</think>\nUse Tx5."}""")));
 
+        // Act
         var turn = await conversation.SendAsync("q", CancellationToken.None);
 
+        // Assert
         turn.Text.Should().Be("Use Tx5.");
     }
 
     [Fact]
-    public async Task Reasoning_cut_off_inside_a_think_block_is_not_shown_as_the_answer()
+    public async Task SendAsync_ReasoningCutOffInsideThinkBlock_DoesNotShowReasoningAsAnswer()
     {
+        // Arrange
         var (conversation, _, _) = Create(Queue(Reply("""{"role":"assistant","content":"<think>The user asks about pads and I should"}""", doneReason: "length")));
 
+        // Act
         var turn = await conversation.SendAsync("q", CancellationToken.None);
 
+        // Assert
         turn.Text.Should().NotContain("think").And.NotContain("The user asks").And.Contain("truncated");
     }
 
     [Fact]
-    public async Task Empty_answer_is_not_a_normal_end_and_leaves_no_trace_in_the_history()
+    public async Task SendAsync_EmptyAnswer_EndsAbnormallyAndLeavesHistoryEmpty()
     {
+        // Arrange
         var (conversation, _, _) = Create(Queue(Reply("""{"role":"assistant","content":"  "}""")));
 
+        // Act
         var turn = await conversation.SendAsync("q", CancellationToken.None);
 
+        // Assert
         turn.EndedNormally.Should().BeFalse();
         turn.Text.Should().Contain("empty answer");
         conversation.HistoryLength.Should().Be(0);
     }
 
     [Fact]
-    public async Task A_prompt_that_fills_the_context_window_stops_the_turn_with_a_hint()
+    public async Task SendAsync_PromptFillsContextWindow_StopsTurnWithHint()
     {
+        // Arrange
         var (conversation, _, tools) = Create(Queue(Reply("""{"role":"assistant","content":"made up"}""", promptTokens: 16000)),
             new OllamaChatOptions { NumCtx = 16384 });
 
+        // Act
         var turn = await conversation.SendAsync("q", CancellationToken.None);
 
+        // Assert
         turn.EndedNormally.Should().BeFalse();
         turn.Text.Should().Contain("context full").And.Contain("OllamaChat:NumCtx");
         turn.Text.Should().NotContain("made up", "an answer written from a cut prompt is not trusted");
@@ -174,95 +201,122 @@ public class OllamaConversationTests
     }
 
     [Fact]
-    public async Task A_prompt_well_inside_the_window_is_fine()
+    public async Task SendAsync_PromptWellInsideWindow_EndsNormally()
     {
+        // Arrange
         var (conversation, _, _) = Create(Queue(Reply("""{"role":"assistant","content":"ok"}""", promptTokens: 9000)),
             new OllamaChatOptions { NumCtx = 16384 });
 
+        // Act
         var turn = await conversation.SendAsync("q", CancellationToken.None);
 
+        // Assert
         turn.EndedNormally.Should().BeTrue();
     }
 
     [Fact]
-    public async Task Cut_off_tool_call_drops_the_turn()
+    public async Task SendAsync_CutOffToolCall_DropsTurn()
     {
+        // Arrange
         var (conversation, _, _) = Create(Queue(Reply(ToolCallMessage, doneReason: "length")));
 
+        // Act
         var turn = await conversation.SendAsync("q", CancellationToken.None);
 
+        // Assert
         turn.EndedNormally.Should().BeFalse();
         turn.Text.Should().Contain("truncated");
         conversation.HistoryLength.Should().Be(0, "a call that was cut off cannot run, so nothing of the turn stays in the history");
     }
 
     [Fact]
-    public async Task Cut_off_answer_is_kept_and_reported()
+    public async Task SendAsync_CutOffAnswer_KeepsAnswerAndReportsTruncation()
     {
+        // Arrange
         var (conversation, _, _) = Create(Queue(Reply("""{"role":"assistant","content":"Part of an ans"}""", doneReason: "length")));
 
+        // Act
         var turn = await conversation.SendAsync("q", CancellationToken.None);
 
+        // Assert
         turn.EndedNormally.Should().BeFalse();
         turn.Text.Should().StartWith("Part of an ans").And.Contain("truncated");
         conversation.HistoryLength.Should().Be(2);
     }
 
     [Fact]
-    public async Task A_model_that_never_stops_calling_tools_is_cut_after_the_round_limit()
+    public async Task SendAsync_ModelNeverStopsCallingTools_CutsTurnAfterRoundLimit()
     {
+        // Arrange
         var responses = new Queue<HttpResponseMessage>(Enumerable.Range(0, OllamaConversation.MaxToolRounds).Select(_ => FakeHttpHandler.Json(Reply(ToolCallMessage))));
         var (conversation, handler, _) = Create(responses);
 
+        // Act
         var turn = await conversation.SendAsync("q", CancellationToken.None);
 
+        // Assert
         turn.EndedNormally.Should().BeFalse();
         turn.Text.Should().Contain("too many tool rounds");
         handler.Calls.Should().HaveCount(OllamaConversation.MaxToolRounds);
     }
 
     [Fact]
-    public async Task Missing_model_gives_a_hint_how_to_pull_it()
+    public async Task SendAsync_ModelMissing_ThrowsHttpRequestExceptionWithPullHint()
     {
+        // Arrange
         var (conversation, _, _) = Create(new Queue<HttpResponseMessage>([FakeHttpHandler.Json("""{"error":"model 'qwen3:8b' not found"}""", HttpStatusCode.NotFound)]));
 
+        // Act
         var act = () => conversation.SendAsync("q", CancellationToken.None);
 
+        // Assert
         (await act.Should().ThrowAsync<HttpRequestException>()).Which.Message.Should().Contain("ollama.ps1 -Model qwen3:8b");
     }
 
     [Fact]
-    public async Task Truncate_and_Clear_shorten_the_history()
+    public async Task TruncateAndClear_AfterTwoTurns_ShortenHistory()
     {
+        // Arrange
         var (conversation, _, _) = Create(Queue(Reply("""{"role":"assistant","content":"a"}"""), Reply("""{"role":"assistant","content":"b"}""")));
         await conversation.SendAsync("one", CancellationToken.None);
         await conversation.SendAsync("two", CancellationToken.None);
 
+        // Act
         conversation.Truncate(2);
-        conversation.HistoryLength.Should().Be(2);
+        var truncatedLength = conversation.HistoryLength;
         conversation.Clear();
 
+        // Assert
+        truncatedLength.Should().Be(2);
         conversation.HistoryLength.Should().Be(0);
     }
 
     [Fact]
-    public void Endpoint_that_is_not_an_http_url_is_a_configuration_error()
+    public void OllamaConversation_EndpointNotHttpUrl_ThrowsAdvisorConfigurationException()
     {
-        var act = () => new OllamaConversation(Tools(), new OllamaChatOptions { Endpoint = "localhost:11434" }, () => new HttpClient());
+        // Arrange
+        var tools = Tools();
 
+        // Act
+        var act = () => new OllamaConversation(tools, new OllamaChatOptions { Endpoint = "localhost:11434" }, () => new HttpClient());
+
+        // Assert
         act.Should().Throw<AdvisorConfigurationException>().WithMessage("*OllamaChat:Endpoint*");
     }
 
     [Fact]
-    public async Task Agent_runs_on_the_local_conversation_and_grounds_its_answer()
+    public async Task AskAsync_LocalConversationWithUnresolvedCitation_GroundsAnswerAndKeepsFirstAnswerHistory()
     {
+        // Arrange
         var (conversation, _, tools) = Create(Queue(
             Reply("""{"role":"assistant","content":"See [nothing.pdf p.9] for Tx5."}"""),
             Reply("""{"role":"assistant","content":"Again: [nothing.pdf p.9]."}""")));
         var agent = new AdvisorAgent(tools, conversation);
 
+        // Act
         var answer = await agent.AskAsync("q", CancellationToken.None);
 
+        // Assert
         answer.Should().Contain("nothing.pdf");
         agent.HistoryLength.Should().Be(2, "the retry did not improve on the first answer, so the history went back to it");
         agent.LastGrounding.Should().NotBeNull();

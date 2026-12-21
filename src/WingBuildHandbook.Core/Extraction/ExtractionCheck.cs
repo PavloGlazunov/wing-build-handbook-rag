@@ -2,8 +2,6 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-using WingBuildHandbook.Domain.Catalog;
-
 namespace WingBuildHandbook.Core.Extraction;
 
 /// <summary>
@@ -20,7 +18,7 @@ public static partial class ExtractionCheck
     public static IReadOnlyList<string> DropUnstated(JsonObject component, string documentText)
     {
         var stated = Number().Matches(PageMarker().Replace(documentText, "")).Select(m => Parse(m.Value)).ToHashSet();
-        var dropped = new List<string>();
+        List<string> dropped = [];
 
         foreach (var field in NumberFields)
         {

@@ -36,7 +36,7 @@ public sealed class RecordingConversation : IModelConversation
         var from = _tools.Invocations.Count;
         var turn = await _inner.SendAsync(userMessage, ct);
         var calls = _tools.Invocations.Skip(from)
-            .Select(i => new RecordedToolCall(i.Name, JsonDocument.Parse(i.InputJson).RootElement.Clone(), Cassette.HashResult(i.Result)))
+            .Select(i => new RecordedToolCall(i.Name, JsonElement.Parse(i.InputJson), Cassette.HashResult(i.Result)))
             .ToList();
         _exchanges.Add(new CassetteExchange(userMessage, calls, turn.Text, turn.EndedNormally));
         return turn;

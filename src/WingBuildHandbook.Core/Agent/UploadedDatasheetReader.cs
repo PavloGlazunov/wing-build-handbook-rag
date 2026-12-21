@@ -1,5 +1,4 @@
 ﻿using UglyToad.PdfPig;
-using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Core.VectorStore;
@@ -41,7 +40,7 @@ public sealed class UploadedDatasheetReader(SpecExtractor extractor, DiagramDesc
 
         var document = DocumentLoader.Load(pdfPath, DocType.Datasheet, componentId: null, visibleOnly: true);
 
-        var pages = new List<DocChunk>();
+        List<DocChunk> pages = [];
         var visionPages = 0;
         foreach (var page in document.Pages)
         {

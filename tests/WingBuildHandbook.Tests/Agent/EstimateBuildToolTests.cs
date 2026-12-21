@@ -2,8 +2,6 @@
 using FluentAssertions;
 using WingBuildHandbook.Core.Agent;
 using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Extraction;
-using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Tests.Fakes;
 
 namespace WingBuildHandbook.Tests.Agent;
@@ -41,11 +39,16 @@ public class EstimateBuildToolTests : IDisposable
             """).RootElement, CancellationToken.None)).RootElement;
 
     [Fact]
-    public async Task Wind_and_transmitter_power_reach_the_estimator()
+    public async Task DispatchAsync_WindAndTransmitterPower_ReachEstimator()
     {
-        var calm = await Estimate(54, null, null);
-        var windy = await Estimate(54, 20, 1000);
+        // Arrange
+        const double cruiseKmh = 54;
 
+        // Act
+        var calm = await Estimate(cruiseKmh, null, null);
+        var windy = await Estimate(cruiseKmh, 20, 1000);
+
+        // Assert
         calm.GetProperty("windKmh").GetDouble().Should().Be(0);
         windy.GetProperty("windKmh").GetDouble().Should().Be(20);
         windy.GetProperty("radiusKm").GetDouble().Should().BeLessThan(calm.GetProperty("radiusKm").GetDouble());
@@ -54,37 +57,52 @@ public class EstimateBuildToolTests : IDisposable
     }
 
     [Fact]
-    public async Task Result_reports_the_power_model_and_the_limiting_factor_by_name()
+    public async Task DispatchAsync_DefaultWindAndPower_ReportsPowerModelAndLimitingFactorByName()
     {
-        var result = await Estimate(54, null, null);
+        // Arrange
+        const double cruiseKmh = 54;
 
+        // Act
+        var result = await Estimate(cruiseKmh, null, null);
+
+        // Assert
         result.GetProperty("powerModel").GetString().Should().Be("Polar");
         result.GetProperty("limitingFactor").GetString().Should().Be("ControlLink"); // 13.8 km link < battery radius
         result.GetProperty("liftToDrag").GetDouble().Should().BeGreaterThan(0);
     }
 
     [Fact]
-    public async Task Invalid_wind_is_reported_as_a_tool_error_instead_of_throwing()
+    public async Task DispatchAsync_NegativeWind_ReturnsToolErrorInsteadOfThrowing()
     {
-        var result = await Estimate(54, -5, null);
+        // Arrange
+        const double windKmh = -5;
 
+        // Act
+        var result = await Estimate(54, windKmh, null);
+
+        // Assert
         result.GetProperty("error").GetString().Should().Contain("estimate_build").And.Contain("windKmh");
     }
 
     [Fact]
-    public void Estimate_schema_declares_the_new_arguments_as_nullable_numbers()
+    public void ToolSchemas_EstimateBuildSchema_DeclaresNewArgumentsAsNullableNumbers()
     {
+        // Arrange
         var schema = JsonDocument.Parse(ToolSchemas.All.Single(t => t.Name == "estimate_build").InputSchemaJson).RootElement;
+
+        // Act
         var properties = schema.GetProperty("properties");
 
+        // Assert
         properties.TryGetProperty("windKmh", out _).Should().BeTrue();
         properties.TryGetProperty("controlTxPowerMw", out _).Should().BeTrue();
         properties.GetProperty("windKmh").GetProperty("anyOf").GetArrayLength().Should().Be(2);
     }
 
     [Fact]
-    public async Task Temperature_and_altitude_reach_the_estimator()
+    public async Task DispatchAsync_TemperatureAndAltitude_ReachEstimator()
     {
+        // Arrange
         const string parts = """[{"id":"wing","qty":1},{"id":"pack","qty":1}]""";
         async Task<JsonElement> At(double temperatureC, double altitudeM) =>
             JsonDocument.Parse(await _tools.DispatchAsync("estimate_build", JsonDocument.Parse(
@@ -93,9 +111,11 @@ public class EstimateBuildToolTests : IDisposable
                  "temperatureC":{{Json(temperatureC)}},"altitudeM":{{Json(altitudeM)}}}
                 """).RootElement, CancellationToken.None)).RootElement;
 
+        // Act
         var standard = await At(15, 0);
         var hotAndHigh = await At(30, 1500);
 
+        // Assert
         standard.GetProperty("airDensityKgM3").GetDouble().Should().Be(1.225);
         hotAndHigh.GetProperty("airDensityKgM3").GetDouble().Should().BeLessThan(1.0);
         hotAndHigh.GetProperty("stallSpeedKmh").GetDouble().Should().BeGreaterThan(standard.GetProperty("stallSpeedKmh").GetDouble());
@@ -103,32 +123,47 @@ public class EstimateBuildToolTests : IDisposable
     }
 
     [Fact]
-    public async Task An_altitude_without_a_temperature_uses_the_standard_temperature_at_that_altitude()
+    public async Task DispatchAsync_AltitudeWithoutTemperature_UsesStandardTemperatureAtThatAltitude()
     {
-        var result = JsonDocument.Parse(await _tools.DispatchAsync("estimate_build", JsonDocument.Parse(
+        // Arrange
+        var arguments = JsonDocument.Parse(
             """
             {"parts":[{"id":"wing","qty":1},{"id":"pack","qty":1}],"payloadG":null,"missionPreset":null,"cruiseSpeedKmh":null,
              "windKmh":null,"controlTxPowerMw":null,"temperatureC":15,"altitudeM":2000}
-            """).RootElement, CancellationToken.None)).RootElement;
+            """).RootElement;
 
+        // Act
+        var result = JsonDocument.Parse(await _tools.DispatchAsync("estimate_build", arguments, CancellationToken.None)).RootElement;
+
+        // Assert
         result.GetProperty("airDensityKgM3").GetDouble().Should().BeApproximately(1.007, 0.002);
     }
 
     [Fact]
-    public void Temperature_and_altitude_are_plain_numbers_so_they_cost_no_union_typed_parameter()
+    public void ToolSchemas_EstimateBuildTemperatureAndAltitude_ArePlainNumbersWithoutUnionTypedParameter()
     {
-        var properties = JsonDocument.Parse(ToolSchemas.All.Single(t => t.Name == "estimate_build").InputSchemaJson).RootElement.GetProperty("properties");
+        // Arrange
+        var schema = JsonDocument.Parse(ToolSchemas.All.Single(t => t.Name == "estimate_build").InputSchemaJson).RootElement;
 
+        // Act
+        var properties = schema.GetProperty("properties");
+
+        // Assert
         properties.GetProperty("temperatureC").GetProperty("type").GetString().Should().Be("number");
         properties.GetProperty("altitudeM").GetProperty("type").GetString().Should().Be("number");
     }
 
     [Fact]
-    public void All_tool_schemas_together_stay_under_the_api_limit_of_16_union_typed_parameters()
+    public void ToolSchemas_AllToolsTogether_StayWithinUnionTypedParameterLimit()
     {
+        // Arrange
         // Strict tools share the structured-output compiler limit: more than 16 union-typed parameters is a 400.
-        var unions = ToolSchemas.All.Sum(t => CountAnyOf(JsonDocument.Parse(t.InputSchemaJson).RootElement));
+        var tools = ToolSchemas.All;
 
+        // Act
+        var unions = tools.Sum(t => CountAnyOf(JsonDocument.Parse(t.InputSchemaJson).RootElement));
+
+        // Assert
         unions.Should().BeLessThanOrEqualTo(16);
     }
 

@@ -76,14 +76,7 @@ public sealed class ChatSession
             Changed?.Invoke();
             return;
         }
-        lock (_gate)
-        {
-            if (Busy) return;
-            Busy = true;
-            _pending.Clear();
-            _text.Clear();
-            _entries.Add(ChatEntry.Simple(ChatRole.User, question));
-        }
+        if (!TryBegin(ChatEntry.Simple(ChatRole.User, question))) return;
         Changed?.Invoke();
 
         var stopwatch = Stopwatch.StartNew();
@@ -129,13 +122,7 @@ public sealed class ChatSession
             Changed?.Invoke();
             return;
         }
-        lock (_gate)
-        {
-            if (Busy) return;
-            Busy = true;
-            _pending.Clear();
-            _text.Clear();
-        }
+        if (!TryBegin()) return;
         Changed?.Invoke();
 
         var temp = Path.Combine(Path.GetTempPath(), $"fpv-upload-{Guid.NewGuid():N}.pdf");
@@ -165,9 +152,36 @@ public sealed class ChatSession
         }
         finally
         {
-            File.Delete(temp);
+            DeleteQuietly(temp);
             lock (_gate) Busy = false;
             Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Starts a turn or an attachment: false when one is already running. A user entry is added to the conversation in the same step.</summary>
+    private bool TryBegin(ChatEntry? userEntry = null)
+    {
+        lock (_gate)
+        {
+            if (Busy) return false;
+            Busy = true;
+            _pending.Clear();
+            _text.Clear();
+            if (userEntry is not null) _entries.Add(userEntry);
+            return true;
+        }
+    }
+
+    /// <summary>The temp copy of an upload is cleanup: a file that cannot be deleted (a scanner holds it) must not replace the real outcome of the attachment.</summary>
+    private void DeleteQuietly(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException e)
+        {
+            _log.LogDebug(e, "Could not delete {Path}", path);
         }
     }
 

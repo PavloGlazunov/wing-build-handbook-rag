@@ -20,7 +20,7 @@ public static class EvalCommand
 
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, CancellationToken ct)
     {
-        var path = args.Skip(1).Where((a, i) => !a.StartsWith("--") && (i == 0 || !ValueFlags.Contains(args[i]))).FirstOrDefault()
+        var path = args.Skip(1).Where((a, i) => !a.StartsWith("--", StringComparison.Ordinal) && (i == 0 || !ValueFlags.Contains(args[i]))).FirstOrDefault()
                    ?? Path.Combine("eval", "questions.jsonl");
         if (!File.Exists(path))
         {

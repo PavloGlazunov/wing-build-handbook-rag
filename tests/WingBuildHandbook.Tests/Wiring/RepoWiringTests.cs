@@ -1,7 +1,5 @@
 ﻿using FluentAssertions;
 using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Extraction;
-using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Domain.Compatibility;
 using WingBuildHandbook.Domain.Wiring;
 using WingBuildHandbook.Tests.Catalog;
@@ -12,16 +10,19 @@ namespace WingBuildHandbook.Tests.Wiring;
 public class RepoWiringTests
 {
     [Fact]
-    public void Receiver_vtx_and_gps_get_their_own_uarts_on_the_f405_with_the_gps_on_uart5()
+    public void Plan_F405WithReceiverVtxAndGps_GivesOwnUartsAndGpsOnUart5()
     {
+        // Arrange
         var dir = RepoCatalogTests.FindRepoDataDir();
         if (dir is null) return; // running outside the repo checkout
         var store = CatalogStore.Load(dir);
         var parts = new[] { "matek-f405-wte", "matek-m10-q-5883", "betafpv-superd-elrs-diversity-receiver-915mhz", "akk-ultra-long-range-5-8-g-3-w-80-ch" }
             .Select(id => new PartQty(store.Get(id)!, 1)).ToList();
 
+        // Act
         var plan = WiringPlanner.Plan(parts);
 
+        // Assert
         string Target(string device, string pin) =>
             plan.Connections.Single(c => c.Device.Contains(device) && c.DevicePin == pin).Target;
         Target("SuperD", "TX").Should().Be("Rx1");

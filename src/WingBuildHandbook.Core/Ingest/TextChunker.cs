@@ -13,7 +13,7 @@ public sealed class TextChunker(int maxChars = 3200, int overlapChars = 400)
 
     public IReadOnlyList<ChunkText> Chunk(IReadOnlyList<PageText> pages)
     {
-        var result = new List<ChunkText>();
+        List<ChunkText> result = [];
         foreach (var page in pages)
         {
             var pieces = PackParagraphs(page.Text);
@@ -37,7 +37,7 @@ public sealed class TextChunker(int maxChars = 3200, int overlapChars = 400)
     /// </summary>
     private List<(string Text, bool StartsSection, string? Heading)> PackParagraphs(string text)
     {
-        var pieces = new List<(string, bool, string?)>();
+        List<(string, bool, string?)> pieces = [];
         var current = new StringBuilder();
         var currentStartsSection = false;
         var currentHasBody = false;

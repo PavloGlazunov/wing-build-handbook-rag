@@ -27,19 +27,7 @@ public sealed class ExtractionCache(string directory, string identity)
     {
         if (string.IsNullOrWhiteSpace(json)) return;
         Directory.CreateDirectory(directory);
-        var file = FileOf(key);
-
-        // Temp file and move: a cancel or crash never leaves a half-written entry.
-        var temp = $"{file}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            await File.WriteAllTextAsync(temp, json, ct);
-            File.Move(temp, file, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(temp);
-        }
+        await AtomicFile.WriteAllTextAsync(FileOf(key), json, ct);
     }
 
     public void Remove(string key) => File.Delete(FileOf(key));

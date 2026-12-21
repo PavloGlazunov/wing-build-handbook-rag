@@ -1,6 +1,4 @@
 ﻿using FluentAssertions;
-using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Domain.Compatibility;
 
@@ -13,10 +11,15 @@ public class PropulsionSizingRendererTests
         MotorCount: 2, Preset: MissionPreset.Sport, FlightTimeMin: 6, TemperatureC: 25, AltitudeM: 500);
 
     [Fact]
-    public void Summary_table_lists_the_known_figures_rounded()
+    public void ToMarkdown_KnownFigures_SummaryTableListsRoundedFigures()
     {
-        var markdown = PropulsionSizer.Size(Wing).ToMarkdown();
+        // Arrange
+        var sizing = PropulsionSizer.Size(Wing);
 
+        // Act
+        var markdown = sizing.ToMarkdown();
+
+        // Assert
         markdown.Should().StartWith("**Propulsion sizing**: AUW 4500 g, 2 motors, Sport preset");
         markdown.Should().Contain("| Air density | 1.115 kg/m³ |");
         markdown.Should().Contain("| Wing area | 60 dm² |");
@@ -32,10 +35,15 @@ public class PropulsionSizingRendererTests
     }
 
     [Fact]
-    public void Propeller_table_has_one_row_per_option()
+    public void ToMarkdown_PropellerOptions_PropellerTableHasOneRowPerOption()
     {
-        var markdown = PropulsionSizer.Size(Wing).ToMarkdown();
+        // Arrange
+        var sizing = PropulsionSizer.Size(Wing);
 
+        // Act
+        var markdown = sizing.ToMarkdown();
+
+        // Assert
         markdown.Should().Contain("**Propeller options** (per motor, full throttle)");
         markdown.Should().Contain("| Propeller | RPM | Motor KV | Power | Current | ESC |");
         markdown.Should().Contain("| 10x6 |").And.Contain("| 11x7 |").And.Contain("| 13x10 |");
@@ -43,39 +51,59 @@ public class PropulsionSizingRendererTests
     }
 
     [Fact]
-    public void Unknown_cell_count_shows_as_not_available_instead_of_a_number()
+    public void ToMarkdown_UnknownCellCount_ShowsNotAvailableInsteadOfNumber()
     {
-        var markdown = PropulsionSizer.Size(Wing with { Cells = null }).ToMarkdown();
+        // Arrange
+        var sizing = PropulsionSizer.Size(Wing with { Cells = null });
 
+        // Act
+        var markdown = sizing.ToMarkdown();
+
+        // Assert
         markdown.Should().Contain("| 12x8.5 | 8130 | n/a | 603 W | n/a | n/a |");
         markdown.Should().NotContain("Average current").And.NotContain("Battery for");
     }
 
     [Fact]
-    public void Without_options_there_is_no_propeller_table_and_one_motor_gets_no_per_motor_figure()
+    public void ToMarkdown_NoPropOptionsAndOneMotor_OmitsPropellerTableAndPerMotorFigure()
     {
-        var markdown = PropulsionSizer.Size(new PropulsionRequest(AuwG: 1000, Cells: 4)).ToMarkdown();
+        // Arrange
+        var sizing = PropulsionSizer.Size(new PropulsionRequest(AuwG: 1000, Cells: 4));
 
+        // Act
+        var markdown = sizing.ToMarkdown();
+
+        // Assert
         markdown.Should().StartWith("**Propulsion sizing**: AUW 1000 g, 1 motor, LongRange preset");
         markdown.Should().Contain("| Static thrust | 350 g |");
         markdown.Should().NotContain("Propeller options").And.NotContain("Stall speed").And.NotContain("Existing motor");
     }
 
     [Fact]
-    public void Wanted_stall_speed_adds_the_required_area_and_whether_the_wing_is_enough()
+    public void ToMarkdown_WantedStallSpeed_AddsRequiredAreaAndWhetherWingIsEnough()
     {
-        var markdown = PropulsionSizer.Size(new PropulsionRequest(AuwG: 1200, WingAreaDm2: 15, TargetStallKmh: 36)).ToMarkdown();
+        // Arrange
+        var sizing = PropulsionSizer.Size(new PropulsionRequest(AuwG: 1200, WingAreaDm2: 15, TargetStallKmh: 36));
 
+        // Act
+        var markdown = sizing.ToMarkdown();
+
+        // Assert
         markdown.Should().Contain("| Wing area for the wanted stall speed | 19.2 dm² |");
         markdown.Should().Contain("| Wing is large enough | no |");
     }
 
     [Fact]
-    public void Existing_motor_section_shows_the_figures_next_to_their_verdicts()
+    public void ToMarkdown_ExistingMotor_ShowsFiguresNextToVerdicts()
     {
+        // Arrange
         var motor = new ExistingMotor("X2216 880KV", Kv: 880, PropDiameterIn: 10, PropPitchIn: 4.7, MaxCurrentA: 20, MaxThrustG: 1650);
-        var markdown = PropulsionSizer.Size(new PropulsionRequest(AuwG: 3000, WingAreaDm2: 23, Cells: 4, CellV: 3.7, Preset: MissionPreset.Sport, Motor: motor)).ToMarkdown();
+        var sizing = PropulsionSizer.Size(new PropulsionRequest(AuwG: 3000, WingAreaDm2: 23, Cells: 4, CellV: 3.7, Preset: MissionPreset.Sport, Motor: motor));
 
+        // Act
+        var markdown = sizing.ToMarkdown();
+
+        // Assert
         markdown.Should().Contain("**Existing motor**: X2216 880KV (per motor, full throttle)");
         markdown.Should().Contain("| RPM | 10680 | |");
         markdown.Should().Contain("| Static thrust | 1647 g (datasheet 1650 g) | Insufficient |");
@@ -85,11 +113,15 @@ public class PropulsionSizingRendererTests
     }
 
     [Fact]
-    public void Rounded_copy_keeps_the_text_and_trims_the_numbers()
+    public void Rounded_WorkedExample_KeepsTextAndTrimsNumbers()
     {
+        // Arrange
         var sizing = PropulsionSizer.Size(Wing);
+
+        // Act
         var rounded = sizing.Rounded();
 
+        // Assert
         rounded.Assumptions.Should().Equal(sizing.Assumptions);
         rounded.VerificationHint.Should().Be(sizing.VerificationHint);
         rounded.StallSpeedKmh.Should().Be(41.3);

@@ -123,7 +123,7 @@ public sealed partial class OllamaConversation : IModelConversation
             {
                 var inputJson = call.Arguments.ToJsonString();
                 _onToolCall?.Invoke(new ToolCall(call.Name, inputJson));
-                var result = await _tools.DispatchAsync(call.Name, JsonDocument.Parse(inputJson).RootElement, ct);
+                var result = await _tools.DispatchAsync(call.Name, JsonElement.Parse(inputJson), ct);
                 _history.Add(new JsonObject { ["role"] = "tool", ["tool_name"] = call.Name, ["content"] = result });
             }
         }
@@ -171,7 +171,7 @@ public sealed partial class OllamaConversation : IModelConversation
     /// <summary>The model's tool calls; arguments come as an object, though some models send them as a JSON string, and a model may send none.</summary>
     private static List<Call> ToolCalls(JsonElement message)
     {
-        var calls = new List<Call>();
+        List<Call> calls = [];
         if (!message.TryGetProperty("tool_calls", out var array) || array.ValueKind != JsonValueKind.Array) return calls;
 
         foreach (var item in array.EnumerateArray())
@@ -215,7 +215,7 @@ public sealed partial class OllamaConversation : IModelConversation
     }
 
     private static JsonArray BuildTools() =>
-        new(ToolSchemas.All.Select(t => (JsonNode)new JsonObject
+        [with(ToolSchemas.All.Select(t => (JsonNode)new JsonObject
         {
             ["type"] = "function",
             ["function"] = new JsonObject
@@ -224,7 +224,7 @@ public sealed partial class OllamaConversation : IModelConversation
                 ["description"] = t.Description,
                 ["parameters"] = JsonNode.Parse(t.InputSchemaJson),
             },
-        }).ToArray());
+        }).ToArray())];
 
     /// <summary>
     /// Models that reason write it in the content between think tags when the server does not split it out. A block that was never

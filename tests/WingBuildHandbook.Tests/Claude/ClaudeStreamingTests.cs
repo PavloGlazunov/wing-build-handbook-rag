@@ -29,28 +29,34 @@ public class ClaudeStreamingTests
     }
 
     [Fact]
-    public async Task Text_deltas_are_reported_as_they_arrive_and_the_message_is_still_built()
+    public async Task Tee_TextDeltas_ReportsPiecesAsTheyArriveAndStillBuildsMessage()
     {
+        // Arrange
         var pieces = new List<string>();
 
+        // Act
         var message = await Stream().Tee(pieces.Add).Aggregate();
 
+        // Assert
         pieces.Should().Equal("Use ", "UART2.");
         message.Content.Select(b => b.TryPickText(out var t) ? t.Text : "").Should().Equal("Use UART2.");
         message.StopReason!.ToString().Trim('"').Should().Be("end_turn");
     }
 
     [Fact]
-    public async Task Cancelling_stops_the_stream()
+    public async Task Tee_CancellationRequestedInCallback_ThrowsOperationCanceledExceptionAndStopsStream()
     {
+        // Arrange
         using var cts = new CancellationTokenSource();
         var pieces = new List<string>();
 
+        // Act
         var act = async () =>
         {
             await foreach (var _ in Stream().Tee(piece => { pieces.Add(piece); cts.Cancel(); }, cts.Token)) { }
         };
 
+        // Assert
         await act.Should().ThrowAsync<OperationCanceledException>();
         pieces.Should().ContainSingle();
     }

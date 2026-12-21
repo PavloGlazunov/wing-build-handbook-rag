@@ -27,7 +27,7 @@ public static partial class GroundingCheck
         string answer, IReadOnlyList<DocChunk> retrieved, IReadOnlyList<string>? otherSources = null, IReadOnlyList<string>? stated = null)
     {
         var unresolved = Citation().Matches(answer)
-            .Where(m => !IsRetrieved(m.Groups["label"].Value, int.Parse(m.Groups["page"].Value), retrieved))
+            .Where(m => !IsRetrieved(m.Groups["label"].Value, int.Parse(m.Groups["page"].Value, System.Globalization.CultureInfo.InvariantCulture), retrieved))
             .Select(m => m.Value)
             .Distinct()
             .ToList();

@@ -7,19 +7,29 @@ namespace WingBuildHandbook.Tests.Ingest;
 public class ChunkHeaderTests
 {
     [Fact]
-    public void Datasheet_chunk_gets_component_and_section()
+    public void EmbedText_DatasheetChunk_PrependsComponentAndSection()
     {
+        // Arrange
         var chunk = new DocChunk("TX2 RX2 4V5", "f405.pdf", 3, 0, DocType.Datasheet, "matek-f405-wte", "Wiring > GPS");
 
-        ChunkHeader.EmbedText(chunk).Should().Be(
+        // Act
+        var text = ChunkHeader.EmbedText(chunk);
+
+        // Assert
+        text.Should().Be(
             "Component: matek-f405-wte\nSection: Wiring > GPS\n\nTX2 RX2 4V5");
     }
 
     [Fact]
-    public void Guide_chunk_without_component_or_heading_is_embedded_as_is()
+    public void EmbedText_GuideChunkWithoutComponentOrHeading_ReturnsBodyAsIs()
     {
+        // Arrange
         var chunk = new DocChunk("body", "setup.md", null, 0, DocType.Guide, null);
 
-        ChunkHeader.EmbedText(chunk).Should().Be("body");
+        // Act
+        var text = ChunkHeader.EmbedText(chunk);
+
+        // Assert
+        text.Should().Be("body");
     }
 }

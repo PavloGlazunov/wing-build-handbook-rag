@@ -15,55 +15,85 @@ public class WiringPlanRendererTests
     private static readonly WireConnection VtxPower = new("VTX", "DC-IN", "Battery / PDB", "Battery voltage", "accepts 4–6S");
 
     [Fact]
-    public void Markdown_has_a_table_with_one_row_per_connection()
+    public void ToMarkdown_TwoConnections_BuildsTableWithRowPerConnection()
     {
-        var markdown = Plan([GpsTx, GpsPower]).ToMarkdown();
+        // Arrange
+        var plan = Plan([GpsTx, GpsPower]);
 
+        // Act
+        var markdown = plan.ToMarkdown();
+
+        // Assert
         markdown.Should().Contain("| Device | Device pin | Target | Signal | Note |");
         markdown.Should().Contain("| GPS | TX | Rx5 | UART5 data | crossed: device TX to controller RX |");
         markdown.Should().Contain("| GPS | 5V | 5V | 5 V power |  |");
     }
 
     [Fact]
-    public void Markdown_escapes_pipes_so_a_cell_cannot_break_the_table()
+    public void ToMarkdown_PipeInCell_EscapesPipe()
     {
-        var markdown = Plan([new WireConnection("A|B", "TX", "Rx1", "UART1 data", "x|y")]).ToMarkdown();
+        // Arrange
+        var plan = Plan([new WireConnection("A|B", "TX", "Rx1", "UART1 data", "x|y")]);
 
+        // Act
+        var markdown = plan.ToMarkdown();
+
+        // Assert
         markdown.Should().Contain("| A\\|B | TX | Rx1 | UART1 data | x\\|y |");
     }
 
     [Fact]
-    public void Markdown_lists_unassigned_parts_and_warnings()
+    public void ToMarkdown_UnassignedPartsAndWarnings_ListsBoth()
     {
-        var markdown = Plan([GpsTx], ["Pinouts not verified against the datasheets: GPS."],
-            [new UnassignedPeripheral("VTX", "no free UART on F405")]).ToMarkdown();
+        // Arrange
+        var plan = Plan([GpsTx], ["Pinouts not verified against the datasheets: GPS."],
+            [new UnassignedPeripheral("VTX", "no free UART on F405")]);
 
+        // Act
+        var markdown = plan.ToMarkdown();
+
+        // Assert
         markdown.Should().Contain("Not wired").And.Contain("VTX: no free UART on F405");
         markdown.Should().Contain("Warnings").And.Contain("Pinouts not verified against the datasheets: GPS.");
     }
 
     [Fact]
-    public void Markdown_without_connections_says_so_instead_of_printing_an_empty_table()
+    public void ToMarkdown_NoConnections_SaysSoInsteadOfEmptyTable()
     {
-        var markdown = Plan(warnings: ["No flight controller in the parts list"]).ToMarkdown();
+        // Arrange
+        var plan = Plan(warnings: ["No flight controller in the parts list"]);
 
+        // Act
+        var markdown = plan.ToMarkdown();
+
+        // Assert
         markdown.Should().Contain("No connections planned").And.NotContain("| Device |");
         markdown.Should().Contain("No flight controller in the parts list");
     }
 
     [Fact]
-    public void Markdown_omits_empty_sections()
+    public void ToMarkdown_NoWarningsOrUnassigned_OmitsEmptySections()
     {
-        var markdown = Plan([GpsTx]).ToMarkdown();
+        // Arrange
+        var plan = Plan([GpsTx]);
 
+        // Act
+        var markdown = plan.ToMarkdown();
+
+        // Assert
         markdown.Should().NotContain("Warnings").And.NotContain("Not wired");
     }
 
     [Fact]
-    public void Mermaid_draws_the_flight_controller_and_one_edge_per_signal_connection()
+    public void ToMermaid_TwoConnections_DrawsFlightControllerAndEdgePerSignalConnection()
     {
-        var mermaid = Plan([GpsTx, GpsPower]).ToMermaid();
+        // Arrange
+        var plan = Plan([GpsTx, GpsPower]);
 
+        // Act
+        var mermaid = plan.ToMermaid();
+
+        // Assert
         mermaid.Should().StartWith("flowchart LR");
         mermaid.Should().Contain("fc[\"F405\"]");
         mermaid.Should().Contain("d0[\"GPS\"]");
@@ -72,36 +102,61 @@ public class WiringPlanRendererTests
     }
 
     [Fact]
-    public void Mermaid_leaves_ground_wires_out_of_the_diagram()
+    public void ToMermaid_GroundConnection_LeavesGroundOutOfDiagram()
     {
-        Plan([GpsTx, GpsGround]).ToMermaid().Should().NotContain("Ground");
+        // Arrange
+        var plan = Plan([GpsTx, GpsGround]);
+
+        // Act
+        var mermaid = plan.ToMermaid();
+
+        // Assert
+        mermaid.Should().NotContain("Ground");
     }
 
     [Fact]
-    public void Mermaid_adds_a_battery_node_only_when_a_part_connects_to_it()
+    public void ToMermaid_WithAndWithoutBatteryConnection_AddsBatteryNodeOnlyWhenConnected()
     {
-        Plan([GpsTx]).ToMermaid().Should().NotContain("battery");
+        // Arrange
+        var planWithoutBattery = Plan([GpsTx]);
+        var planWithBattery = Plan([GpsTx, VtxPower]);
 
-        var withBattery = Plan([GpsTx, VtxPower]).ToMermaid();
+        // Act
+        var withoutBattery = planWithoutBattery.ToMermaid();
+        var withBattery = planWithBattery.ToMermaid();
+
+        // Assert
+        withoutBattery.Should().NotContain("battery");
+
         withBattery.Should().Contain("battery[\"Battery / PDB\"]");
         withBattery.Should().Contain("d1 -- \"DC-IN → Battery / PDB (Battery voltage)\" --> battery");
     }
 
     [Fact]
-    public void Mermaid_marks_unassigned_parts_and_escapes_quotes()
+    public void ToMermaid_UnassignedPartWithQuotes_MarksUnwiredAndEscapesQuotes()
     {
-        var mermaid = Plan([GpsTx], unassigned: [new UnassignedPeripheral("Cam \"X\"", "no 12 V pad")]).ToMermaid();
+        // Arrange
+        var plan = Plan([GpsTx], unassigned: [new UnassignedPeripheral("Cam \"X\"", "no 12 V pad")]);
 
+        // Act
+        var mermaid = plan.ToMermaid();
+
+        // Assert
         mermaid.Should().Contain("classDef unwired");
         mermaid.Should().Contain("Cam #quot;X#quot;").And.Contain(":::unwired");
         mermaid.Should().NotContain("\"X\"");
     }
 
     [Fact]
-    public void Mermaid_with_no_flight_controller_is_a_single_note_not_a_broken_graph()
+    public void ToMermaid_NoFlightController_RendersSingleNoteNotBrokenGraph()
     {
-        var mermaid = Plan(fc: null).ToMermaid();
+        // Arrange
+        var plan = Plan(fc: null);
 
+        // Act
+        var mermaid = plan.ToMermaid();
+
+        // Assert
         mermaid.Should().StartWith("flowchart LR");
         mermaid.Should().Contain("fc[\"Flight controller\"]");
     }

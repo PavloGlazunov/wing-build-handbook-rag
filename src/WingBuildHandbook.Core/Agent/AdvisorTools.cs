@@ -31,7 +31,15 @@ public sealed class AdvisorTools(
     public const int DefaultTopK = 5;
     public const int MaxTopK = 50;
 
+    /// <summary>
+    /// When set, a search_docs call without componentId or docType is limited to the one catalog part its query names
+    /// (<see cref="ComponentRouter"/>). Off by default: on the retrieval eval it changed nothing (EVALS.md, 2026-12-21), and a
+    /// filter hides the guides, so wire it in only after a corpus with several similar boards shows a gain.
+    /// </summary>
+    public bool RouteToNamedComponent { get; set; }
+
     private readonly ILogger _log = logger ?? NullLogger.Instance;
+    private readonly Lazy<ComponentRouter> _router = new(() => new(catalog.All));
 
     private readonly List<SourceRef> _sources = [];
     private readonly List<DocChunk> _retrieved = [];
@@ -307,7 +315,28 @@ public sealed class AdvisorTools(
         var topK = Math.Clamp(Arg.Int(input, "topK") ?? DefaultTopK, 1, MaxTopK);
 
         var vector = await embedder.EmbedQueryAsync(searched, ct);
-        var hits = await docStore.SearchAsync(new SearchQuery(vector, searched, docType, componentId, topK), ct);
+        IReadOnlyList<SearchHit> hits;
+
+        // No filter from the model: when the question names exactly one catalog part, search that part's documents. A part
+        // without ingested documents, or one the question only mentions in passing, would leave the answer empty, so an empty
+        // routed search falls back to the unfiltered one.
+        if (RouteToNamedComponent && componentId is null && docType is null && _router.Value.Route(query, searched) is { } routed)
+        {
+            hits = await docStore.SearchAsync(new SearchQuery(vector, searched, docType, routed, topK), ct);
+            if (hits.Count > 0)
+            {
+                _log.LogDebug("search_docs routed to {ComponentId}", routed);
+            }
+            else
+            {
+                _log.LogDebug("search_docs routed to {ComponentId}, which has no matching documents; searching all documents", routed);
+                hits = await docStore.SearchAsync(new SearchQuery(vector, searched, docType, null, topK), ct);
+            }
+        }
+        else
+        {
+            hits = await docStore.SearchAsync(new SearchQuery(vector, searched, docType, componentId, topK), ct);
+        }
         _sources.AddRange(hits.Select(h => new SourceRef(h.Chunk.Source, h.Chunk.Page, h.Chunk.ComponentId)));
         _retrieved.AddRange(hits.Select(h => h.Chunk));
 

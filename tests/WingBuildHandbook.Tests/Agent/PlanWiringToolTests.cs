@@ -3,9 +3,6 @@ using Anthropic.Models.Beta.Messages;
 using FluentAssertions;
 using WingBuildHandbook.Core.Agent;
 using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Extraction;
-using WingBuildHandbook.Core.Usage;
-using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Infrastructure.Claude;
 using WingBuildHandbook.Tests.Fakes;
 
@@ -36,10 +33,15 @@ public class PlanWiringToolTests : IDisposable
         JsonDocument.Parse(await _tools.DispatchAsync("plan_wiring", JsonDocument.Parse($$"""{"parts":{{partsJson}}}""").RootElement, CancellationToken.None)).RootElement;
 
     [Fact]
-    public async Task Plan_comes_back_as_markdown_and_mermaid()
+    public async Task DispatchAsync_FlightControllerAndGps_ReturnsMarkdownAndMermaid()
     {
-        var result = await Plan("""[{"id":"fc","qty":1},{"id":"gps","qty":1}]""");
+        // Arrange
+        const string parts = """[{"id":"fc","qty":1},{"id":"gps","qty":1}]""";
 
+        // Act
+        var result = await Plan(parts);
+
+        // Assert
         var markdown = result.GetProperty("markdown").GetString()!;
         markdown.Should().Contain("| GPS | TX | Rx5 | UART5 data |").And.Contain("| GPS | 5V | 5V | 5 V power |");
         markdown.Should().Contain("not verified").And.Contain("GPS");
@@ -47,39 +49,58 @@ public class PlanWiringToolTests : IDisposable
     }
 
     [Fact]
-    public async Task Unknown_ids_are_reported_and_the_rest_is_still_planned()
+    public async Task DispatchAsync_UnknownId_ReportsItAndStillPlansTheRest()
     {
-        var result = await Plan("""[{"id":"fc","qty":1},{"id":"gps","qty":1},{"id":"nope","qty":1}]""");
+        // Arrange
+        const string parts = """[{"id":"fc","qty":1},{"id":"gps","qty":1},{"id":"nope","qty":1}]""";
 
+        // Act
+        var result = await Plan(parts);
+
+        // Assert
         result.GetProperty("unknownIds").EnumerateArray().Select(e => e.GetString()).Should().Equal("nope");
         result.GetProperty("markdown").GetString().Should().Contain("UART5 data");
     }
 
     [Fact]
-    public async Task Missing_flight_controller_is_explained_in_the_plan_not_thrown()
+    public async Task DispatchAsync_MissingFlightController_ExplainsInPlanInsteadOfThrowing()
     {
-        var result = await Plan("""[{"id":"gps","qty":1}]""");
+        // Arrange
+        const string parts = """[{"id":"gps","qty":1}]""";
 
+        // Act
+        var result = await Plan(parts);
+
+        // Assert
         result.GetProperty("markdown").GetString().Should().Contain("No flight controller");
     }
 
     [Fact]
-    public async Task Pads_in_the_plan_count_as_grounded_text_for_the_answer()
+    public async Task DispatchAsync_PlanWiring_RecordsPlanAsGroundedTextUntilReset()
     {
-        await Plan("""[{"id":"fc","qty":1},{"id":"gps","qty":1}]""");
+        // Arrange
+        const string parts = """[{"id":"fc","qty":1},{"id":"gps","qty":1}]""";
 
-        _tools.ToolTexts.Should().ContainSingle().Which.Should().Contain("Rx5");
-
+        // Act
+        await Plan(parts);
+        var textsAfterPlan = _tools.ToolTexts.ToList();
         _tools.ResetConversation();
+
+        // Assert
+        textsAfterPlan.Should().ContainSingle().Which.Should().Contain("Rx5");
         _tools.ToolTexts.Should().BeEmpty();
     }
 
     [Fact]
-    public void Schema_takes_only_the_parts_and_adds_no_union_parameters()
+    public void ToolSchemas_PlanWiringSchema_TakesOnlyPartsAndAddsNoUnionParameters()
     {
+        // Arrange
         var tool = ToolSchemas.All.Single(t => t.Name == "plan_wiring");
+
+        // Act
         var schema = JsonDocument.Parse(tool.InputSchemaJson).RootElement;
 
+        // Assert
         schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Should().Equal("parts");
         tool.Description.Should().Contain("pinout").And.Contain("catalog");
     }
@@ -92,8 +113,9 @@ public class PlanWiringToolTests : IDisposable
             """)!;
 
     [Fact]
-    public async Task An_answer_built_from_the_plan_is_not_flagged_as_ungrounded()
+    public async Task AskAsync_AnswerBuiltFromPlan_IsNotFlaggedAsUngrounded()
     {
+        // Arrange
         var responses = new Queue<BetaMessage>(
         [
             Message("tool_use", """[{"type":"tool_use","id":"tu_1","name":"plan_wiring","input":{"parts":[{"id":"fc","qty":1},{"id":"gps","qty":1}]}}]"""),
@@ -101,8 +123,10 @@ public class PlanWiringToolTests : IDisposable
         ]);
         var agent = ClaudeAdvisor.Create(_tools, new ClaudeOptions(), (_, _) => Task.FromResult(responses.Dequeue()));
 
+        // Act
         await agent.AskAsync("how do I wire the GPS?", CancellationToken.None);
 
+        // Assert
         agent.LastGrounding!.UnsupportedTokens.Should().BeEmpty();
     }
 }

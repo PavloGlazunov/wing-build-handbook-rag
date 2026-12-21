@@ -1,9 +1,7 @@
 ﻿using FluentAssertions;
 using WingBuildHandbook.Core.Agent;
-using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
-using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Tests.Ingest;
 
 namespace WingBuildHandbook.Tests.Agent;
@@ -35,11 +33,15 @@ public class UploadedDatasheetReaderTests : IDisposable
     }
 
     [Fact]
-    public async Task Reads_text_pages_describes_image_pages_and_extracts_every_component()
+    public async Task ReadAsync_TextAndImagePages_DescribesImagesAndExtractsEveryComponent()
     {
+        // Arrange
         var text = "Flight controller F405, 5 UARTs, iNav target, BEC 5V 2A, input 3-6S LiPo";
+
+        // Act
         var sheet = await Reader().ReadAsync(Pdf(text, "x"), "galychyna.pdf", null, CancellationToken.None);
 
+        // Assert
         _visionCalls.Should().Be(1, "the second page has almost no text");
         sheet.Pages.Select(p => p.DocType).Should().Equal(DocType.Datasheet, DocType.Diagram);
         sheet.Pages.Should().OnlyContain(p => p.Source == "galychyna.pdf");
@@ -51,25 +53,31 @@ public class UploadedDatasheetReaderTests : IDisposable
     }
 
     [Fact]
-    public async Task Too_many_pages_is_refused_before_any_paid_call()
+    public async Task ReadAsync_MoreThanMaxPages_ThrowsInvalidDataExceptionBeforeAnyPaidCall()
     {
+        // Arrange
         var pages = Enumerable.Range(1, UploadedDatasheetReader.MaxPages + 1).Select(i => $"page {i} with enough text to not be a diagram page at all").ToArray();
 
+        // Act
         var act = () => Reader().ReadAsync(Pdf(pages), "big.pdf", null, CancellationToken.None);
 
+        // Assert
         await act.Should().ThrowAsync<InvalidDataException>().WithMessage("*at most*");
         _visionCalls.Should().Be(0);
         _extractedText.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task A_file_that_is_not_a_pdf_gets_a_plain_message()
+    public async Task ReadAsync_FileThatIsNotPdf_ThrowsInvalidDataExceptionWithPlainMessage()
     {
+        // Arrange
         var path = Path.Combine(_dir, "fake.pdf");
         File.WriteAllText(path, "this is not a pdf");
 
+        // Act
         var act = () => Reader().ReadAsync(path, "fake.pdf", null, CancellationToken.None);
 
+        // Assert
         await act.Should().ThrowAsync<InvalidDataException>().WithMessage("*not a readable PDF*");
         _extractedText.Should().BeEmpty();
     }

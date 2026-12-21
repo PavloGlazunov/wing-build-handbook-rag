@@ -1,6 +1,5 @@
 ﻿using Anthropic;
 using WingBuildHandbook.Core.Agent;
-using WingBuildHandbook.Core.Usage;
 using WingBuildHandbook.Infrastructure;
 using WingBuildHandbook.Infrastructure.Claude;
 using WingBuildHandbook.Web.Components;

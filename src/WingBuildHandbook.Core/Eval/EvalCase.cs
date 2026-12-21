@@ -23,7 +23,7 @@ public sealed record EvalCase(string Id, string Question, IReadOnlyList<string> 
     public static IReadOnlyList<EvalCase> ParseJsonl(string jsonl) =>
         jsonl.Split('\n')
             .Select(l => l.Trim())
-            .Where(l => l.Length > 0 && !l.StartsWith("//"))
+            .Where(l => l.Length > 0 && !l.StartsWith("//", StringComparison.Ordinal))
             .Select(l => JsonSerializer.Deserialize<EvalCase>(l, Options) ?? throw new JsonException("null eval case"))
             .ToList();
 }

@@ -14,7 +14,7 @@ public static class SearchCommand
 {
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, CancellationToken ct)
     {
-        var query = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--"));
+        var query = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         if (query is null)
         {
             Console.Error.WriteLine("usage: search \"<query>\" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid] [--rerank]");

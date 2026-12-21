@@ -1,9 +1,8 @@
 ﻿using FluentAssertions;
-using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Domain.Compatibility;
 using WingBuildHandbook.Domain.Wiring;
+using WingBuildHandbook.Tests.Fakes;
 
 namespace WingBuildHandbook.Tests.Wiring;
 
@@ -69,50 +68,111 @@ public class WiringPlannerTests
         plan.Connections.Single(c => c.Device == device && c.DevicePin == pin);
 
     [Fact]
-    public void Without_a_flight_controller_there_is_nothing_to_wire()
+    public void Plan_BatteryInputRangeUnderUkrainianCulture_WritesDecimalDot()
     {
-        var plan = WiringPlanner.Plan([X(Gps())]);
+        // Arrange
+        using var culture = new CultureScope("uk-UA");
+        var regulator = new Component
+        {
+            Id = "reg",
+            Name = "Regulator",
+            Type = ComponentType.Other,
+            PowerInput = PowerInput.BatteryDirect,
+            InputVoltageMinV = 3.5,
+            InputVoltageMaxV = 5.5,
+            Pinout = Verified(Pad("VIN", PinFunction.Power), Pad("GND", PinFunction.Ground)),
+        };
 
+        // Act
+        var plan = WiringPlanner.Plan([X(Fc(null)), X(regulator)]);
+
+        // Assert
+        Find(plan, "Regulator", "VIN").Note.Should().Be("accepts 3.5–5.5 V");
+    }
+
+    [Fact]
+    public void Plan_SamePartListedTwice_WiresItAsQuantityTwo()
+    {
+        // Arrange
+        PartQty[] parts = [X(Fc(null)), X(Gps()), X(Gps())];
+
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
+        Find(plan, "GPS #1", "TX").Target.Should().Be("Rx1");
+        Find(plan, "GPS #2", "TX").Target.Should().Be("Rx2");
+        plan.Connections.Should().OnlyHaveUniqueItems();
+    }
+
+    [Fact]
+    public void Plan_NoFlightController_WarnsNothingToWire()
+    {
+        // Arrange
+        PartQty[] parts = [X(Gps())];
+
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         plan.Connections.Should().BeEmpty();
         plan.Warnings.Should().Contain(w => w.Contains("flight controller", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
-    public void Flight_controller_without_a_pinout_cannot_be_planned_and_leaves_peripherals_unassigned()
+    public void Plan_FlightControllerWithoutPinout_LeavesPeripheralsUnassigned()
     {
+        // Arrange
         var fc = new Component { Id = "fc", Name = "FC", Type = ComponentType.FlightController };
 
+        // Act
         var plan = WiringPlanner.Plan([X(fc), X(Gps())]);
 
+        // Assert
         plan.Connections.Should().BeEmpty();
         plan.Warnings.Should().Contain(w => w.Contains("FC") && w.Contains("pinout"));
         plan.Unassigned.Should().ContainSingle(u => u.Device == "GPS" && u.Reason.Contains("pinout"));
     }
 
     [Fact]
-    public void Receiver_gets_the_first_uart_and_gps_the_next_whatever_the_order_of_the_parts()
+    public void Plan_ReceiverAndGpsInAnyOrder_ReceiverGetsFirstUartAndGpsNext()
     {
-        var plan = WiringPlanner.Plan([X(Gps()), X(Fc(null)), X(Rx())]);
+        // Arrange
+        PartQty[] parts = [X(Gps()), X(Fc(null)), X(Rx())];
 
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         Find(plan, "RX", "TX").Target.Should().Be("Rx1");
         Find(plan, "GPS", "TX").Target.Should().Be("Rx2");
         Find(plan, "RX", "TX").Signal.Should().Be("UART1 data");
     }
 
     [Fact]
-    public void Device_tx_goes_to_the_flight_controller_rx_pad_and_device_rx_to_the_tx_pad()
+    public void Plan_GpsOnFlightController_CrossesTxToRxPadAndRxToTxPad()
     {
-        var plan = WiringPlanner.Plan([X(Fc(null)), X(Gps())]);
+        // Arrange
+        PartQty[] parts = [X(Fc(null)), X(Gps())];
 
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         Find(plan, "GPS", "TX").Target.Should().Be("Rx1");
         Find(plan, "GPS", "RX").Target.Should().Be("Tx1");
     }
 
     [Fact]
-    public void Power_goes_to_a_flight_controller_pad_of_the_matching_voltage_and_ground_to_the_ground_pad()
+    public void Plan_GpsPowerAndGround_UsesPadOfMatchingVoltageAndGroundPad()
     {
-        var plan = WiringPlanner.Plan([X(Fc(null)), X(Gps())]);
+        // Arrange
+        PartQty[] parts = [X(Fc(null)), X(Gps())];
 
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         var power = Find(plan, "GPS", "5V");
         power.Target.Should().Be("5V");
         power.Signal.Should().Be("5 V power");
@@ -121,31 +181,39 @@ public class WiringPlannerTests
     }
 
     [Fact]
-    public void Devices_on_the_same_voltage_take_separate_pads_while_pads_last()
+    public void Plan_DevicesOnSameVoltageWithEnoughPads_UsesSeparatePads()
     {
-        var plan = WiringPlanner.Plan([X(Fc(Verified([.. Uart(1), .. Uart(2), Pad("5V-a", PinFunction.Power, "", 5), Pad("5V-b", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)]))),
-            X(Rx()), X(Gps())]);
+        // Arrange
+        var fc = Fc(Verified([.. Uart(1), .. Uart(2), Pad("5V-a", PinFunction.Power, "", 5), Pad("5V-b", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)]));
 
+        // Act
+        var plan = WiringPlanner.Plan([X(fc), X(Rx()), X(Gps())]);
+
+        // Assert
         Find(plan, "RX", "5V").Target.Should().Be("5V-a");
         Find(plan, "GPS", "5V").Target.Should().Be("5V-b");
         plan.Warnings.Should().NotContain(w => w.Contains("share"));
     }
 
     [Fact]
-    public void More_devices_than_pads_share_a_pad_and_the_plan_warns_about_the_rail()
+    public void Plan_MoreDevicesThanPowerPads_SharesPadAndWarnsAboutRail()
     {
+        // Arrange
         var fc = Fc(Verified([.. Uart(1), .. Uart(2), Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)]));
 
+        // Act
         var plan = WiringPlanner.Plan([X(fc), X(Rx()), X(Gps())]);
 
+        // Assert
         Find(plan, "RX", "5V").Target.Should().Be("5V");
         Find(plan, "GPS", "5V").Target.Should().Be("5V");
         plan.Warnings.Should().Contain(w => w.Contains("share") && w.Contains("5 V") && w.Contains("check_compatibility"));
     }
 
     [Fact]
-    public void A_voltage_the_flight_controller_does_not_offer_is_reported_as_unassigned()
+    public void Plan_VoltageNotOfferedByFlightController_ReportsPartUnassigned()
     {
+        // Arrange
         var needs12 = new Component
         {
             Id = "x",
@@ -155,39 +223,54 @@ public class WiringPlannerTests
             Pinout = Verified(Pad("12V", PinFunction.Power, "", 12), Pad("G", PinFunction.Ground))
         };
 
+        // Act
         var plan = WiringPlanner.Plan([X(Fc(null)), X(needs12)]);
 
+        // Assert
         plan.Unassigned.Should().ContainSingle(u => u.Device == "Camera 12V" && u.Reason.Contains("12 V"));
         plan.Connections.Should().NotContain(c => c.Device == "Camera 12V");
     }
 
     [Fact]
-    public void Peripherals_beyond_the_available_uarts_are_unassigned_with_a_warning()
+    public void Plan_MorePeripheralsThanUarts_LeavesExtraUnassignedWithWarning()
     {
+        // Arrange
         var fc = Fc(Verified([.. Uart(1), .. Uart(2), Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)]));
 
+        // Act
         var plan = WiringPlanner.Plan([X(fc), X(Rx()), X(Gps()), X(Vtx())]);
 
+        // Assert
         plan.Unassigned.Should().ContainSingle(u => u.Device == "VTX" && u.Reason.Contains("UART"));
-        plan.Warnings.Should().Contain(w => w.Contains("UART") && w.Contains("2"));
+        plan.Warnings.Should().Contain(w => w.Contains("UART") && w.Contains('2'));
         plan.Connections.Should().NotContain(c => c.Device == "VTX" && c.Signal.Contains("UART"));
     }
 
     [Fact]
-    public void A_single_wire_data_pin_uses_the_tx_pad_of_the_assigned_uart()
+    public void Plan_SingleWireDataPin_UsesTxPadOfAssignedUart()
     {
-        var plan = WiringPlanner.Plan([X(Fc(null)), X(Vtx())]);
+        // Arrange
+        PartQty[] parts = [X(Fc(null)), X(Vtx())];
 
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         var data = Find(plan, "VTX", "DATA");
         data.Target.Should().Be("Tx1");
         data.Note.Should().Contain("single-wire");
     }
 
     [Fact]
-    public void Battery_powered_parts_connect_to_the_battery_or_pdb_with_their_cell_range()
+    public void Plan_BatteryPoweredVtx_ConnectsToBatteryOrPdbWithCellRange()
     {
-        var plan = WiringPlanner.Plan([X(Fc(null)), X(Vtx(needsUart: false))]);
+        // Arrange
+        PartQty[] parts = [X(Fc(null)), X(Vtx(needsUart: false))];
 
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         var power = Find(plan, "VTX", "DC-IN");
         power.Target.Should().Be("Battery / PDB");
         power.Note.Should().Contain("4–6S");
@@ -195,8 +278,9 @@ public class WiringPlannerTests
     }
 
     [Fact]
-    public void Battery_goes_to_the_input_pad_even_when_a_5v_output_pad_is_listed_first()
+    public void Plan_FiveVoltOutputPadListedBeforeInputPad_ConnectsBatteryToInputPad()
     {
+        // Arrange
         // A VTX that powers a camera lists its 5 V output; wiring the battery there would destroy the camera.
         var vtx = new Component
         {
@@ -209,15 +293,18 @@ public class WiringPlannerTests
             Pinout = Verified(Pad("5V OUT", PinFunction.Power, "", 5, "for camera use only"), Pad("DC-IN", PinFunction.Power), Pad("GND", PinFunction.Ground))
         };
 
+        // Act
         var plan = WiringPlanner.Plan([X(Fc(null)), X(vtx)]);
 
+        // Assert
         Find(plan, "VTX", "DC-IN").Target.Should().Be("Battery / PDB");
         plan.Connections.Should().NotContain(c => c.DevicePin == "5V OUT");
     }
 
     [Fact]
-    public void Battery_never_goes_to_an_output_pad_when_that_is_all_the_pinout_lists()
+    public void Plan_PinoutListsOnlyOutputPad_NeverWiresBatteryToOutputPad()
     {
+        // Arrange
         var vtx = new Component
         {
             Id = "vtx",
@@ -227,33 +314,41 @@ public class WiringPlannerTests
             Pinout = Verified(Pad("5V output", PinFunction.Power, "", 5), Pad("GND", PinFunction.Ground))
         };
 
+        // Act
         var plan = WiringPlanner.Plan([X(Fc(null)), X(vtx)]);
 
+        // Assert
         plan.Connections.Should().NotContain(c => c.DevicePin == "5V output");
         Find(plan, "VTX", "power (assumed)").Target.Should().Be("Battery / PDB");
         plan.Warnings.Should().Contain(w => w.Contains("VTX") && w.Contains("input"));
     }
 
     [Fact]
-    public void Pads_without_a_printed_group_pair_by_the_number_in_their_label()
+    public void Plan_PadsWithoutPrintedGroup_PairsByNumberInLabel()
     {
+        // Arrange
         var fc = Fc(Verified(Pad("Tx5", PinFunction.UartTx), Pad("Rx5", PinFunction.UartRx), Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)));
 
+        // Act
         var plan = WiringPlanner.Plan([X(fc), X(Gps())]);
 
+        // Assert
         Find(plan, "GPS", "TX").Target.Should().Be("Rx5");
         Find(plan, "GPS", "TX").Signal.Should().Be("UART5 data");
     }
 
     [Fact]
-    public void An_inverted_sbus_pad_listed_before_the_numbered_rx_pad_is_not_chosen()
+    public void Plan_InvertedSbusPadListedBeforeNumberedRx_ChoosesNumberedRxPad()
     {
+        // Arrange
         // The F405-WTE lists "Sbus" (UART2 RX through an inverter) in the UART2 group next to Rx2.
         var fc = Fc(Verified(Pad("Tx2", PinFunction.UartTx, "UART2"), Pad("Sbus", PinFunction.UartRx, "UART2", note: "UART2_RX + inverter"),
             Pad("Rx2", PinFunction.UartRx, "UART2"), Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)));
 
+        // Act
         var plan = WiringPlanner.Plan([X(fc), X(Gps())]);
 
+        // Assert
         Find(plan, "GPS", "TX").Target.Should().Be("Rx2");
     }
 
@@ -268,12 +363,15 @@ public class WiringPlannerTests
     };
 
     [Fact]
-    public void A_compass_on_i2c_is_wired_to_the_flight_controller_i2c_pads()
+    public void Plan_CompassOnI2c_WiresToFlightControllerI2cPads()
     {
+        // Arrange
         var fc = Fc(null, Pad("DA", PinFunction.I2cSda, "I2C1"), Pad("CL", PinFunction.I2cScl, "I2C1"));
 
+        // Act
         var plan = WiringPlanner.Plan([X(fc), X(GpsWithCompass())]);
 
+        // Assert
         var sda = Find(plan, "GPS", "DA");
         sda.Target.Should().Be("DA");
         sda.Signal.Should().Be("I2C data");
@@ -283,17 +381,23 @@ public class WiringPlannerTests
     }
 
     [Fact]
-    public void An_i2c_device_on_a_controller_without_i2c_pads_is_not_wired_and_the_plan_says_so()
+    public void Plan_I2cDeviceOnControllerWithoutI2cPads_SkipsWiringAndWarns()
     {
-        var plan = WiringPlanner.Plan([X(Fc(null)), X(GpsWithCompass())]);
+        // Arrange
+        PartQty[] parts = [X(Fc(null)), X(GpsWithCompass())];
 
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         plan.Connections.Should().NotContain(c => c.Signal.StartsWith("I2C"));
         plan.Warnings.Should().Contain(w => w.Contains("GPS") && w.Contains("I2C"));
     }
 
     [Fact]
-    public void Two_i2c_devices_share_the_one_bus_without_a_warning()
+    public void Plan_TwoI2cDevices_ShareOneBusWithoutWarning()
     {
+        // Arrange
         var fc = Fc(null, Pad("DA", PinFunction.I2cSda, "I2C1"), Pad("CL", PinFunction.I2cScl, "I2C1"));
         var baro = new Component
         {
@@ -304,8 +408,10 @@ public class WiringPlannerTests
             Pinout = Verified(Pad("SDA", PinFunction.I2cSda), Pad("SCL", PinFunction.I2cScl))
         };
 
+        // Act
         var plan = WiringPlanner.Plan([X(fc), X(GpsWithCompass()), X(baro)]);
 
+        // Assert
         Find(plan, "Baro", "SDA").Target.Should().Be("DA");
         Find(plan, "GPS", "DA").Target.Should().Be("DA");
         plan.Warnings.Should().NotContain(w => w.Contains("I2C"));
@@ -315,10 +421,15 @@ public class WiringPlannerTests
         Pad("Rx5", PinFunction.UartRx, "UART5", suggestedFor: "Gps"), Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)]));
 
     [Fact]
-    public void A_gps_takes_the_uart_the_controller_suggests_for_gps_and_the_others_keep_the_lowest()
+    public void Plan_UartSuggestedForGps_GpsTakesItAndOthersKeepLowest()
     {
-        var plan = WiringPlanner.Plan([X(FcWithGpsOnUart5()), X(Gps()), X(Rx()), X(Vtx())]);
+        // Arrange
+        PartQty[] parts = [X(FcWithGpsOnUart5()), X(Gps()), X(Rx()), X(Vtx())];
 
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         Find(plan, "RX", "TX").Target.Should().Be("Rx1");
         Find(plan, "GPS", "TX").Target.Should().Be("Rx5");
         Find(plan, "GPS", "RX").Target.Should().Be("Tx5");
@@ -327,61 +438,87 @@ public class WiringPlannerTests
     }
 
     [Fact]
-    public void A_suggestion_for_another_kind_of_part_is_ignored()
+    public void Plan_UartSuggestedForAnotherPartKind_IgnoresSuggestion()
     {
+        // Arrange
         var fc = Fc(Verified([.. Uart(1), Pad("Tx5", PinFunction.UartTx, "UART5", suggestedFor: "Vtx"), Pad("Rx5", PinFunction.UartRx, "UART5", suggestedFor: "Vtx"),
             Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)]));
 
+        // Act
         var plan = WiringPlanner.Plan([X(fc), X(Gps())]);
 
+        // Assert
         Find(plan, "GPS", "TX").Target.Should().Be("Rx1");
     }
 
     [Fact]
-    public void A_second_gps_falls_back_to_the_lowest_free_uart_when_the_suggested_one_is_taken()
+    public void Plan_SecondGpsWithSuggestedUartTaken_FallsBackToLowestFreeUart()
     {
-        var plan = WiringPlanner.Plan([X(FcWithGpsOnUart5()), X(Gps(), qty: 2)]);
+        // Arrange
+        PartQty[] parts = [X(FcWithGpsOnUart5()), X(Gps(), qty: 2)];
 
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         Find(plan, "GPS #1", "TX").Target.Should().Be("Rx5");
         Find(plan, "GPS #2", "TX").Target.Should().Be("Rx1");
     }
 
     [Fact]
-    public void A_receiver_does_not_take_the_uart_reserved_for_gps_even_when_it_is_the_lowest()
+    public void Plan_UartReservedForGpsIsLowest_ReceiverDoesNotTakeIt()
     {
+        // Arrange
         var fc = Fc(Verified([Pad("Tx1", PinFunction.UartTx, "UART1", suggestedFor: "Gps"), Pad("Rx1", PinFunction.UartRx, "UART1", suggestedFor: "Gps"),
             .. Uart(2), Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)]));
 
+        // Act
         var plan = WiringPlanner.Plan([X(fc), X(Rx()), X(Gps())]);
 
+        // Assert
         Find(plan, "RX", "TX").Target.Should().Be("Rx2");
         Find(plan, "GPS", "TX").Target.Should().Be("Rx1");
     }
 
     [Fact]
-    public void The_suggested_uart_is_not_wasted_when_there_are_more_peripherals_than_uarts()
+    public void Plan_MorePeripheralsThanUartsWithSuggestedUart_LeavesNothingUnassigned()
     {
+        // Arrange
         // 2 UARTs + a GPS-suggested UART5 = 3 pairs for rx, gps and vtx; nothing may be left unassigned.
-        var plan = WiringPlanner.Plan([X(FcWithGpsOnUart5()), X(Rx()), X(Gps()), X(Vtx())]);
+        PartQty[] parts = [X(FcWithGpsOnUart5()), X(Rx()), X(Gps()), X(Vtx())];
 
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         plan.Unassigned.Should().BeEmpty();
         plan.Warnings.Should().NotContain(w => w.Contains("UART pad pairs"));
     }
 
     [Fact]
-    public void Two_units_of_a_part_are_numbered_and_each_gets_its_own_uart()
+    public void Plan_TwoUnitsOfPart_NumbersUnitsAndGivesEachOwnUart()
     {
-        var plan = WiringPlanner.Plan([X(Fc(null)), X(Gps(), qty: 2)]);
+        // Arrange
+        PartQty[] parts = [X(Fc(null)), X(Gps(), qty: 2)];
 
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         Find(plan, "GPS #1", "TX").Target.Should().Be("Rx1");
         Find(plan, "GPS #2", "TX").Target.Should().Be("Rx2");
     }
 
     [Fact]
-    public void A_uart_peripheral_without_a_pinout_still_gets_a_uart_with_assumed_labels_and_a_warning()
+    public void Plan_UartPeripheralWithoutPinout_AssignsUartWithAssumedLabelsAndWarns()
     {
-        var plan = WiringPlanner.Plan([X(Fc(null)), X(Gps(noPinout: true))]);
+        // Arrange
+        PartQty[] parts = [X(Fc(null)), X(Gps(noPinout: true))];
 
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         var tx = plan.Connections.Single(c => c.Device == "GPS" && c.Target == "Rx1");
         tx.DevicePin.Should().Contain("TX").And.Contain("assumed");
         plan.Connections.Should().Contain(c => c.Device == "GPS" && c.Target == "Tx1");
@@ -389,53 +526,72 @@ public class WiringPlannerTests
     }
 
     [Fact]
-    public void Pinouts_not_marked_verified_are_listed_in_one_warning()
+    public void Plan_UnverifiedPinout_ListsItInOneWarning()
     {
-        var plan = WiringPlanner.Plan([X(Fc(null)), X(Gps(new Pinout(false, GpsPads))), X(Rx())]);
+        // Arrange
+        PartQty[] parts = [X(Fc(null)), X(Gps(new Pinout(false, GpsPads))), X(Rx())];
 
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         plan.Warnings.Should().ContainSingle(w => w.Contains("not verified") && w.Contains("GPS") && !w.Contains("RX") && !w.Contains("FC"));
     }
 
     [Fact]
-    public void Fully_verified_pinouts_give_no_verification_warning()
+    public void Plan_AllPinoutsVerified_GivesNoVerificationWarning()
     {
-        var plan = WiringPlanner.Plan([X(Fc(null)), X(Gps()), X(Rx())]);
+        // Arrange
+        PartQty[] parts = [X(Fc(null)), X(Gps()), X(Rx())];
 
+        // Act
+        var plan = WiringPlanner.Plan(parts);
+
+        // Assert
         plan.Warnings.Should().NotContain(w => w.Contains("not verified"));
     }
 
     [Fact]
-    public void Servo_and_video_wiring_is_flagged_as_not_planned()
+    public void Plan_ServoAndVideoParts_FlagsServoWiringAsNotPlanned()
     {
+        // Arrange
         var servo = new Component { Id = "s", Name = "Servo", Type = ComponentType.Servo, PowerInput = PowerInput.Bec5V };
 
+        // Act
         var plan = WiringPlanner.Plan([X(Fc(null)), X(servo, 2), X(Vtx(needsUart: false))]);
 
+        // Assert
         plan.Warnings.Should().Contain(w => w.Contains("servo", StringComparison.OrdinalIgnoreCase) && w.Contains("not planned"));
         plan.Connections.Should().NotContain(c => c.Device.StartsWith("Servo"));
     }
 
     [Fact]
-    public void The_same_parts_always_give_the_same_plan()
+    public void Plan_SamePartsPlannedTwice_ReturnsSamePlan()
     {
+        // Arrange
         var parts = new[] { X(Gps()), X(Fc(null)), X(Rx()), X(Vtx()) };
 
+        // Act
         var first = WiringPlanner.Plan(parts);
         var second = WiringPlanner.Plan(parts);
 
+        // Assert
         first.Connections.Should().Equal(second.Connections);
         first.Warnings.Should().Equal(second.Warnings);
     }
 
     [Fact]
-    public void An_onboard_chip_uart_is_not_offered_to_peripherals()
+    public void Plan_OnboardChipUart_IsNotOfferedToPeripherals()
     {
+        // Arrange
         // The F405-WTE lists ETx/ERx for its ESP8285 Wi-Fi chip: pads that look like a UART pair but are not header pins.
         var fc = Fc(Verified([.. Uart(1), Pad("ETx", PinFunction.UartTx, "ESP8285"), Pad("ERx", PinFunction.UartRx, "ESP8285"),
             Pad("5V", PinFunction.Power, "", 5), Pad("G", PinFunction.Ground)]));
 
+        // Act
         var plan = WiringPlanner.Plan([X(fc), X(Rx()), X(Gps())]);
 
+        // Assert
         plan.Connections.Should().NotContain(c => c.Target == "ETx" || c.Target == "ERx");
         plan.Unassigned.Should().ContainSingle(u => u.Device == "GPS" && u.Reason.Contains("UART"));
         plan.Warnings.Should().Contain(w => w.Contains("only 1 UART pad pair"));

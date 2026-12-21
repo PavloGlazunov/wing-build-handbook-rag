@@ -2,7 +2,6 @@
 using FluentAssertions;
 using WingBuildHandbook.Core.Agent;
 using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Core.VectorStore;
 using WingBuildHandbook.Domain.Catalog;
@@ -33,11 +32,18 @@ public class AdvisorToolsTests
         JsonDocument.Parse(await _tools.DispatchAsync(tool, JsonDocument.Parse(inputJson).RootElement, CancellationToken.None)).RootElement;
 
     [Fact]
-    public void All_schemas_are_strict_objects_with_every_property_required()
+    public void ToolSchemasAll_EveryTool_IsStrictObjectWithAllPropertiesRequired()
     {
-        ToolSchemas.All.Select(t => t.Name).Should().BeEquivalentTo("find_components", "get_component", "check_compatibility", "estimate_build", "size_propulsion", "plan_wiring", "search_docs");
+        // Arrange
+        var tools = ToolSchemas.All;
 
-        foreach (var tool in ToolSchemas.All)
+        // Act
+        var names = tools.Select(t => t.Name).ToList();
+
+        // Assert
+        names.Should().BeEquivalentTo("find_components", "get_component", "check_compatibility", "estimate_build", "size_propulsion", "plan_wiring", "search_docs");
+
+        foreach (var tool in tools)
         {
             var schema = JsonDocument.Parse(tool.InputSchemaJson).RootElement;
             schema.GetProperty("type").GetString().Should().Be("object", tool.Name);
@@ -50,11 +56,15 @@ public class AdvisorToolsTests
     }
 
     [Fact]
-    public async Task Find_components_returns_matches_with_key_specs()
+    public async Task DispatchAsync_FindComponentsWithMatch_ReturnsMatchesWithKeySpecs()
     {
-        var result = await Call("find_components",
-            """{"type":"FlightController","nameContains":null,"maxWeightGrams":null,"videoSystem":null,"frequencyBand":null,"protocol":null,"cells":4}""");
+        // Arrange
+        const string input = """{"type":"FlightController","nameContains":null,"maxWeightGrams":null,"videoSystem":null,"frequencyBand":null,"protocol":null,"cells":4}""";
 
+        // Act
+        var result = await Call("find_components", input);
+
+        // Assert
         var first = result.GetProperty("results").EnumerateArray().Should().ContainSingle().Subject;
         first.GetProperty("id").GetString().Should().Be("matek-f405-wte");
         first.GetProperty("name").GetString().Should().Be("Matek F405-WTE");
@@ -64,27 +74,45 @@ public class AdvisorToolsTests
     }
 
     [Fact]
-    public async Task Find_components_no_match_returns_empty_with_hint()
+    public async Task DispatchAsync_FindComponentsNoMatch_ReturnsEmptyResultsWithHint()
     {
-        var result = await Call("find_components", """{"type":"Servo"}""");
+        // Arrange
+        const string input = """{"type":"Servo"}""";
 
+        // Act
+        var result = await Call("find_components", input);
+
+        // Assert
         result.GetProperty("results").GetArrayLength().Should().Be(0);
         result.GetProperty("hint").GetString().Should().Contain("search_docs");
     }
 
     [Fact]
-    public async Task Get_component_returns_full_json_or_error()
+    public async Task DispatchAsync_GetComponentKnownAndUnknownId_ReturnsFullJsonOrError()
     {
-        (await Call("get_component", """{"id":"MATEK-M10Q-5883"}""")).GetProperty("protocols").GetArrayLength().Should().Be(2);
-        (await Call("get_component", """{"id":"xyz"}""")).GetProperty("error").GetString().Should().Contain("xyz");
+        // Arrange
+        const string knownInput = """{"id":"MATEK-M10Q-5883"}""";
+        const string unknownInput = """{"id":"xyz"}""";
+
+        // Act
+        var known = await Call("get_component", knownInput);
+        var unknown = await Call("get_component", unknownInput);
+
+        // Assert
+        known.GetProperty("protocols").GetArrayLength().Should().Be(2);
+        unknown.GetProperty("error").GetString().Should().Contain("xyz");
     }
 
     [Fact]
-    public async Task Check_compatibility_reports_issues_and_unknown_ids_without_throwing()
+    public async Task DispatchAsync_CheckCompatibilityWithUnknownId_ReportsIssuesAndUnknownIdsWithoutThrowing()
     {
-        var result = await Call("check_compatibility",
-            """{"parts":[{"id":"matek-f405-wte","qty":1},{"id":"matek-m10q-5883","qty":1},{"id":"nope","qty":2}]}""");
+        // Arrange
+        const string input = """{"parts":[{"id":"matek-f405-wte","qty":1},{"id":"matek-m10q-5883","qty":1},{"id":"nope","qty":2}]}""";
 
+        // Act
+        var result = await Call("check_compatibility", input);
+
+        // Assert
         result.GetProperty("unknownIds").EnumerateArray().Select(e => e.GetString()).Should().Equal("nope");
         var issues = result.GetProperty("issues").EnumerateArray().ToList();
         issues.Should().Contain(i => i.GetProperty("rule").GetString() == "protocol.gps-fc" && i.GetProperty("severity").GetString() == "Ok");
@@ -92,49 +120,61 @@ public class AdvisorToolsTests
     }
 
     [Fact]
-    public async Task Uploaded_components_are_seen_by_the_tools_until_the_conversation_resets()
+    public async Task AddUploaded_UploadedComponents_AreSeenByToolsUntilResetConversation()
     {
+        // Arrange
         var fc = new Component { Id = "upload-stack-flightcontroller", Name = "Stack FC", Type = ComponentType.FlightController, ServoOutputs = 0, MotorOutputs = 4 };
         var page = new DocChunk("Stack FC, 4 motor outputs", "stack.pdf", 1, 0, DocType.Datasheet, null);
-        _tools.AddUploaded(new UploadedDatasheet("stack.pdf", [fc], [page]));
 
-        (await Call("get_component", """{"id":"upload-stack-flightcontroller"}""")).GetProperty("name").GetString().Should().Be("Stack FC");
+        // Act
+        _tools.AddUploaded(new UploadedDatasheet("stack.pdf", [fc], [page]));
+        var component = await Call("get_component", """{"id":"upload-stack-flightcontroller"}""");
         var check = await Call("check_compatibility", """{"parts":[{"id":"upload-stack-flightcontroller","qty":1}],"platform":"FlyingWing"}""");
+        var found = await Call("find_components", """{"type":"FlightController","nameContains":"stack"}""");
+        var retrievedBeforeReset = _tools.RetrievedChunks.ToList();
+        _tools.ResetConversation();
+        var componentAfterReset = await Call("get_component", """{"id":"upload-stack-flightcontroller"}""");
+
+        // Assert
+        component.GetProperty("name").GetString().Should().Be("Stack FC");
         check.GetProperty("unknownIds").GetArrayLength().Should().Be(0);
         check.GetProperty("issues").EnumerateArray()
             .Should().Contain(i => i.GetProperty("rule").GetString() == "platform.outputs" && i.GetProperty("severity").GetString() == "Warn");
-        var found = await Call("find_components", """{"type":"FlightController","nameContains":"stack"}""");
         found.GetProperty("results").EnumerateArray().Select(r => r.GetProperty("id").GetString()).Should().Contain("upload-stack-flightcontroller");
-        _tools.RetrievedChunks.Should().Contain(page);
-
-        _tools.ResetConversation();
-
-        (await Call("get_component", """{"id":"upload-stack-flightcontroller"}""")).TryGetProperty("error", out _).Should().BeTrue();
+        retrievedBeforeReset.Should().Contain(page);
+        componentAfterReset.TryGetProperty("error", out _).Should().BeTrue();
     }
 
     [Fact]
-    public void Attaching_the_same_file_again_replaces_it_and_another_file_keeps_its_own_components()
+    public void AddUploaded_SameFileAttachedAgain_ReplacesItAndKeepsOtherFilesComponents()
     {
+        // Arrange
         static Component Fc(string id) => new() { Id = id, Name = "Stack FC", Type = ComponentType.FlightController };
         var page = new DocChunk("first", "a.pdf", 1, 0, DocType.Datasheet, null);
         _tools.AddUploaded(new UploadedDatasheet("a.pdf", [Fc("upload-stack-fc-flightcontroller")], [page]));
         _tools.AddUploaded(new UploadedDatasheet("b.pdf", [Fc("upload-stack-fc-flightcontroller-2")], []));
-
-        _tools.UploadedIdsExcept("a.pdf").Should().Equal("upload-stack-fc-flightcontroller-2");
-
         var again = new DocChunk("second", "a.pdf", 1, 0, DocType.Datasheet, null);
+
+        // Act
+        var idsExceptA = _tools.UploadedIdsExcept("a.pdf").ToList();
         _tools.AddUploaded(new UploadedDatasheet("A.pdf", [Fc("upload-stack-fc-flightcontroller")], [again]));
 
+        // Assert
+        idsExceptA.Should().Equal("upload-stack-fc-flightcontroller-2");
         _tools.Uploaded.Select(c => c.Id).Should().BeEquivalentTo("upload-stack-fc-flightcontroller", "upload-stack-fc-flightcontroller-2");
         _tools.RetrievedChunks.Should().Contain(again).And.NotContain(page);
     }
 
     [Fact]
-    public async Task Estimate_build_maps_parts_preset_and_payload()
+    public async Task DispatchAsync_EstimateBuild_MapsPartsPresetAndPayload()
     {
-        var result = await Call("estimate_build",
-            """{"parts":[{"id":"matek-f405-wte","qty":1},{"id":"walksnail-avatar-vtx","qty":1}],"payloadG":100,"missionPreset":"Sport","cruiseSpeedKmh":null}""");
+        // Arrange
+        const string input = """{"parts":[{"id":"matek-f405-wte","qty":1},{"id":"walksnail-avatar-vtx","qty":1}],"payloadG":100,"missionPreset":"Sport","cruiseSpeedKmh":null}""";
 
+        // Act
+        var result = await Call("estimate_build", input);
+
+        // Assert
         result.GetProperty("totalWeightG").GetDouble().Should().Be(144);
         result.GetProperty("motorCheck").GetString().Should().Be("Unknown");
         result.GetProperty("assumptions").EnumerateArray().Select(a => a.GetString()).Should().Contain(a => a!.Contains("No airframe"));
@@ -142,13 +182,16 @@ public class AdvisorToolsTests
     }
 
     [Fact]
-    public async Task Search_docs_applies_filters_and_records_sources()
+    public async Task DispatchAsync_SearchDocsWithFilters_AppliesFiltersAndRecordsSources()
     {
+        // Arrange
         _tools.ResetSources();
 
+        // Act
         var guides = await Call("search_docs", """{"query":"long range link","docType":"guide","componentId":null,"topK":5}""");
         var diagram = await Call("search_docs", """{"query":"4V5","docType":null,"componentId":"matek-f405-wte","topK":1}""");
 
+        // Assert
         guides.GetProperty("results").EnumerateArray().Should().ContainSingle()
             .Which.GetProperty("source").GetString().Should().Be("elrs.md");
         diagram.GetProperty("results").GetArrayLength().Should().Be(1);
@@ -157,107 +200,175 @@ public class AdvisorToolsTests
     }
 
     [Fact]
-    public async Task Search_docs_searches_the_english_wording_and_keeps_the_users_as_a_fallback()
+    public async Task DispatchAsync_SearchDocsWithEnglishQuery_EmbedsEnglishWordingAndKeepsUsersAsFallback()
     {
-        await Call("search_docs", """{"query":"куди паяти GPS","englishQuery":"GPS UART pads wiring","docType":null,"componentId":null,"topK":null}""");
-        await Call("search_docs", """{"query":"куди паяти GPS","englishQuery":"  ","docType":null,"componentId":null,"topK":null}""");
-        await Call("search_docs", """{"query":"4V5 pad"}""");
+        // Arrange
+        const string withEnglish = """{"query":"куди паяти GPS","englishQuery":"GPS UART pads wiring","docType":null,"componentId":null,"topK":null}""";
+        const string blankEnglish = """{"query":"куди паяти GPS","englishQuery":"  ","docType":null,"componentId":null,"topK":null}""";
+        const string withoutEnglish = """{"query":"4V5 pad"}""";
 
+        // Act
+        await Call("search_docs", withEnglish);
+        await Call("search_docs", blankEnglish);
+        await Call("search_docs", withoutEnglish);
+
+        // Assert
         _embedder.Inputs.Should().Equal("GPS UART pads wiring", "куди паяти GPS", "4V5 pad");
     }
 
     [Fact]
-    public async Task Search_docs_limits_itself_to_the_one_component_the_question_names()
+    public async Task DispatchAsync_SearchDocsWithRoutingOn_LimitsToTheOneComponentTheQuestionNames()
     {
+        // Arrange
         _tools.RouteToNamedComponent = true;
+
+        // Act
         var routed = await Call("search_docs", """{"query":"куди паяти GPS на F405-WTE","englishQuery":"GPS UART pads on the F405-WTE","docType":null,"componentId":null,"topK":10}""");
         var unnamed = await Call("search_docs", """{"query":"long range link","englishQuery":"long range link","docType":null,"componentId":null,"topK":10}""");
 
+        // Assert
         routed.GetProperty("results").EnumerateArray().Select(r => r.GetProperty("componentId").GetString()).Should().OnlyContain(id => id == "matek-f405-wte");
         unnamed.GetProperty("results").GetArrayLength().Should().Be(3);
     }
 
     [Fact]
-    public async Task Search_docs_does_not_route_unless_asked_to()
+    public async Task DispatchAsync_SearchDocsWithRoutingOff_DoesNotRoute()
     {
-        var result = await Call("search_docs", """{"query":"GPS on F405-WTE","englishQuery":"GPS on F405-WTE","docType":null,"componentId":null,"topK":10}""");
+        // Arrange
+        const string input = """{"query":"GPS on F405-WTE","englishQuery":"GPS on F405-WTE","docType":null,"componentId":null,"topK":10}""";
 
+        // Act
+        var result = await Call("search_docs", input);
+
+        // Assert
         result.GetProperty("results").GetArrayLength().Should().Be(3);
     }
 
     [Fact]
-    public async Task Search_docs_keeps_the_filter_the_model_gave_over_the_routed_one()
+    public async Task DispatchAsync_SearchDocsWithModelGivenFilter_KeepsItOverTheRoutedComponent()
     {
+        // Arrange
         _tools.RouteToNamedComponent = true;
+
+        // Act
         var guides = await Call("search_docs", """{"query":"F405-WTE","englishQuery":"F405-WTE","docType":"guide","componentId":null,"topK":10}""");
 
+        // Assert
         guides.GetProperty("results").EnumerateArray().Should().ContainSingle().Which.GetProperty("source").GetString().Should().Be("elrs.md");
     }
 
     [Fact]
-    public async Task Search_docs_falls_back_to_all_documents_when_the_named_part_has_none()
+    public async Task DispatchAsync_SearchDocsWhenNamedPartHasNoDocuments_FallsBackToAllDocuments()
     {
+        // Arrange
         _tools.RouteToNamedComponent = true;
         // The catalog knows the GPS module, the store has no documents of it.
-        var result = await Call("search_docs", """{"query":"pinout of the M10Q-5883","englishQuery":"M10Q-5883 pinout","docType":null,"componentId":null,"topK":10}""");
+        const string input = """{"query":"pinout of the M10Q-5883","englishQuery":"M10Q-5883 pinout","docType":null,"componentId":null,"topK":10}""";
 
+        // Act
+        var result = await Call("search_docs", input);
+
+        // Assert
         result.GetProperty("results").GetArrayLength().Should().Be(3);
     }
 
     [Fact]
-    public void Search_docs_schema_asks_for_both_wordings()
+    public void ToolSchemasAll_SearchDocsSchema_RequiresQueryAndEnglishQuery()
     {
-        var schema = JsonDocument.Parse(ToolSchemas.All.Single(t => t.Name == "search_docs").InputSchemaJson).RootElement;
+        // Arrange
+        var searchDocs = ToolSchemas.All.Single(t => t.Name == "search_docs");
 
+        // Act
+        var schema = JsonDocument.Parse(searchDocs.InputSchemaJson).RootElement;
+
+        // Assert
         schema.GetProperty("required").EnumerateArray().Select(e => e.GetString()).Should().Contain(["query", "englishQuery"]);
         schema.GetProperty("properties").GetProperty("englishQuery").GetProperty("type").GetString().Should().Be("string");
     }
 
     [Fact]
-    public async Task Search_docs_default_topK_is_5_and_empty_results_say_so()
+    public async Task DispatchAsync_SearchDocsWithHugeTopK_ReturnsEveryMatchInsteadOfWrappingAround()
     {
-        var result = await Call("search_docs", """{"query":"anything","componentId":"unknown-component"}""");
+        // Arrange
+        const string input = """{"query":"GPS","englishQuery":"GPS","docType":null,"componentId":null,"topK":1e12}""";
 
+        // Act
+        var result = await Call("search_docs", input);
+
+        // Assert
+        result.GetProperty("results").GetArrayLength().Should().Be(3);
+    }
+
+    [Fact]
+    public async Task DispatchAsync_SearchDocsUnknownComponent_ReturnsEmptyResultsWithHint()
+    {
+        // Arrange
+        const string input = """{"query":"anything","componentId":"unknown-component"}""";
+
+        // Act
+        var result = await Call("search_docs", input);
+
+        // Assert
         result.GetProperty("results").GetArrayLength().Should().Be(0);
         result.GetProperty("hint").GetString().Should().Contain("No documents");
     }
 
     [Fact]
-    public async Task Search_docs_clamps_topK_into_a_sane_range()
+    public async Task DispatchAsync_SearchDocsWithOutOfRangeTopK_ClampsIntoSaneRange()
     {
-        var zero = await Call("search_docs", """{"query":"x","topK":0}""");
-        var huge = await Call("search_docs", """{"query":"x","topK":100000}""");
+        // Arrange
+        const string zeroInput = """{"query":"x","topK":0}""";
+        const string hugeInput = """{"query":"x","topK":100000}""";
 
+        // Act
+        var zero = await Call("search_docs", zeroInput);
+        var huge = await Call("search_docs", hugeInput);
+
+        // Assert
         zero.GetProperty("results").GetArrayLength().Should().Be(1);
         huge.GetProperty("results").GetArrayLength().Should().Be(3);
         AdvisorTools.MaxTopK.Should().Be(50);
     }
 
     [Fact]
-    public async Task Unknown_tool_returns_error_json()
+    public async Task DispatchAsync_UnknownTool_ReturnsErrorJson()
     {
-        var result = await Call("fly_away", "{}");
+        // Arrange
+        const string input = "{}";
 
+        // Act
+        var result = await Call("fly_away", input);
+
+        // Assert
         result.GetProperty("error").GetString().Should().Contain("fly_away");
     }
 
     [Fact]
-    public async Task Invalid_enum_in_input_returns_error_not_exception()
+    public async Task DispatchAsync_InvalidEnumInInput_ReturnsErrorInsteadOfThrowing()
     {
-        var result = await Call("find_components", """{"type":"Quadcopter"}""");
+        // Arrange
+        const string input = """{"type":"Quadcopter"}""";
 
+        // Act
+        var result = await Call("find_components", input);
+
+        // Assert
         result.GetProperty("error").GetString().Should().Contain("Quadcopter");
     }
 
     [Fact]
-    public async Task Failed_tool_is_logged_as_a_warning_with_the_exception()
+    public async Task DispatchAsync_FailingTool_LogsWarningWithTheException()
     {
+        // Arrange
         var logger = new ListLogger();
         var store = new FakeDocStore { SearchFailure = new IOException("connection refused") };
         var tools = new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), store, new FakeEmbeddingGenerator(), logger);
+        var input = JsonDocument.Parse("""{"query":"x"}""").RootElement;
 
-        await tools.DispatchAsync("search_docs", JsonDocument.Parse("""{"query":"x"}""").RootElement, CancellationToken.None);
+        // Act
+        await tools.DispatchAsync("search_docs", input, CancellationToken.None);
 
+        // Assert
         var warning = logger.Entries.Should().ContainSingle(e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning).Subject;
         warning.Message.Should().Contain("search_docs");
         warning.Exception.Should().BeOfType<IOException>();
@@ -266,12 +377,15 @@ public class AdvisorToolsTests
     [Theory]
     [InlineData(typeof(HttpRequestException))]
     [InlineData(typeof(IOException))]
-    public async Task Unreachable_service_is_flagged_as_unavailable(Type exceptionType)
+    public async Task DispatchAsync_UnreachableService_FlagsResultAsUnavailable(Type exceptionType)
     {
+        // Arrange
         _store.SearchFailure = (Exception)Activator.CreateInstance(exceptionType, "down")!;
 
+        // Act
         var result = await Call("search_docs", """{"query":"x"}""");
 
+        // Assert
         result.GetProperty("error").GetString().Should().Contain("down");
         result.GetProperty("unavailable").GetBoolean().Should().BeTrue();
     }
@@ -283,22 +397,47 @@ public class AdvisorToolsTests
     [InlineData(400, false)]
     [InlineData(401, false)]
     [InlineData(403, false)]
-    public void Http_failure_is_unavailable_only_when_transient(int? status, bool expected) =>
-        AdvisorTools.IsUnavailable(new HttpRequestException("x", null, (System.Net.HttpStatusCode?)status)).Should().Be(expected);
-
-    [Fact]
-    public void Missing_file_is_not_unavailable_but_other_io_failures_are()
+    public void IsUnavailable_HttpFailureStatus_IsUnavailableOnlyWhenTransient(int? status, bool expected)
     {
-        AdvisorTools.IsUnavailable(new FileNotFoundException("x")).Should().BeFalse();
-        AdvisorTools.IsUnavailable(new DirectoryNotFoundException("x")).Should().BeFalse();
-        AdvisorTools.IsUnavailable(new IOException("x")).Should().BeTrue();
+        // Arrange
+        var exception = new HttpRequestException("x", null, (System.Net.HttpStatusCode?)status);
+
+        // Act
+        var result = AdvisorTools.IsUnavailable(exception);
+
+        // Assert
+        result.Should().Be(expected);
     }
 
     [Fact]
-    public async Task Bad_arguments_are_not_flagged_as_unavailable()
+    public void IsUnavailable_MissingFileOrDirectoryVersusOtherIoFailure_IsUnavailableOnlyForOtherIo()
     {
-        var result = await Call("find_components", """{"type":"Quadcopter"}""");
+        // Arrange
+        var missingFile = new FileNotFoundException("x");
+        var missingDirectory = new DirectoryNotFoundException("x");
+        var otherIo = new IOException("x");
 
+        // Act
+        var missingFileResult = AdvisorTools.IsUnavailable(missingFile);
+        var missingDirectoryResult = AdvisorTools.IsUnavailable(missingDirectory);
+        var otherIoResult = AdvisorTools.IsUnavailable(otherIo);
+
+        // Assert
+        missingFileResult.Should().BeFalse();
+        missingDirectoryResult.Should().BeFalse();
+        otherIoResult.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task DispatchAsync_InvalidEnumInInput_IsNotFlaggedAsUnavailable()
+    {
+        // Arrange
+        const string input = """{"type":"Quadcopter"}""";
+
+        // Act
+        var result = await Call("find_components", input);
+
+        // Assert
         result.TryGetProperty("unavailable", out _).Should().BeFalse();
     }
 }

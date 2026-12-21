@@ -21,7 +21,7 @@ public sealed class CachedReranker(IReranker inner, string cacheDir, Func<Cancel
         _identity ??= await identity(ct);
 
         var scores = new float[passages.Count];
-        var missing = new List<int>();
+        List<int> missing = [];
         for (var i = 0; i < passages.Count; i++)
         {
             if (Read(query, passages[i]) is { } cached) scores[i] = cached;

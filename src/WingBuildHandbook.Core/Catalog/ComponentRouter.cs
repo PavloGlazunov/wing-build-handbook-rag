@@ -19,11 +19,11 @@ public sealed class ComponentRouter
 
     public ComponentRouter(IEnumerable<Component> components)
     {
-        Dictionary<string, HashSet<string>> byAlias = new(StringComparer.Ordinal);
+        Dictionary<string, HashSet<string>> byAlias = [with(StringComparer.Ordinal)];
         foreach (var component in components)
             foreach (var alias in AliasesOf(component))
             {
-                if (!byAlias.TryGetValue(alias, out var ids)) byAlias[alias] = ids = new(StringComparer.OrdinalIgnoreCase);
+                if (!byAlias.TryGetValue(alias, out var ids)) byAlias[alias] = ids = [with(StringComparer.OrdinalIgnoreCase)];
                 ids.Add(component.Id);
             }
 
@@ -37,7 +37,7 @@ public sealed class ComponentRouter
     /// </summary>
     public string? Route(params string[] texts)
     {
-        HashSet<string> named = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> named = [with(StringComparer.OrdinalIgnoreCase)];
         foreach (var text in texts) named.UnionWith(Named(text));
         return named.Count == 1 ? named.Single() : null;
     }
@@ -67,7 +67,7 @@ public sealed class ComponentRouter
 
     private static IEnumerable<string> AliasesOf(Component component)
     {
-        HashSet<string> aliases = new(StringComparer.Ordinal);
+        HashSet<string> aliases = [with(StringComparer.Ordinal)];
         var idTokens = Tokens(component.Id);
         var nameTokens = Tokens(component.Name);
 

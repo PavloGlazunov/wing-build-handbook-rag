@@ -27,90 +27,111 @@ public sealed class CachedRerankerTests : IDisposable
     private CachedReranker Create(IReranker inner, string identity = "tei|bge|512") => new(inner, _dir, _ => Task.FromResult(identity));
 
     [Fact]
-    public async Task A_repeated_question_is_answered_from_disk()
+    public async Task ScoreAsync_RepeatedQuestion_IsAnsweredFromDisk()
     {
+        // Arrange
         var inner = new CountingReranker();
 
+        // Act
         var first = await Create(inner).ScoreAsync("q", ["aa", "bbbb"], CancellationToken.None);
         var second = await Create(inner).ScoreAsync("q", ["aa", "bbbb"], CancellationToken.None);
 
+        // Assert
         second.Should().Equal(first);
         inner.Asked.Should().Equal("aa", "bbbb");
     }
 
     [Fact]
-    public async Task Only_the_passages_not_seen_before_are_sent_and_scores_keep_their_positions()
+    public async Task ScoreAsync_SomePassagesCached_SendsOnlyUnseenPassagesAndKeepsPositions()
     {
+        // Arrange
         var inner = new CountingReranker();
         await Create(inner).ScoreAsync("q", ["aa", "bbbb"], CancellationToken.None);
         inner.Asked.Clear();
 
+        // Act
         var scores = await Create(inner).ScoreAsync("q", ["cccccc", "aa", "dddddddd", "bbbb"], CancellationToken.None);
 
+        // Assert
         inner.Asked.Should().Equal("cccccc", "dddddddd");
         scores.Should().Equal(6f, 2f, 8f, 4f);
     }
 
     [Fact]
-    public async Task The_query_is_part_of_the_key()
+    public async Task ScoreAsync_DifferentQueryForSamePassage_QueryIsPartOfKey()
     {
+        // Arrange
         var inner = new CountingReranker();
         var cache = Create(inner);
 
+        // Act
         await cache.ScoreAsync("one", ["aa"], CancellationToken.None);
         await cache.ScoreAsync("two", ["aa"], CancellationToken.None);
 
+        // Assert
         inner.Asked.Should().HaveCount(2);
     }
 
     [Fact]
-    public async Task A_score_from_another_model_or_input_length_is_never_reused()
+    public async Task ScoreAsync_ScoreFromOtherModelOrInputLength_IsNeverReused()
     {
+        // Arrange
         var inner = new CountingReranker();
 
+        // Act
         await Create(inner, "tei|bge|512").ScoreAsync("q", ["aa"], CancellationToken.None);
         await Create(inner, "tei|bge|8192").ScoreAsync("q", ["aa"], CancellationToken.None);
 
+        // Assert
         inner.Asked.Should().HaveCount(2);
     }
 
     [Fact]
-    public async Task The_identity_is_asked_once()
+    public async Task ScoreAsync_TwoCalls_AsksIdentityOnce()
     {
+        // Arrange
         var asked = 0;
         var cache = new CachedReranker(new CountingReranker(), _dir, _ => { asked++; return Task.FromResult("id"); });
 
+        // Act
         await cache.ScoreAsync("q", ["a"], CancellationToken.None);
         await cache.ScoreAsync("q", ["b"], CancellationToken.None);
 
+        // Assert
         asked.Should().Be(1);
     }
 
     [Fact]
-    public async Task A_corrupt_cache_file_is_asked_again_instead_of_failing()
+    public async Task ScoreAsync_CorruptCacheFile_AsksInnerAgainInsteadOfFailing()
     {
+        // Arrange
         var inner = new CountingReranker();
         await Create(inner).ScoreAsync("q", ["aa"], CancellationToken.None);
         foreach (var file in Directory.GetFiles(_dir)) File.WriteAllBytes(file, [1, 2]);
         inner.Asked.Clear();
 
+        // Act
         var scores = await Create(inner).ScoreAsync("q", ["aa"], CancellationToken.None);
 
+        // Assert
         scores.Should().Equal(2f);
         inner.Asked.Should().Equal("aa");
     }
 
     [Fact]
-    public async Task Nothing_is_asked_when_every_pair_is_cached_and_empty_input_is_fine()
+    public async Task ScoreAsync_EveryPairCachedAndEmptyInput_AsksNothing()
     {
+        // Arrange
         var inner = new CountingReranker();
         var cache = Create(inner);
         await cache.ScoreAsync("q", ["aa"], CancellationToken.None);
         inner.Asked.Clear();
 
+        // Act
         await cache.ScoreAsync("q", ["aa"], CancellationToken.None);
         var empty = await cache.ScoreAsync("q", [], CancellationToken.None);
 
+        // Assert
         inner.Asked.Should().BeEmpty();
         empty.Should().BeEmpty();
     }

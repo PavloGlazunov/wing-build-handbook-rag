@@ -10,8 +10,8 @@ public static class ParentExpansion
     /// </summary>
     public static IReadOnlyList<SearchHit> Collapse(IEnumerable<SearchHit> hits, int topK)
     {
-        var seen = new HashSet<(string Source, string? Component, string Text)>();
-        var result = new List<SearchHit>();
+        HashSet<(string Source, string? Component, string Text)> seen = [];
+        List<SearchHit> result = [];
         foreach (var hit in hits)
         {
             var chunk = hit.Chunk.Parent is { } parent ? hit.Chunk with { Text = parent, Parent = null } : hit.Chunk;

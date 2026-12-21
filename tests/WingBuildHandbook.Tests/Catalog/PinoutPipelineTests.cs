@@ -1,6 +1,5 @@
 ﻿using System.Text.Json.Nodes;
 using FluentAssertions;
-using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Domain.Catalog;
@@ -52,12 +51,15 @@ public class PinoutPipelineTests : IDisposable
     private JsonObject Catalog(string id) => JsonNode.Parse(File.ReadAllText(CatalogFile(id)))!.AsObject();
 
     [Fact]
-    public async Task Extracted_pads_are_added_to_the_catalog_file_without_touching_other_fields()
+    public async Task RunAsync_ExtractedPads_AddsThemToCatalogFileWithoutTouchingOtherFields()
     {
+        // Arrange
         AddComponent("gps-a", "GPS pads TX RX 5V");
 
+        // Act
         var summary = await Pipeline().RunAsync(null, force: false, CancellationToken.None);
 
+        // Assert
         summary.Written.Should().Be(1);
         var json = Catalog("gps-a");
         json["notes"]!.GetValue<string>().Should().Be("keep me");
@@ -68,12 +70,15 @@ public class PinoutPipelineTests : IDisposable
     }
 
     [Fact]
-    public async Task Extractor_receives_the_component_name_from_the_catalog_and_the_datasheet_text()
+    public async Task RunAsync_CatalogComponentWithDatasheet_PassesCatalogNameAndDatasheetTextToExtractor()
     {
+        // Arrange
         AddComponent("gps-a", "GPS pads TX RX 5V");
 
+        // Act
         await Pipeline().RunAsync(null, false, CancellationToken.None);
 
+        // Assert
         _extractor.Calls.Should().ContainSingle();
         _extractor.Calls[0].Id.Should().Be("gps-a");
         _extractor.Calls[0].Name.Should().Be("Part gps-a");
@@ -81,35 +86,44 @@ public class PinoutPipelineTests : IDisposable
     }
 
     [Fact]
-    public async Task Existing_pinout_is_kept_and_the_extractor_is_not_called()
+    public async Task RunAsync_ExistingPinoutWithoutForce_KeepsPinoutAndSkipsExtractor()
     {
+        // Arrange
         AddComponent("gps-a", "text", """{ "id": "gps-a", "name": "G", "type": "Gps", "pinout": { "verified": false, "pads": [ { "label": "OLD", "function": "Other" } ] } }""");
 
+        // Act
         var summary = await Pipeline().RunAsync(null, force: false, CancellationToken.None);
 
+        // Assert
         summary.Skipped.Should().Be(1);
         _extractor.Calls.Should().BeEmpty();
         Catalog("gps-a")["pinout"]!["pads"]![0]!["label"]!.GetValue<string>().Should().Be("OLD");
     }
 
     [Fact]
-    public async Task Force_replaces_an_unverified_pinout()
+    public async Task RunAsync_ForceWithUnverifiedPinout_ReplacesPinout()
     {
+        // Arrange
         AddComponent("gps-a", "text", """{ "id": "gps-a", "name": "G", "type": "Gps", "pinout": { "verified": false, "pads": [ { "label": "OLD", "function": "Other" } ] } }""");
 
+        // Act
         var summary = await Pipeline().RunAsync(null, force: true, CancellationToken.None);
 
+        // Assert
         summary.Written.Should().Be(1);
         Catalog("gps-a")["pinout"]!["pads"]![0]!["label"]!.GetValue<string>().Should().Be("TX1");
     }
 
     [Fact]
-    public async Task Force_never_overwrites_a_pinout_a_person_has_verified()
+    public async Task RunAsync_ForceWithVerifiedPinout_NeverOverwritesIt()
     {
+        // Arrange
         AddComponent("gps-a", "text", """{ "id": "gps-a", "name": "G", "type": "Gps", "pinout": { "verified": true, "pads": [ { "label": "CHECKED", "function": "Other" } ] } }""");
 
+        // Act
         var summary = await Pipeline().RunAsync(null, force: true, CancellationToken.None);
 
+        // Assert
         summary.Written.Should().Be(0);
         _extractor.Calls.Should().BeEmpty();
         summary.Problems.Should().ContainSingle(p => p.Contains("gps-a") && p.Contains("verified"));
@@ -117,38 +131,47 @@ public class PinoutPipelineTests : IDisposable
     }
 
     [Fact]
-    public async Task Component_without_a_catalog_file_is_reported_not_extracted()
+    public async Task RunAsync_ComponentWithoutCatalogFile_ReportsProblemAndDoesNotExtract()
     {
+        // Arrange
         var folder = Path.Combine(_layout.DatasheetsDir, "orphan");
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "sheet.md"), "text");
 
+        // Act
         var summary = await Pipeline().RunAsync(null, false, CancellationToken.None);
 
+        // Assert
         summary.Problems.Should().ContainSingle(p => p.Contains("orphan") && p.Contains("ingest"));
         _extractor.Calls.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Only_the_requested_component_is_processed()
+    public async Task RunAsync_RequestedComponentId_ProcessesOnlyThatComponent()
     {
+        // Arrange
         AddComponent("gps-a", "a");
         AddComponent("gps-b", "b");
 
+        // Act
         await Pipeline().RunAsync("gps-b", false, CancellationToken.None);
 
+        // Assert
         _extractor.Calls.Select(c => c.Id).Should().Equal("gps-b");
     }
 
     [Fact]
-    public async Task One_failing_component_does_not_stop_the_others()
+    public async Task RunAsync_OneComponentFails_ContinuesWithTheOthers()
     {
+        // Arrange
         AddComponent("gps-a", "a");
         AddComponent("gps-b", "b");
         _extractor.FailFor.Add("gps-a");
 
+        // Act
         var summary = await Pipeline().RunAsync(null, false, CancellationToken.None);
 
+        // Assert
         summary.Written.Should().Be(1);
         summary.Problems.Should().ContainSingle(p => p.Contains("gps-a"));
         Catalog("gps-b")["pinout"].Should().NotBeNull();
@@ -156,8 +179,9 @@ public class PinoutPipelineTests : IDisposable
     }
 
     [Fact]
-    public async Task Pdf_pages_come_from_the_vision_cache_only()
+    public async Task RunAsync_PdfDatasheet_TakesPagesFromVisionCacheOnly()
     {
+        // Arrange
         var folder = Path.Combine(_layout.DatasheetsDir, "fc-a");
         Directory.CreateDirectory(folder);
         var pdf = Path.Combine(folder, "sheet.pdf");
@@ -167,23 +191,28 @@ public class PinoutPipelineTests : IDisposable
         Directory.CreateDirectory(_layout.CatalogDir);
         File.WriteAllText(CatalogFile("fc-a"), """{ "id": "fc-a", "name": "FC", "type": "FlightController" }""");
 
+        // Act
         await Pipeline().RunAsync(null, false, CancellationToken.None);
 
+        // Assert
         var text = _extractor.Calls.Should().ContainSingle().Subject.Text;
         text.Should().Contain("CACHED PINOUT PAGE").And.Contain("page 2").And.NotContain("page 1");
     }
 
     [Fact]
-    public async Task Pdf_without_any_cached_transcription_asks_for_an_ingest_first()
+    public async Task RunAsync_PdfWithoutCachedTranscription_ReportsProblemAskingForIngestFirst()
     {
+        // Arrange
         var folder = Path.Combine(_layout.DatasheetsDir, "fc-a");
         Directory.CreateDirectory(folder);
         File.WriteAllBytes(Path.Combine(folder, "sheet.pdf"), DocumentLoaderTests.BuildPdf("Alpha"));
         Directory.CreateDirectory(_layout.CatalogDir);
         File.WriteAllText(CatalogFile("fc-a"), """{ "id": "fc-a", "name": "FC", "type": "FlightController" }""");
 
+        // Act
         var summary = await Pipeline().RunAsync(null, false, CancellationToken.None);
 
+        // Assert
         summary.Problems.Should().ContainSingle(p => p.Contains("fc-a") && p.Contains("--vision-all"));
         _extractor.Calls.Should().BeEmpty();
     }

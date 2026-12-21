@@ -1,7 +1,5 @@
 ﻿using System.Text.Json;
 using FluentAssertions;
-using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Domain.Catalog;
 
 namespace WingBuildHandbook.Tests.Catalog;
@@ -22,10 +20,15 @@ public class PinoutModelTests
         """;
 
     [Fact]
-    public void Pinout_is_read_from_catalog_json()
+    public void Deserialize_JsonWithPinout_ReadsPinoutFromCatalogJson()
     {
-        var component = CatalogJson.Deserialize(WithPinout);
+        // Arrange
+        var json = WithPinout;
 
+        // Act
+        var component = CatalogJson.Deserialize(json);
+
+        // Assert
         component.Pinout.Should().NotBeNull();
         component.Pinout!.Verified.Should().BeTrue();
         component.Pinout.Pads.Should().HaveCount(2);
@@ -35,43 +38,72 @@ public class PinoutModelTests
     }
 
     [Fact]
-    public void Missing_pinout_is_null_not_empty() =>
-        CatalogJson.Deserialize("""{ "id": "x", "name": "X", "type": "Gps" }""").Pinout.Should().BeNull();
+    public void Deserialize_JsonWithoutPinout_ReturnsNullPinoutNotEmpty()
+    {
+        // Arrange
+        var json = """{ "id": "x", "name": "X", "type": "Gps" }""";
+
+        // Act
+        var component = CatalogJson.Deserialize(json);
+
+        // Assert
+        component.Pinout.Should().BeNull();
+    }
 
     [Fact]
-    public void Omitted_group_note_and_voltage_default_to_empty_and_null()
+    public void Deserialize_PadWithOmittedGroupNoteAndVoltage_DefaultsToEmptyAndNull()
     {
-        var component = CatalogJson.Deserialize("""
+        // Arrange
+        var json = """
             { "id": "x", "name": "X", "type": "Gps", "pinout": { "verified": false, "pads": [ { "label": "G", "function": "Ground" } ] } }
-            """);
+            """;
 
+        // Act
+        var component = CatalogJson.Deserialize(json);
+
+        // Assert
         component.Pinout!.Pads.Single().Should().Be(new PinoutPad("G", PinFunction.Ground, "", null, ""));
     }
 
     [Fact]
-    public void Pinout_survives_a_serialize_deserialize_round_trip()
+    public void Serialize_ComponentWithPinout_SurvivesRoundTrip()
     {
+        // Arrange
         var original = CatalogJson.Deserialize(WithPinout);
 
+        // Act
         var copy = CatalogJson.Deserialize(CatalogJson.Serialize(original));
 
+        // Assert
         copy.Pinout!.Verified.Should().BeTrue();
         copy.Pinout.Pads.Should().Equal(original.Pinout!.Pads);
     }
 
     [Fact]
-    public void Pin_functions_are_written_as_names()
+    public void Serialize_ComponentWithPinout_WritesPinFunctionsAsNames()
     {
-        CatalogJson.Serialize(CatalogJson.Deserialize(WithPinout)).Should().Contain("\"function\": \"UartTx\"");
+        // Arrange
+        var component = CatalogJson.Deserialize(WithPinout);
+
+        // Act
+        var json = CatalogJson.Serialize(component);
+
+        // Assert
+        json.Should().Contain("\"function\": \"UartTx\"");
     }
 
     [Fact]
-    public void Unknown_pin_function_is_rejected()
+    public void Deserialize_UnknownPinFunction_ThrowsJsonException()
     {
-        var act = () => CatalogJson.Deserialize("""
+        // Arrange
+        var json = """
             { "id": "x", "name": "X", "type": "Gps", "pinout": { "verified": false, "pads": [ { "label": "A", "function": "Laser" } ] } }
-            """);
+            """;
 
+        // Act
+        var act = () => CatalogJson.Deserialize(json);
+
+        // Assert
         act.Should().Throw<JsonException>();
     }
 }

@@ -29,7 +29,7 @@ public static class ComponentSchema
     public static Dictionary<string, JsonElement> AsDictionary() => AsDictionary(Json);
 
     public static Dictionary<string, JsonElement> AsDictionary(string schemaJson) =>
-        JsonDocument.Parse(schemaJson).RootElement.EnumerateObject()
+        JsonElement.Parse(schemaJson).EnumerateObject()
             .ToDictionary(p => p.Name, p => p.Value.Clone());
 
     private static JsonObject Build()

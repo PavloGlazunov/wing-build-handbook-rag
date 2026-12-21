@@ -1,6 +1,5 @@
 ﻿using FluentAssertions;
 using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Domain.Catalog;
 
 namespace WingBuildHandbook.Tests.Catalog;
@@ -12,47 +11,127 @@ public class ComponentQueryTests
     private static IEnumerable<string> Ids(ComponentQuery q) => Store.Find(q).Select(c => c.Id);
 
     [Fact]
-    public void Find_by_type_only() =>
-        Ids(new ComponentQuery(ComponentType.Gps)).Should().Equal("matek-m10q-5883");
-
-    [Fact]
-    public void Find_name_contains_is_case_insensitive() =>
-        Ids(new ComponentQuery(ComponentType.FlightController, NameContains: "f405")).Should().Equal("matek-f405-wte");
-
-    [Fact]
-    public void Find_name_contains_also_matches_id() =>
-        Ids(new ComponentQuery(ComponentType.Receiver, NameContains: "elrs-900")).Should().Equal("betafpv-elrs-900-rx");
-
-    [Fact]
-    public void Find_cells_within_range_and_null_bounds_pass()
+    public void Find_TypeOnly_ReturnsComponentsOfThatType()
     {
-        Ids(new ComponentQuery(ComponentType.Vtx, Cells: 4)).Should().Equal("walksnail-avatar-vtx");
-        Ids(new ComponentQuery(ComponentType.Vtx, Cells: 8)).Should().BeEmpty();
-        Ids(new ComponentQuery(ComponentType.Gps, Cells: 4)).Should().Equal("matek-m10q-5883"); // no bounds → passes
+        // Arrange
+        var query = new ComponentQuery(ComponentType.Gps);
+
+        // Act
+        var ids = Ids(query);
+
+        // Assert
+        ids.Should().Equal("matek-m10q-5883");
     }
 
     [Fact]
-    public void Find_protocol_matches_any_listed_protocol_case_insensitively()
+    public void Find_LowercaseNameContains_MatchesCaseInsensitively()
     {
-        Ids(new ComponentQuery(ComponentType.FlightController, Protocol: "crsf")).Should().Equal("matek-f405-wte");
-        Ids(new ComponentQuery(ComponentType.FlightController, Protocol: "Ghost")).Should().BeEmpty();
+        // Arrange
+        var query = new ComponentQuery(ComponentType.FlightController, NameContains: "f405");
+
+        // Act
+        var ids = Ids(query);
+
+        // Assert
+        ids.Should().Equal("matek-f405-wte");
     }
 
     [Fact]
-    public void Find_filters_by_video_system_frequency_and_weight()
+    public void Find_NameContainsMatchingIdOnly_MatchesComponentId()
     {
-        Ids(new ComponentQuery(ComponentType.Vtx, VideoSystem: VideoSystem.DigitalHd)).Should().Equal("walksnail-avatar-vtx");
-        Ids(new ComponentQuery(ComponentType.Vtx, VideoSystem: VideoSystem.Analog)).Should().BeEmpty();
-        Ids(new ComponentQuery(ComponentType.Receiver, FrequencyBand: FrequencyBand.Band900MHz)).Should().Equal("betafpv-elrs-900-rx");
-        Ids(new ComponentQuery(ComponentType.Vtx, MaxWeightGrams: 20)).Should().BeEmpty();
-        Ids(new ComponentQuery(ComponentType.Vtx, MaxWeightGrams: 40)).Should().Equal("walksnail-avatar-vtx");
+        // Arrange
+        var query = new ComponentQuery(ComponentType.Receiver, NameContains: "elrs-900");
+
+        // Act
+        var ids = Ids(query);
+
+        // Assert
+        ids.Should().Equal("betafpv-elrs-900-rx");
     }
 
     [Fact]
-    public void Find_combines_filters_with_and() =>
-        Ids(new ComponentQuery(ComponentType.Receiver, NameContains: "betafpv", FrequencyBand: FrequencyBand.Band2_4GHz)).Should().BeEmpty();
+    public void Find_CellsWithinRangeAndNullBounds_PassesFilter()
+    {
+        // Arrange
+        var withinRange = new ComponentQuery(ComponentType.Vtx, Cells: 4);
+        var outOfRange = new ComponentQuery(ComponentType.Vtx, Cells: 8);
+        var noBounds = new ComponentQuery(ComponentType.Gps, Cells: 4);
+
+        // Act
+        var withinRangeIds = Ids(withinRange);
+        var outOfRangeIds = Ids(outOfRange);
+        var noBoundsIds = Ids(noBounds);
+
+        // Assert
+        withinRangeIds.Should().Equal("walksnail-avatar-vtx");
+        outOfRangeIds.Should().BeEmpty();
+        noBoundsIds.Should().Equal("matek-m10q-5883"); // no bounds → passes
+    }
 
     [Fact]
-    public void Find_results_are_sorted_by_name() =>
-        Store.Find(new ComponentQuery(ComponentType.Gps)).Should().BeInAscendingOrder(c => c.Name);
+    public void Find_Protocol_MatchesAnyListedProtocolCaseInsensitively()
+    {
+        // Arrange
+        var listedProtocol = new ComponentQuery(ComponentType.FlightController, Protocol: "crsf");
+        var unlistedProtocol = new ComponentQuery(ComponentType.FlightController, Protocol: "Ghost");
+
+        // Act
+        var listedIds = Ids(listedProtocol);
+        var unlistedIds = Ids(unlistedProtocol);
+
+        // Assert
+        listedIds.Should().Equal("matek-f405-wte");
+        unlistedIds.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Find_VideoSystemFrequencyAndWeightFilters_ReturnsMatchingComponents()
+    {
+        // Arrange
+        var digital = new ComponentQuery(ComponentType.Vtx, VideoSystem: VideoSystem.DigitalHd);
+        var analog = new ComponentQuery(ComponentType.Vtx, VideoSystem: VideoSystem.Analog);
+        var band900 = new ComponentQuery(ComponentType.Receiver, FrequencyBand: FrequencyBand.Band900MHz);
+        var maxWeight20 = new ComponentQuery(ComponentType.Vtx, MaxWeightGrams: 20);
+        var maxWeight40 = new ComponentQuery(ComponentType.Vtx, MaxWeightGrams: 40);
+
+        // Act
+        var digitalIds = Ids(digital);
+        var analogIds = Ids(analog);
+        var band900Ids = Ids(band900);
+        var maxWeight20Ids = Ids(maxWeight20);
+        var maxWeight40Ids = Ids(maxWeight40);
+
+        // Assert
+        digitalIds.Should().Equal("walksnail-avatar-vtx");
+        analogIds.Should().BeEmpty();
+        band900Ids.Should().Equal("betafpv-elrs-900-rx");
+        maxWeight20Ids.Should().BeEmpty();
+        maxWeight40Ids.Should().Equal("walksnail-avatar-vtx");
+    }
+
+    [Fact]
+    public void Find_MultipleFilters_CombinesThemWithAnd()
+    {
+        // Arrange
+        var query = new ComponentQuery(ComponentType.Receiver, NameContains: "betafpv", FrequencyBand: FrequencyBand.Band2_4GHz);
+
+        // Act
+        var ids = Ids(query);
+
+        // Assert
+        ids.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Find_AnyQuery_ReturnsResultsSortedByName()
+    {
+        // Arrange
+        var query = new ComponentQuery(ComponentType.Gps);
+
+        // Act
+        var components = Store.Find(query);
+
+        // Assert
+        components.Should().BeInAscendingOrder(c => c.Name);
+    }
 }

@@ -19,7 +19,7 @@ public sealed record RetrievalCase(
     public static IReadOnlyList<RetrievalCase> ParseJsonl(string jsonl) =>
         jsonl.Split('\n')
             .Select(l => l.Trim())
-            .Where(l => l.Length > 0 && !l.StartsWith("//"))
+            .Where(l => l.Length > 0 && !l.StartsWith("//", StringComparison.Ordinal))
             .Select(l => JsonSerializer.Deserialize<RetrievalCase>(l, Options) ?? throw new JsonException("null retrieval case"))
             .ToList();
 }

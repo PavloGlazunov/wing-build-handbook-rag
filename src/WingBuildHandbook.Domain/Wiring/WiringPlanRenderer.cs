@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Globalization;
+using System.Text;
 
 namespace WingBuildHandbook.Domain.Wiring;
 
@@ -20,18 +21,18 @@ public static class WiringPlanRenderer
         {
             text.Append("| Device | Device pin | Target | Signal | Note |\n|---|---|---|---|---|\n");
             foreach (var c in plan.Connections)
-                text.Append($"| {Cell(c.Device)} | {Cell(c.DevicePin)} | {Cell(c.Target)} | {Cell(c.Signal)} | {Cell(c.Note)} |\n");
+                text.Append(CultureInfo.InvariantCulture, $"| {Cell(c.Device)} | {Cell(c.DevicePin)} | {Cell(c.Target)} | {Cell(c.Signal)} | {Cell(c.Note)} |\n");
         }
 
         if (plan.Unassigned.Count > 0)
         {
             text.Append("\n**Not wired**\n");
-            foreach (var u in plan.Unassigned) text.Append($"- {u.Device}: {u.Reason}\n");
+            foreach (var u in plan.Unassigned) text.Append(CultureInfo.InvariantCulture, $"- {u.Device}: {u.Reason}\n");
         }
         if (plan.Warnings.Count > 0)
         {
             text.Append("\n**Warnings**\n");
-            foreach (var w in plan.Warnings) text.Append($"- {w}\n");
+            foreach (var w in plan.Warnings) text.Append(CultureInfo.InvariantCulture, $"- {w}\n");
         }
         return text.ToString();
     }
@@ -44,18 +45,18 @@ public static class WiringPlanRenderer
         var unwired = plan.Unassigned.Select(u => u.Device).Where(d => !devices.Contains(d)).Distinct().ToList();
 
         var text = new StringBuilder("flowchart LR\n");
-        text.Append($"  fc[\"{Label(plan.FlightController ?? "Flight controller")}\"]\n");
-        if (plan.Connections.Any(c => c.Target == BatteryTarget)) text.Append($"  battery[\"{BatteryTarget}\"]\n");
+        text.Append(CultureInfo.InvariantCulture, $"  fc[\"{Label(plan.FlightController ?? "Flight controller")}\"]\n");
+        if (plan.Connections.Any(c => c.Target == BatteryTarget)) text.Append(CultureInfo.InvariantCulture, $"  battery[\"{BatteryTarget}\"]\n");
         foreach (var (device, i) in devices.Select((d, i) => (d, i)))
-            text.Append($"  d{i}[\"{Label(device)}\"]\n");
+            text.Append(CultureInfo.InvariantCulture, $"  d{i}[\"{Label(device)}\"]\n");
         foreach (var (device, i) in unwired.Select((d, i) => (d, i + devices.Count)))
-            text.Append($"  d{i}[\"{Label(device)}<br/>not wired\"]:::unwired\n");
+            text.Append(CultureInfo.InvariantCulture, $"  d{i}[\"{Label(device)}<br/>not wired\"]:::unwired\n");
 
         foreach (var c in drawn)
         {
             var node = $"d{devices.IndexOf(c.Device)}";
             var target = c.Target == BatteryTarget ? "battery" : "fc";
-            text.Append($"  {node} -- \"{Label($"{c.DevicePin} → {c.Target} ({c.Signal})")}\" --> {target}\n");
+            text.Append(CultureInfo.InvariantCulture, $"  {node} -- \"{Label($"{c.DevicePin} → {c.Target} ({c.Signal})")}\" --> {target}\n");
         }
         text.Append("  classDef unwired stroke-dasharray:4 4\n");
         return text.ToString();

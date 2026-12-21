@@ -1,6 +1,4 @@
-﻿using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Extraction;
-using WingBuildHandbook.Domain.Catalog;
+﻿using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Domain.Compatibility;
 
 namespace WingBuildHandbook.Tests.Compatibility;

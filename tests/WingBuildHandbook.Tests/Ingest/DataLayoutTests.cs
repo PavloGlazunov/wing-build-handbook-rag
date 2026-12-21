@@ -10,8 +10,9 @@ public class DataLayoutTests : IDisposable
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
     [Fact]
-    public void EnumerateDocuments_assigns_component_id_from_folder()
+    public void EnumerateDocuments_DatasheetAndGuideFolders_AssignsComponentIdFromFolder()
     {
+        // Arrange
         var sheetDir = Path.Combine(_root, "datasheets", "Matek F405 WTE");
         Directory.CreateDirectory(sheetDir);
         File.WriteAllText(Path.Combine(sheetDir, "a.md"), "fc");
@@ -20,8 +21,10 @@ public class DataLayoutTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, "guides"));
         File.WriteAllText(Path.Combine(_root, "guides", "g.md"), "guide");
 
+        // Act
         var items = new DataLayout(_root).EnumerateDocuments().ToList();
 
+        // Assert
         items.Should().HaveCount(3);
         items.Where(i => i.DocType == DocType.Datasheet).Should().HaveCount(2)
             .And.AllSatisfy(i => i.ComponentId.Should().Be("matek-f405-wte"));
@@ -31,17 +34,30 @@ public class DataLayoutTests : IDisposable
     }
 
     [Fact]
-    public void Paths_are_under_root()
+    public void CatalogDirAndCacheDir_RootFolder_AreUnderRoot()
     {
+        // Arrange
         var layout = new DataLayout(_root);
 
-        layout.CatalogDir.Should().Be(Path.Combine(_root, "catalog"));
-        layout.CacheDir.Should().Be(Path.Combine(_root, ".cache"));
+        // Act
+        var catalogDir = layout.CatalogDir;
+        var cacheDir = layout.CacheDir;
+
+        // Assert
+        catalogDir.Should().Be(Path.Combine(_root, "catalog"));
+        cacheDir.Should().Be(Path.Combine(_root, ".cache"));
     }
 
     [Fact]
-    public void Missing_folders_yield_nothing()
+    public void EnumerateDocuments_MissingFolders_YieldsNothing()
     {
-        new DataLayout(_root).EnumerateDocuments().Should().BeEmpty();
+        // Arrange
+        var layout = new DataLayout(_root);
+
+        // Act
+        var items = layout.EnumerateDocuments();
+
+        // Assert
+        items.Should().BeEmpty();
     }
 }

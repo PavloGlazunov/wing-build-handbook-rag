@@ -29,7 +29,7 @@ public static class RetrievalEvaluator
         int k,
         CancellationToken ct)
     {
-        var results = new List<RetrievalResult>();
+        List<RetrievalResult> results = [];
         foreach (var retrievalCase in cases)
         {
             var ranked = await search(retrievalCase, ct);

@@ -31,11 +31,11 @@ public static partial class WiringPlanner
 
     public static WiringPlan Plan(IReadOnlyList<PartQty> parts)
     {
-        var connections = new List<WireConnection>();
-        var warnings = new List<string>();
-        var unassigned = new List<UnassignedPeripheral>();
+        List<WireConnection> connections = [];
+        List<string> warnings = [];
+        List<UnassignedPeripheral> unassigned = [];
 
-        var fc = parts.FirstOrDefault(p => p.Component.Type == ComponentType.FlightController)?.Component;
+        var fc = parts.FirstOfType(ComponentType.FlightController);
         if (fc is null)
         {
             warnings.Add("No flight controller in the parts list: there is nothing to wire the parts to");
@@ -51,7 +51,36 @@ public static partial class WiringPlanner
             return new WiringPlan(connections, warnings, unassigned, fc.Name);
         }
 
-        var ci = CultureInfo.InvariantCulture;
+        warnings.AddRange(PinoutWarnings(fc, devices));
+
+        var pairs = UartPairs(fcPads);
+        var uartDevices = devices.Where(d => d.Component.NeedsUart).ToList();
+        if (uartDevices.Count > pairs.Count)
+            warnings.Add($"{uartDevices.Count} UART peripherals but the {fc.Name} pinout lists only {pairs.Count} UART pad pairs");
+        var pairByDevice = AssignUartPairs(fc, uartDevices, pairs, unassigned);
+
+        var power = new PowerWiring(fc, fcPads);
+        var fcSda = fcPads.FirstOrDefault(p => p.Function == PinFunction.I2cSda);
+        var fcScl = fcPads.FirstOrDefault(p => p.Function == PinFunction.I2cScl);
+        foreach (var device in devices)
+        {
+            if (pairByDevice.TryGetValue(device, out var pair)) AddUart(device, pair, connections, warnings);
+            AddI2c(device, fcSda, fcScl, fc.Name, connections, warnings);
+            power.Add(device, connections, warnings, unassigned);
+        }
+        power.WarnAboutSharedPads(warnings);
+
+        var outOfScope = parts.Any(p => p.Component.Type is ComponentType.Servo or ComponentType.Motor or ComponentType.Esc or ComponentType.Camera
+                                        || p.Component is { Type: ComponentType.Vtx, VideoSystem: not VideoSystem.None });
+        if (outOfScope)
+            warnings.Add("Servo, ESC-signal and video wiring (servo outputs, ESC signal, VID and camera pads) is not planned; see the flight controller's datasheet");
+
+        return new WiringPlan(connections, warnings, unassigned, fc.Name);
+    }
+
+    private static List<string> PinoutWarnings(Component fc, List<Device> devices)
+    {
+        List<string> warnings = [];
         var unverified = devices.Select(d => d.Component).Prepend(fc)
             .Where(c => c.Pinout is { Verified: false }).Select(c => c.Name).Distinct().ToList();
         if (unverified.Count > 0)
@@ -60,13 +89,12 @@ public static partial class WiringPlanner
             .Select(d => d.Component.Name).Distinct().ToList();
         if (missing.Count > 0)
             warnings.Add($"No pinout in the catalog for: {string.Join(", ", missing)}. Their pad names are assumed; check them in the datasheet");
+        return warnings;
+    }
 
-        var pairs = UartPairs(fcPads);
-        var uartDevices = devices.Where(d => d.Component.NeedsUart).ToList();
-        if (uartDevices.Count > pairs.Count)
-            warnings.Add($"{uartDevices.Count} UART peripherals but the {fc.Name} pinout lists only {pairs.Count} UART pad pairs");
-
-        var pairByDevice = new Dictionary<Device, UartPair>();
+    private static Dictionary<Device, UartPair> AssignUartPairs(Component fc, List<Device> uartDevices, List<UartPair> pairs, List<UnassignedPeripheral> unassigned)
+    {
+        Dictionary<Device, UartPair> pairByDevice = [];
         var freePairs = pairs.ToList();
         var wantedTypes = uartDevices.Select(d => d.Component.Type.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var device in uartDevices)
@@ -83,72 +111,70 @@ public static partial class WiringPlanner
             freePairs.Remove(pair);
             pairByDevice[device] = pair;
         }
+        return pairByDevice;
+    }
 
-        var fcPowerPads = fcPads.Where(p => p is { Function: PinFunction.Power, VoltageV: not null }).ToList();
-        var fcGround = fcPads.FirstOrDefault(p => p.Function == PinFunction.Ground);
-        var padCursor = new Dictionary<double, int>();
-        var deviceCount = new Dictionary<double, (int Devices, int Pads)>();
-        var groundMissingWarned = false;
-        var fcSda = fcPads.FirstOrDefault(p => p.Function == PinFunction.I2cSda);
-        var fcScl = fcPads.FirstOrDefault(p => p.Function == PinFunction.I2cScl);
+    /// <summary>Power and ground of the BEC-powered parts: each takes a flight controller pad of its voltage, the devices of one voltage taking turns.</summary>
+    private sealed class PowerWiring(Component fc, IReadOnlyList<PinoutPad> fcPads)
+    {
+        private readonly List<PinoutPad> _powerPads = fcPads.Where(p => p is { Function: PinFunction.Power, VoltageV: not null }).ToList();
+        private readonly PinoutPad? _ground = fcPads.FirstOrDefault(p => p.Function == PinFunction.Ground);
+        private readonly Dictionary<double, (int Devices, int Pads)> _rails = [];
+        private bool _groundMissingWarned;
 
-        foreach (var device in devices)
+        public void Add(Device device, List<WireConnection> connections, List<string> warnings, List<UnassignedPeripheral> unassigned)
         {
-            if (pairByDevice.TryGetValue(device, out var pair)) AddUart(device, pair, connections, warnings);
-            AddI2c(device, fcSda, fcScl, fc.Name, connections, warnings);
-
             var component = device.Component;
             if (component.PowerInput == PowerInput.BatteryDirect)
             {
                 AddBatteryPower(device, connections, warnings);
+                return;
             }
-            else if (BecVoltage(component.PowerInput) is { } volts)
+            if (component.PowerInput.BecVolts() is not { } volts) return;
+
+            var pads = _powerPads.Where(p => Math.Abs(p.VoltageV!.Value - volts) < VoltageTolerance).ToList();
+            if (pads.Count == 0)
             {
-                var pads = fcPowerPads.Where(p => Math.Abs(p.VoltageV!.Value - volts) < VoltageTolerance).ToList();
-                if (pads.Count == 0)
-                {
-                    unassigned.Add(new UnassignedPeripheral(device.Label, $"{fc.Name} has no {volts.ToString("0.#", ci)} V pad"));
-                    continue;
-                }
-
-                var key = Math.Round(volts, 1);
-                var cursor = padCursor.GetValueOrDefault(key);
-                padCursor[key] = cursor + 1;
-                deviceCount[key] = (deviceCount.GetValueOrDefault(key).Devices + 1, pads.Count);
-                var pad = pads[cursor % pads.Count];
-
-                var powerPin = device.Component.Pinout?.Pads.Where(p => p.Function == PinFunction.Power)
-                    .OrderBy(p => p.VoltageV is { } v && Math.Abs(v - volts) < VoltageTolerance ? 0 : p.VoltageV is null ? 1 : 2).FirstOrDefault();
-                connections.Add(new WireConnection(device.Label, powerPin?.Label ?? $"{volts.ToString("0.#", ci)}V (assumed)", pad.Label,
-                    $"{volts.ToString("0.#", ci)} V power"));
-
-                if (fcGround is null)
-                {
-                    if (!groundMissingWarned) warnings.Add($"{fc.Name} pinout lists no ground pad: ground wires are not planned");
-                    groundMissingWarned = true;
-                }
-                else
-                {
-                    var groundPin = device.Component.Pinout?.Pads.FirstOrDefault(p => p.Function == PinFunction.Ground);
-                    connections.Add(new WireConnection(device.Label, groundPin?.Label ?? "GND (assumed)", fcGround.Label, "Ground"));
-                }
+                unassigned.Add(new UnassignedPeripheral(device.Label, $"{fc.Name} has no {volts.ToInvariant("0.#")} V pad"));
+                return;
             }
+
+            // The devices of one voltage take the pads in turn.
+            var key = Math.Round(volts, 1);
+            var served = _rails.GetValueOrDefault(key).Devices;
+            _rails[key] = (served + 1, pads.Count);
+            var pad = pads[served % pads.Count];
+
+            var powerPin = component.Pinout?.Pads.Where(p => p.Function == PinFunction.Power)
+                .OrderBy(p => p.VoltageV is { } v && Math.Abs(v - volts) < VoltageTolerance ? 0 : p.VoltageV is null ? 1 : 2).FirstOrDefault();
+            connections.Add(new WireConnection(device.Label, powerPin?.Label ?? $"{volts.ToInvariant("0.#")}V (assumed)", pad.Label,
+                $"{volts.ToInvariant("0.#")} V power"));
+
+            if (_ground is null)
+            {
+                if (!_groundMissingWarned) warnings.Add($"{fc.Name} pinout lists no ground pad: ground wires are not planned");
+                _groundMissingWarned = true;
+                return;
+            }
+            var groundPin = component.Pinout?.Pads.FirstOrDefault(p => p.Function == PinFunction.Ground);
+            connections.Add(new WireConnection(device.Label, groundPin?.Label ?? "GND (assumed)", _ground.Label, "Ground"));
         }
 
-        foreach (var (voltage, (count, padCount)) in deviceCount.Where(e => e.Value.Devices > e.Value.Pads))
-            warnings.Add($"{count} devices share the {padCount} {voltage.ToString("0.#", ci)} V pad(s) on {fc.Name}; check the rail current with check_compatibility");
-
-        var outOfScope = parts.Any(p => p.Component.Type is ComponentType.Servo or ComponentType.Motor or ComponentType.Esc or ComponentType.Camera
-                                        || p.Component is { Type: ComponentType.Vtx, VideoSystem: not VideoSystem.None });
-        if (outOfScope)
-            warnings.Add("Servo, ESC-signal and video wiring (servo outputs, ESC signal, VID and camera pads) is not planned; see the flight controller's datasheet");
-
-        return new WiringPlan(connections, warnings, unassigned, fc.Name);
+        public void WarnAboutSharedPads(List<string> warnings)
+        {
+            foreach (var (voltage, (count, padCount)) in _rails.Where(e => e.Value.Devices > e.Value.Pads))
+                warnings.Add($"{count} devices share the {padCount} {voltage.ToInvariant("0.#")} V pad(s) on {fc.Name}; check the rail current with check_compatibility");
+        }
     }
 
-    /// <summary>Wired parts, one entry per unit, receiver first and GPS second so they get the lowest UARTs.</summary>
+    /// <summary>
+    /// Wired parts, one entry per unit, receiver first and GPS second so they get the lowest UARTs. A part listed twice counts
+    /// as its total quantity: devices are map keys, so two equal ones would share a UART pair.
+    /// </summary>
     private static List<Device> Devices(IReadOnlyList<PartQty> parts) =>
         parts.Where(p => WiredTypes.Contains(p.Component.Type))
+            .GroupBy(p => p.Component.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new PartQty(g.First().Component, g.Sum(p => p.Qty)))
             .OrderBy(p => p.Component.Type switch { ComponentType.Receiver => 0, ComponentType.Gps => 1, _ => 2 })
             .SelectMany(p => Enumerable.Range(1, p.Qty).Select(i => new Device(p.Qty > 1 ? $"{p.Component.Name} #{i}" : p.Component.Name, p.Component)))
             .ToList();
@@ -203,7 +229,7 @@ public static partial class WiringPlanner
         var component = device.Component;
         var pads = component.Pinout?.Pads;
         var note = component is { CellsMin: { } min, CellsMax: { } max } ? $"accepts {min}–{max}S"
-            : component is { InputVoltageMinV: { } vmin, InputVoltageMaxV: { } vmax } ? $"accepts {vmin:0.#}–{vmax:0.#} V"
+            : component is { InputVoltageMinV: { } vmin, InputVoltageMaxV: { } vmax } ? $"accepts {vmin.ToInvariant("0.#")}–{vmax.ToInvariant("0.#")} V"
             : "check the supply voltage range in the datasheet";
         // A part that feeds a camera lists a 5 V output pad too; the battery must never go there. The input has a range, so no single voltage.
         var inputPad = pads?.Where(p => p.Function == PinFunction.Power && !OutputLabel().IsMatch(p.Label))
@@ -251,15 +277,6 @@ public static partial class WiringPlanner
         !string.IsNullOrWhiteSpace(pad.Group) ? pad.Group.Trim().ToUpperInvariant()
         : Digits().Match(pad.Label) is { Success: true } m ? m.Value
         : pad.Label.ToUpperInvariant();
-
-    private static double? BecVoltage(PowerInput input) => input switch
-    {
-        PowerInput.Bec5V => 5,
-        PowerInput.Bec6V => 6,
-        PowerInput.Bec9V => 9,
-        PowerInput.Bec12V => 12,
-        _ => null,
-    };
 
     /// <summary>
     /// A TX/RX pair is a header UART when its group says so (UART5, USART1, SERIAL2) or was derived from a label number.

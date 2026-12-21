@@ -3,6 +3,7 @@ obj/
 .vs/
 *.user
 .superpowers/
+.claude/skills
 data/.cache/
 data/**/*.pdf
 appsettings.*.local.json

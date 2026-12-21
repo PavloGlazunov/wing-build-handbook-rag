@@ -13,28 +13,54 @@ public class EvalCaseFilterTests
     ];
 
     [Fact]
-    public void Only_the_named_cases_are_kept_in_file_order()
+    public void Filter_NamedIds_KeepsOnlyThoseCasesInFileOrder()
     {
-        EvalCase.Filter(Cases, ["wiring-full", "pinout-gps"]).Select(c => c.Id).Should().Equal("pinout-gps", "wiring-full");
+        // Arrange
+        string[] ids = ["wiring-full", "pinout-gps"];
+
+        // Act
+        var result = EvalCase.Filter(Cases, ids);
+
+        // Assert
+        result.Select(c => c.Id).Should().Equal("pinout-gps", "wiring-full");
     }
 
     [Fact]
-    public void Ids_match_ignoring_case()
+    public void Filter_IdInDifferentCase_MatchesIgnoringCase()
     {
-        EvalCase.Filter(Cases, ["COMPAT-RX"]).Should().ContainSingle().Which.Id.Should().Be("compat-rx");
+        // Arrange
+        string[] ids = ["COMPAT-RX"];
+
+        // Act
+        var result = EvalCase.Filter(Cases, ids);
+
+        // Assert
+        result.Should().ContainSingle().Which.Id.Should().Be("compat-rx");
     }
 
     [Fact]
-    public void No_ids_means_every_case()
+    public void Filter_NoIds_ReturnsEveryCase()
     {
-        EvalCase.Filter(Cases, []).Should().HaveCount(3);
+        // Arrange
+        string[] ids = [];
+
+        // Act
+        var result = EvalCase.Filter(Cases, ids);
+
+        // Assert
+        result.Should().HaveCount(3);
     }
 
     [Fact]
-    public void An_unknown_id_is_an_error_that_lists_the_valid_ones()
+    public void Filter_UnknownId_ThrowsArgumentExceptionListingValidIds()
     {
-        var act = () => EvalCase.Filter(Cases, ["nope"]);
+        // Arrange
+        string[] ids = ["nope"];
 
+        // Act
+        var act = () => EvalCase.Filter(Cases, ids);
+
+        // Assert
         act.Should().Throw<ArgumentException>().WithMessage("*nope*").WithMessage("*pinout-gps*");
     }
 }

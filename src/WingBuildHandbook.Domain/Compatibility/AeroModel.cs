@@ -13,6 +13,9 @@ public static class AeroModel
     public const double AirDensity = 1.225; // kg/m³ at sea level
     public const double Gravity = 9.81;
 
+    /// <summary>Maximum lift coefficient assumed when the catalog states none.</summary>
+    public const double DefaultLiftCoefficient = 1.0;
+
     public static double LiftCoefficient(double massKg, double speedMs, double wingAreaM2, double airDensity = AirDensity)
     {
         Require(massKg, nameof(massKg));

@@ -6,7 +6,7 @@
 /// </summary>
 public sealed class DataLayout(string root)
 {
-    private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase) { ".pdf", ".md", ".txt" };
+    private static readonly HashSet<string> Extensions = [with(StringComparer.OrdinalIgnoreCase), ".pdf", ".md", ".txt"];
 
     public string Root { get; } = root;
     public string DatasheetsDir => Path.Combine(Root, "datasheets");

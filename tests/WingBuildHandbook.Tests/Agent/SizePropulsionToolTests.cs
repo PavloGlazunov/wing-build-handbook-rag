@@ -2,8 +2,6 @@
 using FluentAssertions;
 using WingBuildHandbook.Core.Agent;
 using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Extraction;
-using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Tests.Fakes;
 
 namespace WingBuildHandbook.Tests.Agent;
@@ -64,12 +62,17 @@ public class SizePropulsionToolTests : IDisposable
             """, new JsonDocumentOptions { AllowTrailingCommas = true }).RootElement, CancellationToken.None)).RootElement;
 
     [Fact]
-    public async Task Plain_numbers_size_an_airframe_that_is_not_in_the_catalog()
+    public async Task DispatchAsync_PlainNumbersForAirframeNotInCatalog_SizesIt()
     {
-        var result = await Size(overrides: """
+        // Arrange
+        const string overrides = """
             "auwG":4500,"wingAreaDm2":60,"wingspanMm":1750,"cells":8,"motorCount":2,"missionPreset":"Sport","temperatureC":25,"altitudeM":500
-            """);
+            """;
 
+        // Act
+        var result = await Size(overrides: overrides);
+
+        // Assert
         result.GetProperty("airDensityKgM3").GetDouble().Should().BeApproximately(1.115, 0.001);
         result.GetProperty("stallSpeedKmh").GetDouble().Should().Be(41.3);
         result.GetProperty("missionPreset").GetString().Should().Be("Sport");
@@ -81,10 +84,15 @@ public class SizePropulsionToolTests : IDisposable
     }
 
     [Fact]
-    public async Task Catalog_parts_fill_in_what_the_request_leaves_out()
+    public async Task DispatchAsync_CatalogPartsWithPayloadOnly_FillInWhatRequestLeavesOut()
     {
-        var result = await Size(AllParts, "\"payloadG\":100");
+        // Arrange
+        const string overrides = "\"payloadG\":100";
 
+        // Act
+        var result = await Size(AllParts, overrides);
+
+        // Assert
         result.GetProperty("auwG").GetDouble().Should().Be(500 + 500 + 2 * 70 + 100);
         result.GetProperty("wingAreaDm2").GetDouble().Should().Be(23);
         result.GetProperty("missionPreset").GetString().Should().Be("Trainer");
@@ -98,12 +106,17 @@ public class SizePropulsionToolTests : IDisposable
     }
 
     [Fact]
-    public async Task Numbers_from_the_request_override_the_catalog()
+    public async Task DispatchAsync_RequestNumbersAlongsideCatalogParts_OverrideCatalog()
     {
-        var result = await Size(AllParts, """
+        // Arrange
+        const string overrides = """
             "auwG":2000,"wingAreaDm2":30,"cells":3,"motorCount":1,"missionPreset":"Sport"
-            """);
+            """;
 
+        // Act
+        var result = await Size(AllParts, overrides);
+
+        // Assert
         result.GetProperty("auwG").GetDouble().Should().Be(2000);
         result.GetProperty("wingAreaDm2").GetDouble().Should().Be(30);
         result.GetProperty("missionPreset").GetString().Should().Be("Sport");
@@ -112,48 +125,73 @@ public class SizePropulsionToolTests : IDisposable
     }
 
     [Fact]
-    public async Task Wanted_stall_speed_and_flight_time_reach_the_sizer()
+    public async Task DispatchAsync_WantedStallSpeedAndFlightTime_ReachSizer()
     {
-        var result = await Size(overrides: "\"auwG\":1200,\"targetStallKmh\":36,\"cells\":4,\"flightTimeMin\":30");
+        // Arrange
+        const string overrides = "\"auwG\":1200,\"targetStallKmh\":36,\"cells\":4,\"flightTimeMin\":30";
 
+        // Act
+        var result = await Size(overrides: overrides);
+
+        // Assert
         result.GetProperty("requiredWingAreaDm2").GetDouble().Should().BeApproximately(19.2, 0.05);
         result.GetProperty("batteryCapacityMah").GetDouble().Should().BeGreaterThan(0);
     }
 
     [Fact]
-    public async Task Fifteen_degrees_at_sea_level_is_the_standard_atmosphere()
+    public async Task DispatchAsync_FifteenDegreesAtSeaLevel_UsesStandardAtmosphere()
     {
-        var result = await Size(overrides: "\"auwG\":1000,\"wingAreaDm2\":23");
+        // Arrange
+        const string overrides = "\"auwG\":1000,\"wingAreaDm2\":23";
 
+        // Act
+        var result = await Size(overrides: overrides);
+
+        // Assert
         result.GetProperty("airDensityKgM3").GetDouble().Should().Be(1.225);
         result.GetProperty("assumptions").EnumerateArray().Select(a => a.GetString()).Should().NotContain(a => a!.Contains("Air density"));
     }
 
     [Fact]
-    public async Task An_altitude_without_a_temperature_uses_the_standard_temperature_at_that_altitude()
+    public async Task DispatchAsync_AltitudeWithoutTemperature_UsesStandardTemperatureAtThatAltitude()
     {
+        // Arrange
         // The schema sends 15 for "no temperature"; at 2000 m the standard atmosphere gives 1.007, not 0.961 (15 °C there).
-        var result = await Size(overrides: "\"auwG\":1000,\"wingAreaDm2\":23,\"temperatureC\":15,\"altitudeM\":2000");
+        const string overrides = "\"auwG\":1000,\"wingAreaDm2\":23,\"temperatureC\":15,\"altitudeM\":2000";
 
+        // Act
+        var result = await Size(overrides: overrides);
+
+        // Assert
         result.GetProperty("airDensityKgM3").GetDouble().Should().BeApproximately(1.007, 0.002);
         result.GetProperty("assumptions").EnumerateArray().Select(a => a.GetString()).Should().Contain(a => a!.Contains("standard temperature"));
     }
 
     [Fact]
-    public async Task A_stated_temperature_is_kept_together_with_the_altitude()
+    public async Task DispatchAsync_StatedTemperatureWithAltitude_KeepsBothInDensity()
     {
-        var result = await Size(overrides: "\"auwG\":1000,\"wingAreaDm2\":23,\"temperatureC\":0,\"altitudeM\":300");
+        // Arrange
+        const string overrides = "\"auwG\":1000,\"wingAreaDm2\":23,\"temperatureC\":0,\"altitudeM\":300";
 
+        // Act
+        var result = await Size(overrides: overrides);
+
+        // Assert
         // 300 m: P = 97773 Pa; 0 °C: ρ = 97773 / (287.05 · 273.15) = 1.247, denser than the standard 1.225 and than 1.19 (standard at 300 m)
         result.GetProperty("airDensityKgM3").GetDouble().Should().BeApproximately(1.247, 0.002);
     }
 
     [Fact]
-    public async Task A_battery_with_a_cell_range_is_sized_at_its_minimum_and_says_so()
+    public async Task DispatchAsync_BatteryWithCellRange_SizesAtMinimumAndSaysSo()
     {
-        var guessed = await Size("""[{"id":"bare-wing","qty":1},{"id":"pack-range","qty":1}]""", "\"auwG\":1500");
-        var stated = await Size("""[{"id":"bare-wing","qty":1},{"id":"pack-range","qty":1}]""", "\"auwG\":1500,\"cells\":6");
+        // Arrange
+        const string parts = """[{"id":"bare-wing","qty":1},{"id":"pack-range","qty":1}]""";
 
+        // Act
+        var guessed = await Size(parts, "\"auwG\":1500");
+        var stated = await Size(parts, "\"auwG\":1500,\"cells\":6");
+
+        // Assert
         guessed.GetProperty("assumptions").EnumerateArray().Select(a => a.GetString())
             .Should().Contain(a => a!.Contains("minimum, 4S of 4–6S"));
         guessed.GetProperty("propOptions")[0].GetProperty("motorKv").GetDouble()
@@ -162,37 +200,57 @@ public class SizePropulsionToolTests : IDisposable
     }
 
     [Fact]
-    public async Task A_missing_weight_of_the_airframe_battery_or_motor_is_an_error_unless_auwG_is_given()
+    public async Task DispatchAsync_MissingWeightOfAirframeBatteryOrMotor_ErrorsUnlessAuwGIsGiven()
     {
-        var error = await Size("""[{"id":"bare-wing","qty":1},{"id":"pack","qty":1}]""");
-        var given = await Size("""[{"id":"bare-wing","qty":1},{"id":"pack","qty":1}]""", "\"auwG\":1500");
+        // Arrange
+        const string parts = """[{"id":"bare-wing","qty":1},{"id":"pack","qty":1}]""";
 
+        // Act
+        var error = await Size(parts);
+        var given = await Size(parts, "\"auwG\":1500");
+
+        // Assert
         error.GetProperty("error").GetString().Should().Contain("Bare wing").And.Contain("auwG");
         given.GetProperty("auwG").GetDouble().Should().Be(1500);
     }
 
     [Fact]
-    public async Task A_missing_weight_of_a_small_part_stays_an_assumption()
+    public async Task DispatchAsync_MissingWeightOfSmallPart_StaysAssumption()
     {
-        var result = await Size("""[{"id":"wing","qty":1},{"id":"pack","qty":1},{"id":"fc","qty":1}]""");
+        // Arrange
+        const string parts = """[{"id":"wing","qty":1},{"id":"pack","qty":1},{"id":"fc","qty":1}]""";
 
+        // Act
+        var result = await Size(parts);
+
+        // Assert
         result.GetProperty("auwG").GetDouble().Should().Be(1000);
         result.GetProperty("assumptions").EnumerateArray().Select(a => a.GetString()).Should().Contain(a => a!.Contains("Weight unknown for FC"));
     }
 
     [Fact]
-    public async Task Unknown_all_up_weight_is_a_tool_error()
+    public async Task DispatchAsync_UnknownAllUpWeight_ReturnsToolError()
     {
-        var result = await Size();
+        // Arrange
+        const string parts = "[]";
 
+        // Act
+        var result = await Size(parts);
+
+        // Assert
         result.GetProperty("error").GetString().Should().Contain("size_propulsion").And.Contain("all-up weight");
     }
 
     [Fact]
-    public async Task Unknown_ids_and_parts_without_a_weight_are_reported()
+    public async Task DispatchAsync_UnknownIdsAndPartsWithoutWeight_AreReported()
     {
-        var result = await Call("""[{"id":"wing","qty":1},{"id":"mystery","qty":1},{"id":"nope","qty":1}]""");
+        // Arrange
+        const string parts = """[{"id":"wing","qty":1},{"id":"mystery","qty":1},{"id":"nope","qty":1}]""";
 
+        // Act
+        var result = await Call(parts);
+
+        // Assert
         result.GetProperty("unknownIds").EnumerateArray().Select(e => e.GetString()).Should().Equal("nope");
         result.GetProperty("markdown").GetString().Should().Contain("AUW 500 g");
         result.GetProperty("sizing").GetProperty("auwG").GetDouble().Should().Be(500);
@@ -201,12 +259,17 @@ public class SizePropulsionToolTests : IDisposable
     }
 
     [Fact]
-    public async Task Result_carries_ready_markdown_rounded_figures_and_the_unknown_ids()
+    public async Task DispatchAsync_PlainNumbersRequest_ReturnsReadyMarkdownRoundedFiguresAndUnknownIds()
     {
-        var result = await Call(overrides: """
+        // Arrange
+        const string overrides = """
             "auwG":4500,"wingAreaDm2":60,"wingspanMm":1750,"cells":8,"motorCount":2,"missionPreset":"Sport","temperatureC":25,"altitudeM":500
-            """);
+            """;
 
+        // Act
+        var result = await Call(overrides: overrides);
+
+        // Assert
         var markdown = result.GetProperty("markdown").GetString();
         markdown.Should().Contain("| Stall speed | 41.3 km/h |");
         markdown.Should().Contain("| Propeller | RPM | Motor KV | Power | Current | ESC |");
@@ -217,10 +280,15 @@ public class SizePropulsionToolTests : IDisposable
     }
 
     [Fact]
-    public void Schema_spends_one_nullable_parameter_and_takes_plain_numbers_for_the_rest()
+    public void ToolSchemas_SizePropulsionSchema_SpendsOneNullableParameterAndTakesPlainNumbersForTheRest()
     {
-        var properties = JsonDocument.Parse(ToolSchemas.All.Single(t => t.Name == "size_propulsion").InputSchemaJson).RootElement.GetProperty("properties");
+        // Arrange
+        var schema = JsonDocument.Parse(ToolSchemas.All.Single(t => t.Name == "size_propulsion").InputSchemaJson).RootElement;
 
+        // Act
+        var properties = schema.GetProperty("properties");
+
+        // Assert
         properties.EnumerateObject().Where(p => p.Value.TryGetProperty("anyOf", out _)).Select(p => p.Name).Should().Equal("missionPreset");
         properties.GetProperty("auwG").GetProperty("type").GetString().Should().Be("number");
         properties.GetProperty("cells").GetProperty("type").GetString().Should().Be("integer");

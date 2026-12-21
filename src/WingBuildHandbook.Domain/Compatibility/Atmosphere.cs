@@ -43,9 +43,8 @@ public static class Atmosphere
     public static string? Describe(double density, double? temperatureC, double? altitudeM)
     {
         if (temperatureC is null && altitudeM is null) return null;
-        var ci = System.Globalization.CultureInfo.InvariantCulture;
-        var temperature = temperatureC is { } t ? $"{t.ToString("0.#", ci)} °C" : "standard temperature";
-        return $"Air density {density.ToString("0.000", ci)} kg/m³ for {temperature} at {(altitudeM ?? 0).ToString("0", ci)} m " +
-               $"(sea-level standard is {AeroModel.AirDensity.ToString("0.000", ci)})";
+        var temperature = temperatureC is { } t ? $"{t.ToInvariant("0.#")} °C" : "standard temperature";
+        return $"Air density {density.ToInvariant("0.000")} kg/m³ for {temperature} at {(altitudeM ?? 0).ToInvariant("0")} m " +
+               $"(sea-level standard is {AeroModel.AirDensity.ToInvariant("0.000")})";
     }
 }

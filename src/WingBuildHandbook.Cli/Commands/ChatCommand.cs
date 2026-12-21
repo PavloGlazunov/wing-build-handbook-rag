@@ -1,7 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using WingBuildHandbook.Core.Agent;
-using WingBuildHandbook.Core.Usage;
 using WingBuildHandbook.Infrastructure.Claude;
 
 namespace WingBuildHandbook.Cli.Commands;

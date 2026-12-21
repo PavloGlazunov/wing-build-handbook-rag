@@ -1,5 +1,4 @@
-﻿using System.Globalization;
-using WingBuildHandbook.Domain.Catalog;
+﻿using WingBuildHandbook.Domain.Catalog;
 
 namespace WingBuildHandbook.Domain.Compatibility;
 
@@ -27,9 +26,6 @@ public static class PropulsionSizer
     /// <summary>Lowest pitch speed worth fitting, as a multiple of stall speed.</summary>
     public const double MinPitchSpeedOverStall = 2.5;
     public const double EscMargin = 1.25;
-    public const double UsableCapacityFraction = 0.8;
-    public const double DefaultCl = 1.0;
-    public const double DefaultCellV = 3.7;
     public const int MaxOptions = 4;
 
     private const double MinPitchRatio = 0.4, MaxPitchRatio = 1.0, PreferredPitchRatio = 0.65;
@@ -58,6 +54,50 @@ public static class PropulsionSizer
 
     public static PropulsionSizing Size(PropulsionRequest request)
     {
+        Validate(request);
+
+        List<string> assumptions = [];
+        var auwKg = Units.GramsToKg(request.AuwG);
+
+        var airDensity = Atmosphere.Density(request.TemperatureC, request.AltitudeM);
+        if (Atmosphere.Describe(airDensity, request.TemperatureC, request.AltitudeM) is { } air) assumptions.Add(air);
+
+        var wing = SizeWing(request, auwKg, airDensity, assumptions);
+
+        // Targets: flight speed and static thrust from the mission preset.
+        var preset = request.Preset ?? MissionPresets.Default;
+        if (request.Preset is null) assumptions.Add($"No mission preset given; assuming {MissionPresets.Default}");
+        var k = MissionPresets.Get(preset);
+
+        var requiredThrustG = k.ThrustToWeight * request.AuwG;
+        var thrustPerMotorG = requiredThrustG / request.MotorCount;
+        assumptions.Add($"{preset} preset: static thrust {k.ThrustToWeight.ToInvariant("0.##")} × all-up weight" +
+                        (request.MotorCount > 1 ? $", shared by {request.MotorCount} motors" : ""));
+
+        var speeds = SizeSpeeds(request, wing.StallKmh, k, preset, assumptions);
+        var packVoltage = PackVoltage(request, assumptions);
+        var options = SuggestPropellers(request, thrustPerMotorG, speeds.PitchKmh, airDensity, packVoltage, assumptions);
+        var (averageCurrentA, capacityMah) = BatteryCapacity(request, k, preset, auwKg, packVoltage, assumptions);
+        var motorCheck = CheckMotor(request.Motor, request.MotorCount, packVoltage, airDensity, requiredThrustG, speeds.PitchKmh, assumptions);
+
+        assumptions.Add("When the airframe maker recommends a motor and propeller, start from that recommendation");
+
+        var hint = $"Confirm the choice in a propeller calculator or against the motor maker's thrust table: AUW {request.AuwG.ToInvariant("0")} g, " +
+                   $"{thrustPerMotorG.ToInvariant("0")} g static thrust per motor" +
+                   (speeds.PitchKmh is { } p ? $", pitch speed {p.ToInvariant("0")} km/h" : "") +
+                   (request.Cells is { } c ? $", {c}S" : "");
+
+        return new PropulsionSizing(request.AuwG, airDensity, request.WingAreaDm2, wing.RequiredAreaDm2, wing.AreaSufficient, wing.WingLoading, wing.AspectRatio, wing.StallKmh,
+            preset, speeds.TargetKmh, speeds.PitchKmh, request.MotorCount, requiredThrustG, thrustPerMotorG, options, averageCurrentA, request.FlightTimeMin, capacityMah,
+            motorCheck, assumptions, hint);
+    }
+
+    private sealed record WingSizing(double? RequiredAreaDm2, double? StallKmh, double? WingLoading, double? AspectRatio, bool? AreaSufficient);
+
+    private sealed record SpeedTargets(double? TargetKmh, double? PitchKmh);
+
+    private static void Validate(PropulsionRequest request)
+    {
         RequirePositive(request.AuwG, nameof(request.AuwG));
         if (request.MotorCount < 1) throw new ArgumentOutOfRangeException(nameof(request.MotorCount), request.MotorCount, "must be at least 1");
         RequirePositiveOrNull(request.WingAreaDm2, nameof(request.WingAreaDm2));
@@ -69,126 +109,103 @@ public static class PropulsionSizer
         RequirePositiveOrNull(request.TargetSpeedKmh, nameof(request.TargetSpeedKmh));
         RequirePositiveOrNull(request.MaxPropDiameterIn, nameof(request.MaxPropDiameterIn));
         RequirePositiveOrNull(request.FlightTimeMin, nameof(request.FlightTimeMin));
+    }
 
-        var ci = CultureInfo.InvariantCulture;
-        var assumptions = new List<string>();
-        var auwKg = request.AuwG / 1000.0;
-
-        var airDensity = Atmosphere.Density(request.TemperatureC, request.AltitudeM);
-        if (Atmosphere.Describe(airDensity, request.TemperatureC, request.AltitudeM) is { } air) assumptions.Add(air);
-
-        // Wing: stall speed from the area, or the area a wanted stall speed needs.
-        var cl = request.Cl ?? DefaultCl;
+    /// <summary>Wing: stall speed from the area, or the area a wanted stall speed needs.</summary>
+    private static WingSizing SizeWing(PropulsionRequest request, double auwKg, double airDensity, List<string> assumptions)
+    {
+        var cl = request.Cl ?? AeroModel.DefaultLiftCoefficient;
         if (request.Cl is null && (request.WingAreaDm2 is not null || request.TargetStallKmh is not null))
-            assumptions.Add($"Lift coefficient unknown; using Cl = {DefaultCl.ToString("0.0", ci)}");
+            assumptions.Add($"Lift coefficient unknown; using Cl = {AeroModel.DefaultLiftCoefficient.ToInvariant("0.0")}");
 
         double? requiredAreaDm2 = request.TargetStallKmh is { } wantedStall
-            ? AeroModel.WingAreaForStallM2(auwKg, wantedStall / 3.6, cl, airDensity) * 100
+            ? Units.M2ToDm2(AeroModel.WingAreaForStallM2(auwKg, Units.KmhToMs(wantedStall), cl, airDensity))
             : null;
-        double? stallKmh = null, wingLoading = null, aspectRatio = null;
-        bool? areaSufficient = null;
+
         if (request.WingAreaDm2 is { } areaDm2)
         {
-            stallKmh = AeroModel.StallSpeedMs(auwKg, areaDm2 / 100.0, cl, airDensity) * 3.6;
-            wingLoading = request.AuwG / areaDm2;
-            if (request.WingspanMm is { } spanMm) aspectRatio = AeroModel.AspectRatio(spanMm / 1000.0, areaDm2 / 100.0);
-            if (requiredAreaDm2 is { } needed) areaSufficient = areaDm2 >= needed;
+            double? aspectRatio = request.WingspanMm is { } spanMm ? AeroModel.AspectRatio(Units.MmToM(spanMm), Units.Dm2ToM2(areaDm2)) : null;
+            bool? areaSufficient = requiredAreaDm2 is { } needed ? areaDm2 >= needed : null;
+            return new WingSizing(requiredAreaDm2, Units.MsToKmh(AeroModel.StallSpeedMs(auwKg, Units.Dm2ToM2(areaDm2), cl, airDensity)),
+                request.AuwG / areaDm2, aspectRatio, areaSufficient);
         }
-        else if (request.TargetStallKmh is { } target)
+        if (request.TargetStallKmh is { } target)
         {
-            stallKmh = target;
-            wingLoading = request.AuwG / requiredAreaDm2!.Value;
-            assumptions.Add($"Wing area not given: sized for the wanted stall speed of {target.ToString("0.#", ci)} km/h");
-        }
-        else
-        {
-            assumptions.Add("Wing area and wanted stall speed both unknown: stall speed not estimated");
+            assumptions.Add($"Wing area not given: sized for the wanted stall speed of {target.ToInvariant("0.#")} km/h");
+            return new WingSizing(requiredAreaDm2, target, request.AuwG / requiredAreaDm2!.Value, null, null);
         }
 
-        // Targets: flight speed and static thrust from the mission preset.
-        var preset = request.Preset ?? MissionPresets.Default;
-        if (request.Preset is null) assumptions.Add($"No mission preset given; assuming {MissionPresets.Default}");
-        var k = MissionPresets.Get(preset);
+        assumptions.Add("Wing area and wanted stall speed both unknown: stall speed not estimated");
+        return new WingSizing(requiredAreaDm2, null, null, null, null);
+    }
 
-        var requiredThrustG = k.ThrustToWeight * request.AuwG;
-        var thrustPerMotorG = requiredThrustG / request.MotorCount;
-        assumptions.Add($"{preset} preset: static thrust {k.ThrustToWeight.ToString("0.##", ci)} × all-up weight" +
-                        (request.MotorCount > 1 ? $", shared by {request.MotorCount} motors" : ""));
-
-        double? targetSpeedKmh = request.TargetSpeedKmh;
-        if (targetSpeedKmh is not null) assumptions.Add($"Flight speed {targetSpeedKmh.Value.ToString("0.#", ci)} km/h taken from the request");
-        else if (stallKmh is { } s)
+    private static SpeedTargets SizeSpeeds(PropulsionRequest request, double? stallKmh, MissionCoefficients k, MissionPreset preset, List<string> assumptions)
+    {
+        double? targetKmh = request.TargetSpeedKmh;
+        if (targetKmh is not null)
         {
-            targetSpeedKmh = s * k.CruiseOverStall;
-            assumptions.Add($"Flight speed = {k.CruiseOverStall.ToString("0.#", ci)} × stall speed ({preset} preset)");
+            assumptions.Add($"Flight speed {targetKmh.Value.ToInvariant("0.#")} km/h taken from the request");
+        }
+        else if (stallKmh is { } stall)
+        {
+            targetKmh = stall * k.CruiseOverStall;
+            assumptions.Add($"Flight speed = {k.CruiseOverStall.ToInvariant("0.#")} × stall speed ({preset} preset)");
         }
 
-        double? pitchSpeedKmh = null;
-        if (targetSpeedKmh is { } speed)
-        {
-            pitchSpeedKmh = Math.Max(PitchSpeedOverFlightSpeed * speed, MinPitchSpeedOverStall * (stallKmh ?? 0));
-            assumptions.Add($"Pitch speed = {PitchSpeedOverFlightSpeed.ToString("0.##", ci)} × flight speed, and at least " +
-                            $"{MinPitchSpeedOverStall.ToString("0.#", ci)} × stall speed");
-        }
-        else
+        if (targetKmh is not { } speed)
         {
             assumptions.Add("No flight speed and no stall speed: pitch speed unknown, so no propeller can be suggested");
+            return new SpeedTargets(null, null);
         }
 
-        // Pack voltage.
-        double? packVoltage = null;
-        if (request.Cells is { } cells)
-        {
-            packVoltage = cells * (request.CellV ?? DefaultCellV);
-            if (request.CellV is null) assumptions.Add($"Nominal cell voltage unknown; using {DefaultCellV.ToString("0.0", ci)} V");
-        }
-        else
+        assumptions.Add($"Pitch speed = {PitchSpeedOverFlightSpeed.ToInvariant("0.##")} × flight speed, and at least " +
+                        $"{MinPitchSpeedOverStall.ToInvariant("0.#")} × stall speed");
+        return new SpeedTargets(speed, Math.Max(PitchSpeedOverFlightSpeed * speed, MinPitchSpeedOverStall * (stallKmh ?? 0)));
+    }
+
+    private static double? PackVoltage(PropulsionRequest request, List<string> assumptions)
+    {
+        if (request.Cells is not { } cells)
         {
             assumptions.Add("Cell count unknown: motor KV, current, ESC rating and battery capacity cannot be estimated");
+            return null;
         }
 
-        var options = pitchSpeedKmh is { } pitchSpeed
-            ? PropOptions(thrustPerMotorG, pitchSpeed / 3.6, request.MaxPropDiameterIn, airDensity, packVoltage)
-            : [];
-        if (pitchSpeedKmh is not null)
-        {
-            assumptions.Add($"Propeller model: thrust coefficient {ThrustCoefficient.ToString("0.00", ci)}, power coefficient " +
-                            $"{PowerCoefficientAtReferencePitch.ToString("0.000", ci)} at pitch/diameter {ReferencePitchRatio.ToString("0.00", ci)} and proportional to it, " +
-                            $"loaded RPM {(LoadedRpmFraction * 100).ToString("0", ci)} % of KV × voltage, motor and ESC efficiency {(DriveEfficiency * 100).ToString("0", ci)} %; " +
-                            "real propellers differ, so the figures are approximate");
-            if (options.Count == 0)
-                assumptions.Add("No standard propeller" + (request.MaxPropDiameterIn is { } cap ? $" up to {cap.ToString("0.#", ci)} in" : "") +
-                                $" gives this thrust and pitch speed with a pitch/diameter between {MinPitchRatio.ToString("0.0", ci)} and {MaxPitchRatio.ToString("0.0", ci)}; " +
-                                "use more motors, a larger propeller or a lower speed");
-            else if (packVoltage is not null)
-                assumptions.Add($"ESC rating = {EscMargin.ToString("0.##", ci)} × full-throttle current, per motor");
-        }
+        if (request.CellV is null) assumptions.Add($"Nominal cell voltage unknown; using {BatteryDefaults.LiPoNominalCellV.ToInvariant("0.0")} V");
+        return cells * (request.CellV ?? BatteryDefaults.LiPoNominalCellV);
+    }
 
-        // Battery capacity for the wanted flight time, at the preset's cruise power.
-        double? averageCurrentA = null, capacityMah = null;
-        if (packVoltage is { } volts)
-        {
-            averageCurrentA = k.WattsPerKg * auwKg / volts;
-            assumptions.Add($"Average current from the {preset} preset's cruise power of {k.WattsPerKg.ToString("0", ci)} W/kg; full-throttle flying draws more");
-            if (request.FlightTimeMin is { } minutes)
-            {
-                capacityMah = averageCurrentA.Value * minutes / 60 / UsableCapacityFraction * 1000;
-                assumptions.Add($"{(UsableCapacityFraction * 100).ToString("0", ci)} % of the battery capacity treated as usable");
-            }
-        }
+    private static List<PropOption> SuggestPropellers(
+        PropulsionRequest request, double thrustPerMotorG, double? pitchSpeedKmh, double airDensity, double? packVoltage, List<string> assumptions)
+    {
+        if (pitchSpeedKmh is not { } pitchSpeed) return [];
 
-        var motorCheck = CheckMotor(request.Motor, request.MotorCount, packVoltage, airDensity, requiredThrustG, pitchSpeedKmh, assumptions);
+        var options = PropOptions(thrustPerMotorG, Units.KmhToMs(pitchSpeed), request.MaxPropDiameterIn, airDensity, packVoltage);
+        assumptions.Add($"Propeller model: thrust coefficient {ThrustCoefficient.ToInvariant("0.00")}, power coefficient " +
+                        $"{PowerCoefficientAtReferencePitch.ToInvariant("0.000")} at pitch/diameter {ReferencePitchRatio.ToInvariant("0.00")} and proportional to it, " +
+                        $"loaded RPM {(LoadedRpmFraction * 100).ToInvariant("0")} % of KV × voltage, motor and ESC efficiency {(DriveEfficiency * 100).ToInvariant("0")} %; " +
+                        "real propellers differ, so the figures are approximate");
+        if (options.Count == 0)
+            assumptions.Add("No standard propeller" + (request.MaxPropDiameterIn is { } cap ? $" up to {cap.ToInvariant("0.#")} in" : "") +
+                            $" gives this thrust and pitch speed with a pitch/diameter between {MinPitchRatio.ToInvariant("0.0")} and {MaxPitchRatio.ToInvariant("0.0")}; " +
+                            "use more motors, a larger propeller or a lower speed");
+        else if (packVoltage is not null)
+            assumptions.Add($"ESC rating = {EscMargin.ToInvariant("0.##")} × full-throttle current, per motor");
+        return options;
+    }
 
-        assumptions.Add("When the airframe maker recommends a motor and propeller, start from that recommendation");
+    /// <summary>Battery capacity for the wanted flight time, at the preset's cruise power.</summary>
+    private static (double? AverageCurrentA, double? CapacityMah) BatteryCapacity(
+        PropulsionRequest request, MissionCoefficients k, MissionPreset preset, double auwKg, double? packVoltage, List<string> assumptions)
+    {
+        if (packVoltage is not { } volts) return (null, null);
 
-        var hint = $"Confirm the choice in a propeller calculator or against the motor maker's thrust table: AUW {request.AuwG.ToString("0", ci)} g, " +
-                   $"{thrustPerMotorG.ToString("0", ci)} g static thrust per motor" +
-                   (pitchSpeedKmh is { } p ? $", pitch speed {p.ToString("0", ci)} km/h" : "") +
-                   (request.Cells is { } c ? $", {c}S" : "");
+        var averageCurrentA = k.WattsPerKg * auwKg / volts;
+        assumptions.Add($"Average current from the {preset} preset's cruise power of {k.WattsPerKg.ToInvariant("0")} W/kg; full-throttle flying draws more");
+        if (request.FlightTimeMin is not { } minutes) return (averageCurrentA, null);
 
-        return new PropulsionSizing(request.AuwG, airDensity, request.WingAreaDm2, requiredAreaDm2, areaSufficient, wingLoading, aspectRatio, stallKmh,
-            preset, targetSpeedKmh, pitchSpeedKmh, request.MotorCount, requiredThrustG, thrustPerMotorG, options, averageCurrentA, request.FlightTimeMin, capacityMah,
-            motorCheck, assumptions, hint);
+        assumptions.Add($"{(BatteryDefaults.UsableFraction * 100).ToInvariant("0")} % of the battery capacity treated as usable");
+        return (averageCurrentA, averageCurrentA * minutes / 60 / BatteryDefaults.UsableFraction * 1000);
     }
 
     /// <summary>
@@ -197,8 +214,8 @@ public static class PropulsionSizer
     /// </summary>
     private static List<PropOption> PropOptions(double thrustPerMotorG, double pitchSpeedMs, double? maxDiameterIn, double airDensity, double? packVoltage)
     {
-        var thrustN = thrustPerMotorG / 1000.0 * AeroModel.Gravity;
-        var options = new List<PropOption>();
+        var thrustN = Units.GramsToKg(thrustPerMotorG) * AeroModel.Gravity;
+        List<PropOption> options = [];
         foreach (var diameterIn in StandardDiametersIn.Where(d => maxDiameterIn is null || d <= maxDiameterIn))
         {
             var rpm = 60 * Math.Sqrt(thrustN / (ThrustCoefficient * airDensity * Math.Pow(diameterIn * MetersPerInch, 4)));
@@ -208,7 +225,7 @@ public static class PropulsionSizer
             var shaftW = ShaftPowerW(rpm, diameterIn, pitchIn, airDensity);
             var electricalW = shaftW / DriveEfficiency;
             double? currentA = packVoltage is { } v ? electricalW / v : null;
-            options.Add(new PropOption(diameterIn, pitchIn, rpm, rpm / 60 * pitchIn * MetersPerInch * 3.6, thrustPerMotorG, shaftW, electricalW,
+            options.Add(new PropOption(diameterIn, pitchIn, rpm, Units.MsToKmh(rpm / 60 * pitchIn * MetersPerInch), thrustPerMotorG, shaftW, electricalW,
                 packVoltage is { } volts ? KvForRpm(rpm, volts) : null, currentA, currentA * EscMargin));
         }
         return options.OrderBy(o => Math.Abs(o.PitchIn / o.DiameterIn - PreferredPitchRatio)).Take(MaxOptions).OrderBy(o => o.DiameterIn).ToList();
@@ -225,22 +242,19 @@ public static class PropulsionSizer
         }
 
         var rpm = LoadedRpmFraction * kv * volts;
-        var thrustG = StaticThrustN(rpm, diameterIn, airDensity) / AeroModel.Gravity * 1000;
+        var thrustG = Units.KgToGrams(StaticThrustN(rpm, diameterIn, airDensity) / AeroModel.Gravity);
         var electricalW = ShaftPowerW(rpm, diameterIn, pitchIn, airDensity) / DriveEfficiency;
         var currentA = electricalW / volts;
-        var pitchSpeedKmh = rpm / 60 * pitchIn * MetersPerInch * 3.6;
+        var pitchSpeedKmh = Units.MsToKmh(rpm / 60 * pitchIn * MetersPerInch);
 
-        var ci = CultureInfo.InvariantCulture;
-        assumptions.Add($"{motor.Name} checked at full throttle with a {diameterIn.ToString("0.#", ci)}x{pitchIn.ToString("0.#", ci)} propeller on {volts.ToString("0.0", ci)} V" +
-                        (motor.MaxThrustG is { } sheet ? $"; its datasheet thrust is {sheet.ToString("0", ci)} g, which may be for another propeller or voltage" : ""));
+        assumptions.Add($"{motor.Name} checked at full throttle with a {diameterIn.ToInvariant("0.#")}x{pitchIn.ToInvariant("0.#")} propeller on {volts.ToInvariant("0.0")} V" +
+                        (motor.MaxThrustG is { } sheet ? $"; its datasheet thrust is {sheet.ToInvariant("0")} g, which may be for another propeller or voltage" : ""));
 
         return new MotorPropCheck(motor.Name, rpm, pitchSpeedKmh, thrustG, electricalW, currentA, motor.MaxThrustG,
-            Verdict(thrustG * motorCount / requiredThrustG),
-            requiredPitchSpeedKmh is { } needed ? Verdict(pitchSpeedKmh / needed) : MotorCheck.Unknown,
+            MotorVerdict.FromRatio(thrustG * motorCount / requiredThrustG),
+            requiredPitchSpeedKmh is { } needed ? MotorVerdict.FromRatio(pitchSpeedKmh / needed) : MotorCheck.Unknown,
             motor.MaxCurrentA is { } limit ? currentA <= limit : null);
     }
-
-    private static MotorCheck Verdict(double ratio) => ratio >= 1.0 ? MotorCheck.Ok : ratio >= 0.8 ? MotorCheck.Marginal : MotorCheck.Insufficient;
 
     private static void RequirePositive(double value, string name)
     {

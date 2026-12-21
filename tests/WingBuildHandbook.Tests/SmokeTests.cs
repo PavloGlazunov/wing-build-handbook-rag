@@ -5,5 +5,15 @@ namespace WingBuildHandbook.Tests;
 public class SmokeTests
 {
     [Fact]
-    public void Solution_builds() => true.Should().BeTrue();
+    public void Smoke_SolutionBuilds_ReturnsTrue()
+    {
+        // Arrange
+        var solutionBuilds = true;
+
+        // Act
+        var result = solutionBuilds;
+
+        // Assert
+        result.Should().BeTrue();
+    }
 }

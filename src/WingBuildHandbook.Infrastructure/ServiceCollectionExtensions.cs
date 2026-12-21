@@ -11,7 +11,6 @@ using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Core.Rerank;
 using WingBuildHandbook.Core.VectorStore;
-using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Embeddings.Ollama;
 using WingBuildHandbook.Embeddings.Vertex;
 using WingBuildHandbook.Infrastructure.Claude;

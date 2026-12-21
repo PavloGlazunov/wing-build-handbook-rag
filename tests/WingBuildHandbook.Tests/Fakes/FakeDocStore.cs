@@ -1,5 +1,4 @@
-﻿using WingBuildHandbook.Core.Ingest;
-using WingBuildHandbook.Core.VectorStore;
+﻿using WingBuildHandbook.Core.VectorStore;
 
 namespace WingBuildHandbook.Tests.Fakes;
 

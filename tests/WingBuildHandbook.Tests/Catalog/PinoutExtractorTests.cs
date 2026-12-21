@@ -1,6 +1,5 @@
 ﻿using System.Text.Json;
 using FluentAssertions;
-using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Domain.Catalog;
 
@@ -16,15 +15,20 @@ public class PinoutExtractorTests
         });
 
     [Fact]
-    public async Task Pads_are_parsed_into_an_unverified_pinout()
+    public async Task ExtractAsync_ValidPadsResponse_ReturnsUnverifiedPinout()
     {
-        var pinout = await Extractor("""
+        // Arrange
+        var extractor = Extractor("""
             { "pads": [
               { "label": "Tx5", "function": "UartTx", "group": "UART5", "voltageV": null, "note": "" },
               { "label": "4V5", "function": "Power", "group": "", "voltageV": 4.5, "note": "also from USB" }
             ] }
-            """).ExtractAsync("matek-f405-wte", "Matek F405-WTE", "page text", CancellationToken.None);
+            """);
 
+        // Act
+        var pinout = await extractor.ExtractAsync("matek-f405-wte", "Matek F405-WTE", "page text", CancellationToken.None);
+
+        // Assert
         pinout.Verified.Should().BeFalse("only a person can verify pads against the datasheet");
         pinout.Pads.Should().Equal(
             new PinoutPad("Tx5", PinFunction.UartTx, "UART5", null, ""),
@@ -32,38 +36,51 @@ public class PinoutExtractorTests
     }
 
     [Fact]
-    public async Task Request_names_the_component_and_carries_the_text_and_a_no_guessing_rule()
+    public async Task ExtractAsync_AnyComponent_RequestNamesComponentAndCarriesTextAndNoGuessingRule()
     {
+        // Arrange
         var calls = new List<(string System, string User)>();
+        var extractor = Extractor("""{ "pads": [] }""", calls);
 
-        await Extractor("""{ "pads": [] }""", calls).ExtractAsync("rush-max-solo", "Rush Max Solo", "HARNESS TEXT", CancellationToken.None);
+        // Act
+        await extractor.ExtractAsync("rush-max-solo", "Rush Max Solo", "HARNESS TEXT", CancellationToken.None);
 
+        // Assert
         calls.Should().ContainSingle();
         calls[0].User.Should().Contain("rush-max-solo").And.Contain("Rush Max Solo").And.Contain("HARNESS TEXT");
         calls[0].System.Should().Contain("Never guess").And.Contain("only the pads of this component");
     }
 
     [Fact]
-    public async Task Pads_without_a_label_and_exact_duplicates_are_dropped()
+    public async Task ExtractAsync_PadsWithoutLabelAndExactDuplicates_DropsThem()
     {
-        var pinout = await Extractor("""
+        // Arrange
+        var extractor = Extractor("""
             { "pads": [
               { "label": "  ", "function": "Other", "group": "", "voltageV": null, "note": "" },
               { "label": "G", "function": "Ground", "group": "", "voltageV": null, "note": "" },
               { "label": "g", "function": "Ground", "group": "", "voltageV": null, "note": "second ground pad" },
               { "label": "G", "function": "Other", "group": "", "voltageV": null, "note": "" }
             ] }
-            """).ExtractAsync("x", "X", "t", CancellationToken.None);
+            """);
 
+        // Act
+        var pinout = await extractor.ExtractAsync("x", "X", "t", CancellationToken.None);
+
+        // Assert
         pinout.Pads.Select(p => (p.Label, p.Function)).Should().Equal(("G", PinFunction.Ground), ("G", PinFunction.Other));
     }
 
     [Fact]
-    public async Task Labels_are_trimmed()
+    public async Task ExtractAsync_LabelWithSurroundingSpaces_TrimsLabel()
     {
-        var pinout = await Extractor("""{ "pads": [ { "label": " TX1 ", "function": "UartTx", "group": "UART1", "voltageV": null, "note": "" } ] }""")
-            .ExtractAsync("x", "X", "t", CancellationToken.None);
+        // Arrange
+        var extractor = Extractor("""{ "pads": [ { "label": " TX1 ", "function": "UartTx", "group": "UART1", "voltageV": null, "note": "" } ] }""");
 
+        // Act
+        var pinout = await extractor.ExtractAsync("x", "X", "t", CancellationToken.None);
+
+        // Assert
         pinout.Pads.Single().Label.Should().Be("TX1");
     }
 
@@ -72,19 +89,28 @@ public class PinoutExtractorTests
     [InlineData("[]")]
     [InlineData("""{ "pads": "none" }""")]
     [InlineData("""{ "pads": [ { "label": "A", "function": "Laser", "group": "", "voltageV": null, "note": "" } ] }""")]
-    public async Task Malformed_responses_are_rejected_with_the_component_id(string response)
+    public async Task ExtractAsync_MalformedResponse_ThrowsInvalidDataExceptionWithComponentId(string response)
     {
-        var act = () => Extractor(response).ExtractAsync("comp-1", "Comp", "t", CancellationToken.None);
+        // Arrange
+        var extractor = Extractor(response);
 
+        // Act
+        var act = () => extractor.ExtractAsync("comp-1", "Comp", "t", CancellationToken.None);
+
+        // Assert
         (await act.Should().ThrowAsync<InvalidDataException>()).WithMessage("*comp-1*");
     }
 
     [Fact]
-    public void Schema_lists_the_pad_properties_and_every_pin_function()
+    public void Json_PinoutSchema_ListsPadPropertiesAndEveryPinFunction()
     {
+        // Arrange
         var schema = JsonDocument.Parse(PinoutSchema.Json).RootElement;
+
+        // Act
         var pad = schema.GetProperty("properties").GetProperty("pads").GetProperty("items");
 
+        // Assert
         pad.GetProperty("properties").EnumerateObject().Select(p => p.Name)
             .Should().BeEquivalentTo("label", "function", "group", "voltageV", "note");
         pad.GetProperty("required").EnumerateArray().Select(e => e.GetString())
@@ -94,18 +120,29 @@ public class PinoutExtractorTests
     }
 
     [Fact]
-    public void Schema_properties_are_a_subset_of_the_pad_model()
+    public void Json_PinoutSchemaProperties_AreSubsetOfPadModel()
     {
+        // Arrange
         var modelProperties = typeof(PinoutPad).GetProperties().Select(p => char.ToLowerInvariant(p.Name[0]) + p.Name[1..]);
+
+        // Act
         var pad = JsonDocument.Parse(PinoutSchema.Json).RootElement.GetProperty("properties").GetProperty("pads").GetProperty("items");
 
+        // Assert
         pad.GetProperty("properties").EnumerateObject().Select(p => p.Name).Should().BeSubsetOf(modelProperties);
     }
 
     [Fact]
-    public void Schema_stays_under_the_api_limit_of_16_union_typed_parameters()
+    public void Json_PinoutSchema_StaysUnderApiLimitOf16UnionTypedParameters()
     {
-        CountAnyOf(JsonDocument.Parse(PinoutSchema.Json).RootElement).Should().BeLessThanOrEqualTo(16);
+        // Arrange
+        var schema = JsonDocument.Parse(PinoutSchema.Json).RootElement;
+
+        // Act
+        var anyOfCount = CountAnyOf(schema);
+
+        // Assert
+        anyOfCount.Should().BeLessThanOrEqualTo(16);
     }
 
     private static int CountAnyOf(JsonElement element) => element.ValueKind switch

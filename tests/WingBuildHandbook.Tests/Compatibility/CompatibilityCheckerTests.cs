@@ -1,6 +1,4 @@
 ﻿using FluentAssertions;
-using WingBuildHandbook.Core.Catalog;
-using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Domain.Catalog;
 using WingBuildHandbook.Domain.Compatibility;
 using static WingBuildHandbook.Tests.Compatibility.TestComponents;
@@ -16,103 +14,253 @@ public class CompatibilityCheckerTests
 
     // power.battery-direct
     [Fact]
-    public void BatteryDirect_fc_within_cells_is_ok() =>
-        Rule(CompatibilityChecker.Check([Fc().X(), Battery(4).X()]), "power.battery-direct").Severity.Should().Be(Severity.Ok);
+    public void Check_FcWithinBatteryCells_ReturnsOkForBatteryDirect()
+    {
+        // Arrange
+        PartQty[] parts = [Fc().X(), Battery(4).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "power.battery-direct").Severity.Should().Be(Severity.Ok);
+    }
 
     [Fact]
-    public void BatteryDirect_fc_outside_cells_fails()
+    public void Check_FcOutsideBatteryCells_ReturnsFailForBatteryDirect()
     {
-        var issue = Rule(CompatibilityChecker.Check([Fc(cellsMin: 3, cellsMax: 4).X(), Battery(6).X()]), "power.battery-direct");
+        // Arrange
+        PartQty[] parts = [Fc(cellsMin: 3, cellsMax: 4).X(), Battery(6).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        var issue = Rule(issues, "power.battery-direct");
         issue.Severity.Should().Be(Severity.Fail);
         issue.ComponentIds.Should().Contain("fc");
         issue.Message.Should().Contain("6S");
     }
 
     [Fact]
-    public void BatteryDirect_without_cells_is_unknown() =>
-        Rule(CompatibilityChecker.Check([Fc(cellsMin: null, cellsMax: null).X(), Battery(4).X()]), "power.battery-direct").Severity.Should().Be(Severity.Unknown);
+    public void Check_FcWithoutCells_ReturnsUnknownForBatteryDirect()
+    {
+        // Arrange
+        PartQty[] parts = [Fc(cellsMin: null, cellsMax: null).X(), Battery(4).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "power.battery-direct").Severity.Should().Be(Severity.Unknown);
+    }
 
     [Fact]
-    public void BatteryDirect_rule_absent_without_battery() =>
-        CompatibilityChecker.Check([Fc().X()]).Should().NotContain(i => i.Rule == "power.battery-direct");
+    public void Check_NoBattery_OmitsBatteryDirectRule()
+    {
+        // Arrange
+        PartQty[] parts = [Fc().X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        issues.Should().NotContain(i => i.Rule == "power.battery-direct");
+    }
 
     // power.bec
     [Fact]
-    public void Bec_servos_sum_within_capacity_is_ok() =>
-        Rule(CompatibilityChecker.Check([Fc(becs: Bec5(2)).X(), Servo().X(2)]), "power.bec").Severity.Should().Be(Severity.Ok);
+    public void Check_ServosWithinBecCapacity_ReturnsOkForBec()
+    {
+        // Arrange
+        PartQty[] parts = [Fc(becs: Bec5(2)).X(), Servo().X(2)];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "power.bec").Severity.Should().Be(Severity.Ok);
+    }
 
     [Fact]
-    public void Bec_servos_over_capacity_fails()
+    public void Check_ServosOverBecCapacity_ReturnsFailForBec()
     {
-        var issue = Rule(CompatibilityChecker.Check([Fc(becs: Bec5(2)).X(), Servo(currentA: 0.6).X(4)]), "power.bec");
+        // Arrange
+        PartQty[] parts = [Fc(becs: Bec5(2)).X(), Servo(currentA: 0.6).X(4)];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        var issue = Rule(issues, "power.bec");
         issue.Severity.Should().Be(Severity.Fail);
         issue.Message.Should().Contain("2.4").And.Contain("2");
     }
 
     [Fact]
-    public void Bec_missing_rail_fails() =>
-        Rule(CompatibilityChecker.Check([Fc(becs: Bec5()).X(), Servo(PowerInput.Bec6V).X()]), "power.bec").Severity.Should().Be(Severity.Fail);
-
-    [Fact]
-    public void Bec_rail_from_esc_counts_too() =>
-        Rule(CompatibilityChecker.Check([Fc().X(), Esc(becs: new BecOutput(6, 5)).X(), Servo(PowerInput.Bec6V).X(2)]), "power.bec").Severity.Should().Be(Severity.Ok);
-
-    [Fact]
-    public void Bec_load_above_largest_single_rail_but_within_sum_is_warn()
+    public void Check_MissingBecRail_ReturnsFailForBec()
     {
-        // FC 5 V / 2 A and ESC 5 V / 3 A are separate rails; a 4.5 A load fits neither alone.
-        var issue = Rule(CompatibilityChecker.Check([Fc(becs: Bec5(2)).X(), Esc(becs: Bec5(3)).X(), Servo(currentA: 1.5).X(3)]), "power.bec");
+        // Arrange
+        PartQty[] parts = [Fc(becs: Bec5()).X(), Servo(PowerInput.Bec6V).X()];
 
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "power.bec").Severity.Should().Be(Severity.Fail);
+    }
+
+    [Fact]
+    public void Check_BecRailFromEsc_CountsTowardBec()
+    {
+        // Arrange
+        PartQty[] parts = [Fc().X(), Esc(becs: new BecOutput(6, 5)).X(), Servo(PowerInput.Bec6V).X(2)];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "power.bec").Severity.Should().Be(Severity.Ok);
+    }
+
+    [Fact]
+    public void Check_LoadAboveLargestSingleRailButWithinSum_ReturnsWarnForBec()
+    {
+        // Arrange
+        // FC 5 V / 2 A and ESC 5 V / 3 A are separate rails; a 4.5 A load fits neither alone.
+        PartQty[] parts = [Fc(becs: Bec5(2)).X(), Esc(becs: Bec5(3)).X(), Servo(currentA: 1.5).X(3)];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        var issue = Rule(issues, "power.bec");
         issue.Severity.Should().Be(Severity.Warn);
         issue.Message.Should().Contain("4.5").And.Contain("3");
     }
 
     [Fact]
-    public void Bec_load_above_sum_of_rails_fails() =>
-        Rule(CompatibilityChecker.Check([Fc(becs: Bec5(2)).X(), Esc(becs: Bec5(3)).X(), Servo(currentA: 2).X(3)]), "power.bec").Severity.Should().Be(Severity.Fail);
-
-    [Fact]
-    public void Bec_unknown_current_is_unknown() =>
-        Rule(CompatibilityChecker.Check([Fc(becs: Bec5()).X(), Servo(currentA: null).X()]), "power.bec").Severity.Should().Be(Severity.Unknown);
-
-    [Fact]
-    public void Bec_fail_does_not_ask_for_missing_fields_of_another_rail()
+    public void Check_LoadAboveSumOfRails_ReturnsFailForBec()
     {
-        var issue = Rule(CompatibilityChecker.Check([Fc(becs: Bec5()).X(), Servo(currentA: null).X(), Servo(PowerInput.Bec6V).X()]), "power.bec");
+        // Arrange
+        PartQty[] parts = [Fc(becs: Bec5(2)).X(), Esc(becs: Bec5(3)).X(), Servo(currentA: 2).X(3)];
 
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "power.bec").Severity.Should().Be(Severity.Fail);
+    }
+
+    [Fact]
+    public void Check_ServoWithUnknownCurrent_ReturnsUnknownForBec()
+    {
+        // Arrange
+        PartQty[] parts = [Fc(becs: Bec5()).X(), Servo(currentA: null).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "power.bec").Severity.Should().Be(Severity.Unknown);
+    }
+
+    [Fact]
+    public void Check_BecFailWithUnknownCurrentOnOtherRail_HasNoMissingFields()
+    {
+        // Arrange
+        PartQty[] parts = [Fc(becs: Bec5()).X(), Servo(currentA: null).X(), Servo(PowerInput.Bec6V).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        var issue = Rule(issues, "power.bec");
         issue.Severity.Should().Be(Severity.Fail);
         issue.MissingFields.Should().BeNull();
     }
 
     // uart.count
     [Fact]
-    public void Uart_peripherals_fit() =>
-        Rule(CompatibilityChecker.Check([Fc(uarts: 6).X(), Gps().X(), Rx().X(), Vtx().X()]), "uart.count").Severity.Should().Be(Severity.Ok);
+    public void Check_PeripheralsFitUarts_ReturnsOkForUartCount()
+    {
+        // Arrange
+        PartQty[] parts = [Fc(uarts: 6).X(), Gps().X(), Rx().X(), Vtx().X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "uart.count").Severity.Should().Be(Severity.Ok);
+    }
 
     [Fact]
-    public void Uart_peripherals_exceed()
+    public void Check_PeripheralsExceedUarts_ReturnsFailForUartCount()
     {
-        var issue = Rule(CompatibilityChecker.Check([Fc(uarts: 2).X(), Gps().X(), Rx().X(), Vtx().X()]), "uart.count");
+        // Arrange
+        PartQty[] parts = [Fc(uarts: 2).X(), Gps().X(), Rx().X(), Vtx().X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        var issue = Rule(issues, "uart.count");
         issue.Severity.Should().Be(Severity.Fail);
         issue.Message.Should().Contain("3").And.Contain("2");
     }
 
     [Fact]
-    public void Uart_count_unknown_is_unknown() =>
-        Rule(CompatibilityChecker.Check([Fc(uarts: null).X(), Gps().X()]), "uart.count").Severity.Should().Be(Severity.Unknown);
+    public void Check_UnknownUartCount_ReturnsUnknownForUartCount()
+    {
+        // Arrange
+        PartQty[] parts = [Fc(uarts: null).X(), Gps().X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "uart.count").Severity.Should().Be(Severity.Unknown);
+    }
 
     // protocol.*
     [Fact]
-    public void Protocol_rx_fc_shared_protocol_ok() =>
-        Rule(CompatibilityChecker.Check([Fc().X(), Rx(["CRSF"]).X()]), "protocol.rx-fc").Severity.Should().Be(Severity.Ok);
+    public void Check_RxAndFcShareProtocol_ReturnsOkForRxFcProtocol()
+    {
+        // Arrange
+        PartQty[] parts = [Fc().X(), Rx(["CRSF"]).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "protocol.rx-fc").Severity.Should().Be(Severity.Ok);
+    }
 
     [Fact]
-    public void Protocol_rx_fc_no_shared_fails() =>
-        Rule(CompatibilityChecker.Check([Fc(protocols: ["SBUS"]).X(), Rx(["CRSF"]).X()]), "protocol.rx-fc").Severity.Should().Be(Severity.Fail);
+    public void Check_RxAndFcShareNoProtocol_ReturnsFailForRxFcProtocol()
+    {
+        // Arrange
+        PartQty[] parts = [Fc(protocols: ["SBUS"]).X(), Rx(["CRSF"]).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "protocol.rx-fc").Severity.Should().Be(Severity.Fail);
+    }
 
     [Fact]
-    public void Protocol_rx_fc_unknown_when_rx_lists_none() =>
-        Rule(CompatibilityChecker.Check([Fc().X(), Rx([]).X()]), "protocol.rx-fc").Severity.Should().Be(Severity.Unknown);
+    public void Check_RxListsNoProtocols_ReturnsUnknownForRxFcProtocol()
+    {
+        // Arrange
+        PartQty[] parts = [Fc().X(), Rx([]).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "protocol.rx-fc").Severity.Should().Be(Severity.Unknown);
+    }
 
     [Theory]
     [InlineData("UBX", "UBLOX")]
@@ -121,132 +269,338 @@ public class CompatibilityCheckerTests
     [InlineData("S.BUS", "SBUS")]
     [InlineData("Smart Audio", "SmartAudio")]
     [InlineData("ExpressLRS", "ELRS")]
-    public void Protocol_synonyms_match_canonical_names(string synonym, string canonical) =>
-        new Component { Id = "x", Name = "X", Type = ComponentType.Other, Protocols = [synonym] }
-            .HasProtocol(canonical).Should().BeTrue();
-
-    [Fact]
-    public void Protocol_gps_fc_ok_with_synonym() =>
-        Rule(CompatibilityChecker.Check([Fc(protocols: ["UBLOX"]).X(), Gps(["UBX", "NMEA"]).X()]), "protocol.gps-fc").Severity.Should().Be(Severity.Ok);
-
-    [Fact]
-    public void Protocol_gps_fc_ok_and_fail()
+    public void HasProtocol_Synonym_MatchesCanonicalName(string synonym, string canonical)
     {
-        Rule(CompatibilityChecker.Check([Fc().X(), Gps(["UBLOX"]).X()]), "protocol.gps-fc").Severity.Should().Be(Severity.Ok);
-        Rule(CompatibilityChecker.Check([Fc(protocols: ["CRSF"]).X(), Gps(["UBLOX"]).X()]), "protocol.gps-fc").Severity.Should().Be(Severity.Fail);
+        // Arrange
+        var component = new Component { Id = "x", Name = "X", Type = ComponentType.Other, Protocols = [synonym] };
+
+        // Act
+        var result = component.HasProtocol(canonical);
+
+        // Assert
+        result.Should().BeTrue();
     }
 
     [Fact]
-    public void Protocol_esc_fc_ok_and_fail()
+    public void Check_GpsProtocolSynonym_ReturnsOkForGpsFcProtocol()
     {
-        Rule(CompatibilityChecker.Check([Fc().X(), Esc(["PWM"]).X()]), "protocol.esc-fc").Severity.Should().Be(Severity.Ok);
-        Rule(CompatibilityChecker.Check([Fc(protocols: ["DShot"]).X(), Esc(["PWM"]).X()]), "protocol.esc-fc").Severity.Should().Be(Severity.Fail);
+        // Arrange
+        PartQty[] parts = [Fc(protocols: ["UBLOX"]).X(), Gps(["UBX", "NMEA"]).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "protocol.gps-fc").Severity.Should().Be(Severity.Ok);
+    }
+
+    [Fact]
+    public void Check_GpsProtocolSharedOrNot_ReturnsOkAndFailForGpsFcProtocol()
+    {
+        // Arrange
+        PartQty[] sharedParts = [Fc().X(), Gps(["UBLOX"]).X()];
+        PartQty[] notSharedParts = [Fc(protocols: ["CRSF"]).X(), Gps(["UBLOX"]).X()];
+
+        // Act
+        var shared = CompatibilityChecker.Check(sharedParts);
+        var notShared = CompatibilityChecker.Check(notSharedParts);
+
+        // Assert
+        Rule(shared, "protocol.gps-fc").Severity.Should().Be(Severity.Ok);
+        Rule(notShared, "protocol.gps-fc").Severity.Should().Be(Severity.Fail);
+    }
+
+    [Fact]
+    public void Check_EscProtocolSharedOrNot_ReturnsOkAndFailForEscFcProtocol()
+    {
+        // Arrange
+        PartQty[] sharedParts = [Fc().X(), Esc(["PWM"]).X()];
+        PartQty[] notSharedParts = [Fc(protocols: ["DShot"]).X(), Esc(["PWM"]).X()];
+
+        // Act
+        var shared = CompatibilityChecker.Check(sharedParts);
+        var notShared = CompatibilityChecker.Check(notSharedParts);
+
+        // Assert
+        Rule(shared, "protocol.esc-fc").Severity.Should().Be(Severity.Ok);
+        Rule(notShared, "protocol.esc-fc").Severity.Should().Be(Severity.Fail);
     }
 
     // outputs.*
     [Fact]
-    public void Servo_outputs_sufficient_ok() =>
-        Rule(CompatibilityChecker.Check([Fc(servoOutputs: 4).X(), Servo().X(4)]), "outputs.servo").Severity.Should().Be(Severity.Ok);
+    public void Check_EnoughServoOutputs_ReturnsOkForServoOutputs()
+    {
+        // Arrange
+        PartQty[] parts = [Fc(servoOutputs: 4).X(), Servo().X(4)];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "outputs.servo").Severity.Should().Be(Severity.Ok);
+    }
 
     [Fact]
-    public void Servo_outputs_insufficient_fails() =>
-        Rule(CompatibilityChecker.Check([Fc(servoOutputs: 4).X(), Servo().X(5)]), "outputs.servo").Severity.Should().Be(Severity.Fail);
+    public void Check_TooFewServoOutputs_ReturnsFailForServoOutputs()
+    {
+        // Arrange
+        PartQty[] parts = [Fc(servoOutputs: 4).X(), Servo().X(5)];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "outputs.servo").Severity.Should().Be(Severity.Fail);
+    }
 
     [Fact]
-    public void Motor_outputs_unknown_is_unknown() =>
-        Rule(CompatibilityChecker.Check([Fc(motorOutputs: null).X(), Motor().X()]), "outputs.motor").Severity.Should().Be(Severity.Unknown);
+    public void Check_UnknownMotorOutputs_ReturnsUnknownForMotorOutputs()
+    {
+        // Arrange
+        PartQty[] parts = [Fc(motorOutputs: null).X(), Motor().X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "outputs.motor").Severity.Should().Be(Severity.Unknown);
+    }
 
     [Fact]
-    public void Motor_outputs_fail_when_two_motors_one_output() =>
-        Rule(CompatibilityChecker.Check([Fc(motorOutputs: 1).X(), Motor().X(2)]), "outputs.motor").Severity.Should().Be(Severity.Fail);
+    public void Check_TwoMotorsOneOutput_ReturnsFailForMotorOutputs()
+    {
+        // Arrange
+        PartQty[] parts = [Fc(motorOutputs: 1).X(), Motor().X(2)];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "outputs.motor").Severity.Should().Be(Severity.Fail);
+    }
 
     // video.system
     [Fact]
-    public void Video_system_match_ok() =>
-        Rule(CompatibilityChecker.Check([Camera(VideoSystem.Analog).X(), Vtx(VideoSystem.Analog).X()]), "video.system").Severity.Should().Be(Severity.Ok);
+    public void Check_CameraMatchesVtxSystem_ReturnsOkForVideoSystem()
+    {
+        // Arrange
+        PartQty[] parts = [Camera(VideoSystem.Analog).X(), Vtx(VideoSystem.Analog).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "video.system").Severity.Should().Be(Severity.Ok);
+    }
 
     [Fact]
-    public void Video_system_mismatch_fails() =>
-        Rule(CompatibilityChecker.Check([Camera(VideoSystem.Analog).X(), Vtx(VideoSystem.DigitalHd).X()]), "video.system").Severity.Should().Be(Severity.Fail);
+    public void Check_CameraMismatchesVtxSystem_ReturnsFailForVideoSystem()
+    {
+        // Arrange
+        PartQty[] parts = [Camera(VideoSystem.Analog).X(), Vtx(VideoSystem.DigitalHd).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "video.system").Severity.Should().Be(Severity.Fail);
+    }
 
     [Fact]
-    public void Video_rule_absent_without_camera() =>
-        CompatibilityChecker.Check([Vtx().X()]).Should().NotContain(i => i.Rule == "video.system");
+    public void Check_NoCamera_OmitsVideoSystemRule()
+    {
+        // Arrange
+        PartQty[] parts = [Vtx().X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        issues.Should().NotContain(i => i.Rule == "video.system");
+    }
 
     // weight.mtow
     [Fact]
-    public void Mtow_within_limit_ok() =>
-        Rule(CompatibilityChecker.Check([Airframe(mtow: 1100, weight: 500).X(), Battery(weight: 400).X(), Fc().X()]), "weight.mtow").Severity.Should().Be(Severity.Ok);
+    public void Check_WeightWithinMtow_ReturnsOkForMtow()
+    {
+        // Arrange
+        PartQty[] parts = [Airframe(mtow: 1100, weight: 500).X(), Battery(weight: 400).X(), Fc().X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "weight.mtow").Severity.Should().Be(Severity.Ok);
+    }
 
     [Fact]
-    public void Mtow_exceeded_fails()
+    public void Check_WeightAboveMtow_ReturnsFailForMtow()
     {
-        var issue = Rule(CompatibilityChecker.Check([Airframe(mtow: 1100, weight: 500).X(), Battery(weight: 700).X()]), "weight.mtow");
+        // Arrange
+        PartQty[] parts = [Airframe(mtow: 1100, weight: 500).X(), Battery(weight: 700).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        var issue = Rule(issues, "weight.mtow");
         issue.Severity.Should().Be(Severity.Fail);
         issue.Message.Should().Contain("1200").And.Contain("1100");
     }
 
     [Fact]
-    public void Mtow_unknown_when_a_part_has_no_weight() =>
-        Rule(CompatibilityChecker.Check([Airframe().X(), new Component { Id = "x", Name = "X", Type = ComponentType.Other }.X()]), "weight.mtow").Severity.Should().Be(Severity.Unknown);
+    public void Check_PartWithoutWeight_ReturnsUnknownForMtow()
+    {
+        // Arrange
+        PartQty[] parts = [Airframe().X(), new Component { Id = "x", Name = "X", Type = ComponentType.Other }.X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "weight.mtow").Severity.Should().Be(Severity.Unknown);
+    }
 
     [Fact]
-    public void Mtow_unknown_without_airframe_weight_limit() =>
-        Rule(CompatibilityChecker.Check([Airframe(mtow: null).X(), Battery().X()]), "weight.mtow").Severity.Should().Be(Severity.Unknown);
+    public void Check_AirframeWithoutWeightLimit_ReturnsUnknownForMtow()
+    {
+        // Arrange
+        PartQty[] parts = [Airframe(mtow: null).X(), Battery().X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "weight.mtow").Severity.Should().Be(Severity.Unknown);
+    }
 
     [Fact]
-    public void Empty_parts_give_no_issues() => CompatibilityChecker.Check([]).Should().BeEmpty();
+    public void Check_EmptyParts_ReturnsNoIssues()
+    {
+        // Arrange
+        PartQty[] parts = [];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        issues.Should().BeEmpty();
+    }
 
     // missing fields of Unknown verdicts
     [Fact]
-    public void Unknown_battery_direct_names_the_part_and_the_cell_fields_that_are_empty()
+    public void Check_UnknownBatteryDirect_NamesPartAndEmptyCellFields()
     {
-        var issue = Rule(CompatibilityChecker.Check([Fc(cellsMin: null, cellsMax: 6).X(), Battery(4).X()]), "power.battery-direct");
+        // Arrange
+        PartQty[] parts = [Fc(cellsMin: null, cellsMax: 6).X(), Battery(4).X()];
 
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        var issue = Rule(issues, "power.battery-direct");
         issue.MissingFields.Should().BeEquivalentTo([new MissingField("fc", "cellsMin")]);
     }
 
     [Fact]
-    public void Unknown_uart_count_names_the_controller_field() =>
-        Rule(CompatibilityChecker.Check([Fc(uarts: null).X(), Gps().X()]), "uart.count")
-            .MissingFields.Should().BeEquivalentTo([new MissingField("fc", "uartCount")]);
-
-    [Fact]
-    public void Unknown_protocols_name_every_part_that_has_none() =>
-        Rule(CompatibilityChecker.Check([Fc().X(), Rx([]).X()]), "protocol.rx-fc")
-            .MissingFields.Should().BeEquivalentTo([new MissingField("rx", "protocols")]);
-
-    [Fact]
-    public void Unknown_output_count_names_servoOutputs_or_motorOutputs()
+    public void Check_UnknownUartCount_NamesControllerField()
     {
-        Rule(CompatibilityChecker.Check([Fc(motorOutputs: null).X(), Motor().X()]), "outputs.motor")
+        // Arrange
+        PartQty[] parts = [Fc(uarts: null).X(), Gps().X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "uart.count")
+            .MissingFields.Should().BeEquivalentTo([new MissingField("fc", "uartCount")]);
+    }
+
+    [Fact]
+    public void Check_UnknownProtocols_NamesEveryPartThatHasNone()
+    {
+        // Arrange
+        PartQty[] parts = [Fc().X(), Rx([]).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "protocol.rx-fc")
+            .MissingFields.Should().BeEquivalentTo([new MissingField("rx", "protocols")]);
+    }
+
+    [Fact]
+    public void Check_UnknownOutputCount_NamesMissingOutputField()
+    {
+        // Arrange
+        PartQty[] parts = [Fc(motorOutputs: null).X(), Motor().X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "outputs.motor")
             .MissingFields.Should().BeEquivalentTo([new MissingField("fc", "motorOutputs")]);
     }
 
     [Fact]
-    public void Unknown_bec_load_names_the_parts_without_a_current_draw() =>
-        Rule(CompatibilityChecker.Check([Fc(becs: Bec5()).X(), Servo(currentA: null).X()]), "power.bec")
+    public void Check_UnknownBecLoad_NamesPartsWithoutCurrentDraw()
+    {
+        // Arrange
+        PartQty[] parts = [Fc(becs: Bec5()).X(), Servo(currentA: null).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        Rule(issues, "power.bec")
             .MissingFields.Should().BeEquivalentTo([new MissingField("servo", "currentDrawA")]);
+    }
 
     [Fact]
-    public void Unknown_weight_names_the_airframe_limit_or_the_parts_without_weight()
+    public void Check_UnknownWeight_NamesAirframeLimitOrPartsWithoutWeight()
     {
-        Rule(CompatibilityChecker.Check([Airframe(mtow: null).X(), Battery().X()]), "weight.mtow")
+        // Arrange
+        PartQty[] noLimitParts = [Airframe(mtow: null).X(), Battery().X()];
+        PartQty[] noWeightParts = [Airframe().X(), new Component { Id = "x", Name = "X", Type = ComponentType.Other }.X()];
+
+        // Act
+        var noLimit = CompatibilityChecker.Check(noLimitParts);
+        var noWeight = CompatibilityChecker.Check(noWeightParts);
+
+        // Assert
+        Rule(noLimit, "weight.mtow")
             .MissingFields.Should().BeEquivalentTo([new MissingField("wing", "maxTakeoffWeightG")]);
-        Rule(CompatibilityChecker.Check([Airframe().X(), new Component { Id = "x", Name = "X", Type = ComponentType.Other }.X()]), "weight.mtow")
+        Rule(noWeight, "weight.mtow")
             .MissingFields.Should().BeEquivalentTo([new MissingField("x", "weightGrams")]);
     }
 
     [Fact]
-    public void A_verdict_that_is_not_unknown_has_no_missing_fields() =>
-        CompatibilityChecker.Check([Fc().X(), Battery(4).X()]).Should().OnlyContain(i => i.MissingFields == null);
+    public void Check_VerdictNotUnknown_HasNoMissingFields()
+    {
+        // Arrange
+        PartQty[] parts = [Fc().X(), Battery(4).X()];
+
+        // Act
+        var issues = CompatibilityChecker.Check(parts);
+
+        // Assert
+        issues.Should().OnlyContain(i => i.MissingFields == null);
+    }
 
     [Fact]
-    public void Missing_fields_are_written_in_the_tool_result_only_when_there_are_some()
+    public void Check_UnknownAndOkVerdicts_SerializeMissingFieldsOnlyWhenPresent()
     {
-        var unknown = System.Text.Json.JsonSerializer.Serialize(Rule(CompatibilityChecker.Check([Fc(uarts: null).X(), Gps().X()]), "uart.count"));
-        var ok = System.Text.Json.JsonSerializer.Serialize(Rule(CompatibilityChecker.Check([Fc().X(), Gps().X()]), "uart.count"));
+        // Arrange
+        PartQty[] unknownParts = [Fc(uarts: null).X(), Gps().X()];
+        PartQty[] okParts = [Fc().X(), Gps().X()];
 
+        // Act
+        var unknown = System.Text.Json.JsonSerializer.Serialize(Rule(CompatibilityChecker.Check(unknownParts), "uart.count"));
+        var ok = System.Text.Json.JsonSerializer.Serialize(Rule(CompatibilityChecker.Check(okParts), "uart.count"));
+
+        // Assert
         unknown.Should().Contain("\"MissingFields\":[{\"ComponentId\":\"fc\",\"Field\":\"uartCount\"}]");
         ok.Should().NotContain("MissingFields");
     }

@@ -24,7 +24,7 @@ public sealed class PinoutPipeline(DataLayout layout, DiagramDescriber describer
     public async Task<PinoutRunSummary> RunAsync(string? onlyComponentId, bool force, CancellationToken ct)
     {
         int written = 0, skipped = 0;
-        var problems = new List<string>();
+        List<string> problems = [];
 
         var components = layout.EnumerateDocuments()
             .Where(d => d.DocType == DocType.Datasheet && d.ComponentId is not null)
@@ -65,7 +65,7 @@ public sealed class PinoutPipeline(DataLayout layout, DiagramDescriber describer
                 var name = root["name"]?.GetValue<string>() ?? id;
                 var pinout = await extractor.ExtractAsync(id, name, text, ct);
                 root["pinout"] = JsonSerializer.SerializeToNode(pinout, CatalogJson.Options);
-                await File.WriteAllTextAsync(target, root.ToJsonString(Indented), ct);
+                await AtomicFile.WriteAllTextAsync(target, root.ToJsonString(Indented), ct);
                 written++;
                 _log.LogInformation("Pinout written for {ComponentId}: {Pads} pads", id, pinout.Pads.Count);
             }

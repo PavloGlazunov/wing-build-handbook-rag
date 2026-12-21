@@ -27,7 +27,7 @@ public static class SparseEncoder
     /// </summary>
     private static IEnumerable<string> Terms(string text)
     {
-        var runs = new List<(int Start, int End)>();
+        List<(int Start, int End)> runs = [];
         var start = -1;
         for (var i = 0; i <= text.Length; i++)
         {

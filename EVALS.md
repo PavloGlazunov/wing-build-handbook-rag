@@ -24,6 +24,8 @@ dotnet run --project src/WingBuildHandbook.Cli -- eval-retrieval --Embeddings:Pr
 ```
 
 Options: `--top k` (default 5), `--mode dense|hybrid`, `--no-diagrams` (drops vision-transcribed chunks from the ranking),
+`--expand` (appends the English glossary terms of a Ukrainian query, `Agent/QueryGlossary`), `--expand-sparse` (the same terms, hybrid sparse side only),
+`--route` (a case with no filter searches only the one catalog component its query names; empty result falls back to unfiltered),
 `--report file.md` (writes the markdown block used in [Baselines](#baselines): date, commit, embeddings, mode, corpus
 size, one row per slice, and the cases that missed a page). Paste that block in here; never copy numbers by hand.
 
@@ -272,6 +274,64 @@ No Vertex (`gemini-embedding-001`) baseline on the 140-case set yet; the Vertex 
 ## Experiment log
 
 Newest first. Each entry: what changed, the numbers, what was decided.
+
+### 2026-12-21: Ukrainian → English glossary (`eval-retrieval --expand`)
+
+`Agent/QueryGlossary` maps Ukrainian build words, by stem so inflections match (`уарт`, `приймача`, `паяти`, `звалювання`),
+to the term the datasheets use, and `Expand` appends them to the query: `куди паяти GPS` → `куди паяти GPS (solder)`. Intended
+for a `search_docs` call that arrives without an English wording; the schema makes `englishQuery` required, so that is rare.
+
+| Run | recall@5 | MRR | en MRR | uk MRR |
+|---|---|---|---|---|
+| dense | 0.94 | 0.89 | 0.87 | 0.92 |
+| dense + expand | 0.94 | 0.89 | 0.87 | 0.91 |
+
+- **No gain on `uk`:** recall 0.95 both ways, MRR 0.92 → 0.91; `en` is unchanged because English text has no glossary
+  words. bge-m3 already maps Ukrainian to English, so the appended words only add a second, shorter signal that moves a few
+  queries up and a few down. (A first draft of the glossary, whose short stems over-matched, gave `uk` MRR 0.90.)
+- **Decision:** not used by `search_docs` (the model's `englishQuery` is better than a glossary). Kept as the opt-in flag. The
+  sparse-only use is the next entry.
+
+### 2026-12-21: glossary terms on the sparse side of hybrid only (`eval-retrieval --mode hybrid --expand-sparse`)
+
+The dense vector is embedded from the query as written; `SearchQuery.SparseText` (the glossary-expanded text) feeds only the
+term match. Ukrainian words match nothing in an English corpus, so the English terms are the only lexical signal a `uk` query has.
+Hybrid is not deterministic from run to run (ties in Qdrant), so each side ran 5 times:
+
+| Run (5 runs each) | all recall / MRR | uk recall | uk MRR | en recall / MRR |
+|---|---|---|---|---|
+| hybrid | 0.92–0.93 / 0.86–0.88 | 0.92–0.93 | 0.84–0.88 | 0.93–0.94 / 0.88–0.89 |
+| hybrid + expand-sparse | 0.94 / 0.88–0.90 | 0.95 | 0.89–0.90 | 0.93–0.94 / 0.87–0.91 |
+
+- **`uk` gains beyond the noise:** recall 0.95 in all 5 runs against 0.92–0.93, MRR about +0.04 on average (the ranges overlap in the best hybrid run). `en` is unchanged, as it should
+  be (no glossary words in English text).
+- **Compared with dense** (0.94 / 0.89, `uk` 0.95 / 0.92) this only closes the gap: hybrid + expand-sparse ties it (`uk` MRR
+  0.89–0.90 against 0.92), it does not beat it. Dense stays the default; `search_docs` is unchanged.
+- **Open:** the glossary is hand-written (~45 groups) and has had no second reader. Extend it before relying on the number. Wiring it into the agent only matters if `search_docs` moves to hybrid.
+
+### 2026-12-21: query routing to the named component (`eval-retrieval --route`)
+
+`Core/Catalog/ComponentRouter` finds the one catalog part a question names (id, name, either without the manufacturer word, or
+a letter+digit model token such as `x2216`; punctuation and case ignored, so `M10Q-5883` = `m10q 5883`). A token shared by
+several parts (`F405`) names none, and a question that names two different parts routes to nothing. `search_docs` can then filter on
+that part when the model passed no `componentId` / `docType` (`AdvisorTools.RouteToNamedComponent`, off by default; an empty
+routed search is repeated unfiltered).
+
+| Run | recall@5 | MRR | en MRR | uk MRR |
+|---|---|---|---|---|
+| dense | 0.94 | 0.89 | 0.87 | 0.92 |
+| dense + route | 0.94 | 0.89 | 0.87 | 0.92 |
+
+- **No change on any slice** (re-run after the router stopped treating ratings like `2.4GHz` or `880KV` as names). The eval routes on
+  the query as written. The agent also routes on the model's English rewrite, and the eval has no second wording to give it. 56 of the
+  112 unfiltered cases name a part, and dense search already ranks that part's pages first because the component id is in the embedded
+  chunk header.
+- **Why it can still matter:** the corpus has one datasheet per board. With several similar boards (F405-WTE, WMO, VTOL) a
+  query would also pull the siblings' pages, and the filter would remove them. Nothing here measures that.
+- **Cost of turning it on:** the filter hides the guides, so a question like "GPS on the F405-WTE in iNav" loses the iNav
+  guide pages from the top 5.
+- **Decision:** kept as an opt-in, not wired to a host. Revisit when the corpus has sibling boards; add a retrieval slice for
+  them first.
 
 ### 2026-12-19: small-to-big (`ingest --chunking small-to-big --child-chars N`)
 

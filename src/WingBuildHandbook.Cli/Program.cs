@@ -33,7 +33,9 @@ if (command is null or "--help" or "-h")
 }
 
 // One scope for the whole run: AdvisorTools keeps per-conversation state and is scoped.
-using var scope = Composition.Build(args).CreateScope();
+// The host is never started, only disposed: that flushes the telemetry exporters before the process ends.
+using var host = Composition.Build(args);
+using var scope = host.Services.CreateScope();
 var services = scope.ServiceProvider;
 try
 {

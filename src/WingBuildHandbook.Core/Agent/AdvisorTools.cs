@@ -114,6 +114,7 @@ public sealed class AdvisorTools(
     public async Task<string> DispatchAsync(string toolName, JsonElement input, CancellationToken ct)
     {
         var stopwatch = Stopwatch.StartNew();
+        using var span = Telemetry.StartToolCall(toolName);
         try
         {
             object result = toolName switch
@@ -128,7 +129,8 @@ public sealed class AdvisorTools(
                 _ => new { error = $"unknown tool '{toolName}'" },
             };
             var json = JsonSerializer.Serialize(result, ToolJson.Options);
-            if (!IsErrorResult(json)) _results.Add(json);
+            if (IsErrorResult(json)) span?.SetStatus(ActivityStatusCode.Error, "the tool returned an error result");
+            else _results.Add(json);
             if (TraceInvocations) _invocations.Add(new ToolInvocation(toolName, input.GetRawText(), json));
             _log.LogDebug("Tool {Tool} finished in {ElapsedMs} ms", toolName, stopwatch.ElapsedMilliseconds);
             return json;
@@ -138,6 +140,7 @@ public sealed class AdvisorTools(
             // Any failure (bad arguments, Qdrant/Vertex down, ...) is reported to the model instead of breaking the loop.
             // A service that cannot be reached is flagged so the model says the search is down instead of answering from memory.
             _log.LogWarning(e, "Tool {Tool} failed after {ElapsedMs} ms", toolName, stopwatch.ElapsedMilliseconds);
+            span.Fail(e)?.SetTag("fpv.tool.unavailable", IsUnavailable(e));
             var error = $"{toolName}: {e.Message}";
             var failure = IsUnavailable(e)
                 ? JsonSerializer.Serialize(new { error, unavailable = true }, ToolJson.Options)
@@ -284,6 +287,8 @@ public sealed class AdvisorTools(
         var componentId = ToolArgs.String(input, "componentId");
         var topK = Math.Clamp(ToolArgs.Int(input, "topK") ?? DefaultTopK, 1, MaxTopK);
 
+        using var span = Telemetry.StartRetrieval();
+        span?.SetTag("gen_ai.request.top_k", topK).SetTag("fpv.search.doc_type", docType?.ToString()).SetTag("fpv.search.component_id", componentId);
         var vector = await embedder.EmbedQueryAsync(searched, ct);
 
         // No filter from the model: when the question names exactly one catalog part, search that part's documents. A part
@@ -303,6 +308,10 @@ public sealed class AdvisorTools(
                 hits = await docStore.SearchAsync(new SearchQuery(vector, searched, docType, null, topK), ct);
             }
         }
+        span?.SetTag("fpv.search.routed_component_id", routed)
+            .SetTag("fpv.search.hits", hits.Count)
+            .SetTag("fpv.search.hit_ids", hits.Select(h => $"{h.Chunk.Source}#{h.Chunk.ChunkIndex}").ToArray())
+            .SetTag("fpv.search.hit_scores", hits.Select(h => Math.Round(h.Score, 3)).ToArray());
         _sources.AddRange(hits.Select(h => new SourceRef(h.Chunk.Source, h.Chunk.Page, h.Chunk.ComponentId)));
         _retrieved.AddRange(hits.Select(h => h.Chunk));
 

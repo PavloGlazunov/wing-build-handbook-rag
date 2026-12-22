@@ -19,6 +19,18 @@ public enum ClaudeProvider
     Foundry,
 }
 
+public static class ClaudeProviderExtensions
+{
+    /// <summary>The platform as the OpenTelemetry GenAI conventions name it (<c>gen_ai.provider.name</c>).</summary>
+    public static string GenAiName(this ClaudeProvider provider) => provider switch
+    {
+        ClaudeProvider.Vertex => "gcp.vertex_ai",
+        ClaudeProvider.Bedrock => "aws.bedrock",
+        ClaudeProvider.Foundry => "azure.ai.inference",
+        _ => "anthropic",
+    };
+}
+
 public sealed class ClaudeOptions
 {
     /// <summary>The model id as the provider names it: Vertex Model Garden id, Bedrock model or inference-profile id, Foundry deployment name.</summary>

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Anthropic.Models.Beta.Messages;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using WingBuildHandbook.Core;
 using WingBuildHandbook.Core.Agent;
 using WingBuildHandbook.Core.Usage;
 
@@ -60,9 +61,7 @@ public sealed class ClaudeConversation(
         {
             var stopwatch = Stopwatch.StartNew();
             Rounds = round + 1;
-            var response = await send(BuildParams(), ct);
-            Usage += new TokenUsage(response.Usage.InputTokens, response.Usage.OutputTokens,
-                response.Usage.CacheReadInputTokens ?? 0, response.Usage.CacheCreationInputTokens ?? 0);
+            var response = await RequestAsync(ct);
 
             var (assistantBlocks, toolUses, text) = Split(response.Content);
             _log.LogDebug(
@@ -112,6 +111,26 @@ public sealed class ClaudeConversation(
 
         _log.LogWarning("Stopped after {MaxRounds} tool rounds without a final answer", MaxToolRounds);
         return new ModelTurn("[stopped: too many tool rounds without a final answer]", false);
+    }
+
+    /// <summary>One request to the model, as a <c>chat</c> span of its own that ends before the tool calls it asked for start.</summary>
+    private async Task<BetaMessage> RequestAsync(CancellationToken ct)
+    {
+        using var span = Telemetry.StartChat(options.Provider.GenAiName(), options.Model);
+        try
+        {
+            var response = await send(BuildParams(), ct);
+            var round = new TokenUsage(response.Usage.InputTokens, response.Usage.OutputTokens,
+                response.Usage.CacheReadInputTokens ?? 0, response.Usage.CacheCreationInputTokens ?? 0);
+            Usage += round;
+            span.RecordUsage(round)?.SetTag("gen_ai.response.finish_reasons", new[] { response.StopReason?.ToString().Trim('"') ?? "none" });
+            return response;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            span.Fail(e);
+            throw;
+        }
     }
 
     private MessageCreateParams BuildParams() => ClaudeDefaults.WithServerFallback(new()

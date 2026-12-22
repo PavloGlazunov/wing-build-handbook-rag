@@ -413,4 +413,5 @@ data/                                datasheets/, guides/, catalog/ (.cache/ is 
 podman/qdrant.ps1                    local Qdrant
 podman/ollama.ps1                    local Ollama with bge-m3 (optional)
 podman/rerank.ps1                    local reranker, text-embeddings-inference with bge-reranker-v2-m3 (optional)
+podman/aspire.ps1                    Aspire dashboard for the OpenTelemetry traces, metrics and logs (optional, see ARCHITECTURE.md)
 ```

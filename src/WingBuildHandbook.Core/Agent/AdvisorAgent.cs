@@ -39,6 +39,7 @@ public sealed class AdvisorAgent(AdvisorTools tools, IModelConversation model, I
         var checkpoint = model.HistoryLength;
         _userTexts.Add(userMessage);
         var stopwatch = Stopwatch.StartNew();
+        using var span = Telemetry.StartAgentTurn();
 
         try
         {
@@ -47,6 +48,11 @@ public sealed class AdvisorAgent(AdvisorTools tools, IModelConversation model, I
             LastGrounding = Ground(answer);
             if (turn.EndedNormally && LastGrounding.UnresolvedCitations.Count > 0) answer = await RetryAsync(answer, ct);
             var usage = model.Usage;
+            span.RecordUsage(usage)?
+                .SetTag("fpv.turn.rounds", model.Rounds)
+                .SetTag("fpv.turn.ended_normally", turn.EndedNormally)
+                .SetTag("fpv.grounding.unresolved_citations", LastGrounding.UnresolvedCitations.Count)
+                .SetTag("fpv.grounding.unsupported_tokens", LastGrounding.UnsupportedTokens.Count);
             _log.LogInformation(
                 "Turn finished: {Rounds} rounds, {ElapsedMs} ms, tokens in {Input} / out {Output} / cache read {CacheRead} / cache write {CacheWrite}, {Ungrounded} ungrounded",
                 model.Rounds, stopwatch.ElapsedMilliseconds, usage.Input, usage.Output, usage.CacheRead, usage.CacheWrite,
@@ -58,7 +64,10 @@ public sealed class AdvisorAgent(AdvisorTools tools, IModelConversation model, I
             model.Truncate(checkpoint);
             _userTexts.RemoveAt(_userTexts.Count - 1);
             if (e is not OperationCanceledException)
+            {
+                span.Fail(e);
                 _log.LogWarning(e, "Turn failed after {Rounds} rounds and {ElapsedMs} ms; rolled back", model.Rounds, stopwatch.ElapsedMilliseconds);
+            }
             throw;
         }
     }
@@ -76,6 +85,7 @@ public sealed class AdvisorAgent(AdvisorTools tools, IModelConversation model, I
         var first = LastGrounding!;
         var mark = model.HistoryLength;
         _log.LogInformation("Retrying once: unresolved citations {Citations}", string.Join(", ", first.UnresolvedCitations));
+        Activity.Current?.SetTag("fpv.turn.retried", true);
         onRetry?.Invoke();
         var prompt = $"Before you finish: {string.Join(", ", first.UnresolvedCitations)} does not match any page that search_docs returned in this " +
             "conversation. Answer again. Cite only sources and pages the tools returned, search again if you need to, and drop a claim you cannot back.";

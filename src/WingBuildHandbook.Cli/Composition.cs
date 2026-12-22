@@ -14,7 +14,7 @@ public static class Composition
     /// </summary>
     private static readonly string[] ConfigPrefixes = ["--Data", "--Gcp", "--Qdrant", "--Claude", "--Embeddings", "--Ollama", "--OllamaChat", "--Bedrock", "--Foundry", "--Rerank"];
 
-    public static IServiceProvider Build(string[] args)
+    public static IHost Build(string[] args)
     {
         var builder = Host.CreateApplicationBuilder(args);
         builder.Logging.ClearProviders();
@@ -33,7 +33,10 @@ public static class Composition
             .AddCommandLine(args.Where(a => ConfigPrefixes.Any(p => a.StartsWith(p, StringComparison.Ordinal))).ToArray());
 
         builder.Services.AddWingBuildHandbook(builder.Configuration);
+        builder.Services.AddWingBuildHandbookTelemetry(builder.Configuration, "WingBuildHandbook.Cli");
 
-        return builder.Build().Services;
+        var host = builder.Build();
+        host.Services.StartWingBuildHandbookTelemetry();
+        return host;
     }
 }

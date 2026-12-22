@@ -10,6 +10,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddWingBuildHandbook(builder.Configuration);
+builder.Services.AddWingBuildHandbookTelemetry(builder.Configuration, "WingBuildHandbook.Web");
 // One conversation per browser circuit: a scope lives as long as the circuit, and so does its AdvisorTools.
 builder.Services.AddScoped(sp => ClaudeAdvisor.CreateSession(
     sp.GetRequiredService<AdvisorTools>(),

@@ -49,7 +49,7 @@ flowchart TD
 | `Embeddings.Vertex`, `Embeddings.Ollama` | one `IEmbeddingGenerator` and its options class each; no DI code | reference anything but Core (Vertex adds Google.Apis.Auth) |
 | `Chat.Ollama` | `OllamaConversation`, an `IModelConversation` over Ollama `/api/chat` | reference anything but Core |
 | `Rerank.Tei` | the `IReranker` adapter for a local text-embeddings-inference container | reference anything but Core |
-| `Infrastructure` | `Claude/` (tool loop, advisor factory, completers), `VectorStore/` (Qdrant), `Embeddings/EmbeddingOptions`, the DI registration `AddWingBuildHandbook` | be referenced by Core or an adapter |
+| `Infrastructure` | `Claude/` (tool loop, advisor factory, completers), `VectorStore/` (Qdrant), `Embeddings/EmbeddingOptions`, the DI registration `AddWingBuildHandbook`, the OpenTelemetry exporter `AddWingBuildHandbookTelemetry` | be referenced by Core or an adapter |
 | `Cli`, `Web` | thin hosts: argument parsing, rendering, a Blazor circuit | hold logic |
 
 Dependency lifetimes: everything in DI is a singleton except `AdvisorTools` (scoped: it holds the chunks retrieved in one
@@ -208,6 +208,29 @@ server-side on the Anthropic API, by `BetaRefusalFallbackHandler` (`Claude:Fallb
 - No live Bedrock or Foundry account has been used to check that every beta feature the agent uses (strict tools, effort, top-level `cache_control`,
   structured outputs) is accepted there.
 - Qdrant calls retry on transient gRPC errors (`QdrantRetry`); `QdrantDocStore` wraps gRPC errors in `IOException`, which is how the tools tell "unavailable" from a bad argument.
+
+## Telemetry
+
+OpenTelemetry, off until `OTEL_EXPORTER_OTLP_ENDPOINT` is set (environment variable or configuration), so a run without a collector logs no
+export errors. `.\podman\aspire.ps1` starts the Aspire dashboard (UI `http://localhost:18888`, OTLP/gRPC `localhost:4317`); then
+`$env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4317"` in the shell that runs the CLI or the web app.
+
+`Core/Telemetry` holds the one `ActivitySource` (`WingBuildHandbook`). `ActivitySource` is part of the runtime, so Core takes no package, and
+a span costs nothing while no host listens. Span names and attributes follow the GenAI conventions:
+
+| Span | Where | Attributes |
+|---|---|---|
+| `invoke_agent` | `AdvisorAgent.AskAsync`, one per question | tokens of the whole turn, `fpv.turn.rounds`, `fpv.turn.retried`, `fpv.grounding.*` counts |
+| `chat {model}` | `ClaudeConversation`, `OllamaConversation`, one per request | `gen_ai.provider.name`, `gen_ai.request.model`, tokens (cache read and write apart), finish reason |
+| `execute_tool {name}` | `AdvisorTools.DispatchAsync` | `gen_ai.tool.name`; status Error when the result is `{"error": ...}`; `fpv.tool.unavailable` |
+| `retrieval` | `search_docs`, under its tool span | `gen_ai.request.top_k`, doc type, component id (given or routed), hit count, `fpv.search.hit_ids` (`source#chunkIndex`), `fpv.search.hit_scores` |
+
+A `chat` span ends before the tool calls it asked for start, so the tools are siblings of the requests, not children. Prompts, answers, queries,
+tool arguments and document text are never recorded, only names, counts, ids, scores and tokens. The HTTP client instrumentation adds the calls to
+Ollama, Vertex, the reranker and Qdrant (gRPC) under these spans; runtime and HTTP client metrics and the `ILogger` output go over the same endpoint.
+The CLI never starts its host, so `StartWingBuildHandbookTelemetry` creates the providers and disposing the host flushes them.
+Not done: token and duration metrics per the GenAI metrics conventions, an ASP.NET Core instrumentation for the web app (a Blazor circuit is mostly
+SignalR noise), a span for the reranker and for the query embedding, opt-in content capture.
 
 ## Caches
 

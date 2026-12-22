@@ -23,6 +23,7 @@ dotnet test --filter "FullyQualifiedName~WiringPlannerTests.MethodName"
 .\podman\qdrant.ps1                                             # local Qdrant (gRPC 6334)
 .\podman\ollama.ps1 [-Gpu] [-Model bge-m3[,qwen3:8b]]            # optional local embeddings and chat model, Ollama on 11434
 .\podman\rerank.ps1 [-Model BAAI/bge-reranker-v2-m3] [-Port 8089]  # optional local cross-encoder (text-embeddings-inference, CPU)
+.\podman\aspire.ps1                                             # optional Aspire dashboard (UI 18888, OTLP 4317); telemetry is on only while OTEL_EXPORTER_OTLP_ENDPOINT is set
 dotnet run --project src/WingBuildHandbook.Cli -- <command>       # no args = usage
 dotnet run --project src/WingBuildHandbook.Web                    # Blazor chat, http://localhost:5099
 ```
@@ -80,6 +81,10 @@ after `EVALS.md` shows a gain, and put the run there either way. Contextual chun
 - `BuildEstimator` and `data/guides/mission-presets.md`: `BuildEstimatorPhysicsTests` keeps the worked example in step with the code, change both together.
 - `PropulsionSizer` and `data/guides/propulsion-sizing.md`: `PropulsionSizerTests` pins the worked example, change both together. The markdown tables from
   `PropulsionSizingRenderer` and the wiring table from `WiringPlanRenderer` are shown verbatim by the chat.
+
+**Telemetry.** `Core/Telemetry` is the one `ActivitySource`; a new span goes through its helpers and carries names, counts, ids, scores and tokens only, never
+prompts, answers, queries, tool arguments or document text. A span ends before the work it must not contain starts (the `chat` span before the tool calls). The exporter
+(`AddWingBuildHandbookTelemetry`, Infrastructure) is opt-in via `OTEL_EXPORTER_OTLP_ENDPOINT`. See ARCHITECTURE.md, Telemetry.
 
 **Agent tools.** Seven strict-schema tools in `ToolSchemas`, dispatched in `AdvisorTools`.
 - Every property is required, optional ones are nullable. The API allows 16 nullable (union-typed) parameters over all strict tools together (a test counts

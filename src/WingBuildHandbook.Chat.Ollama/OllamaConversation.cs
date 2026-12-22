@@ -151,16 +151,28 @@ public sealed partial class OllamaConversation : IModelConversation
         {
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
         };
-        using var response = await _http().SendAsync(request, ct);
-        var json = await response.Content.ReadAsStringAsync(ct);
-        if (!response.IsSuccessStatusCode)
+        using var span = Telemetry.StartChat("ollama", _options.Model);
+        try
         {
-            var hint = response.StatusCode == HttpStatusCode.NotFound
-                ? $" Is the model pulled? Run .\\podman\\ollama.ps1 -Model {_options.Model} (or: ollama pull {_options.Model})."
-                : "";
-            throw new HttpRequestException($"Ollama chat failed ({(int)response.StatusCode}): {json}.{hint}", null, response.StatusCode);
+            using var response = await _http().SendAsync(request, ct);
+            var json = await response.Content.ReadAsStringAsync(ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                var hint = response.StatusCode == HttpStatusCode.NotFound
+                    ? $" Is the model pulled? Run .\\podman\\ollama.ps1 -Model {_options.Model} (or: ollama pull {_options.Model})."
+                    : "";
+                throw new HttpRequestException($"Ollama chat failed ({(int)response.StatusCode}): {json}.{hint}", null, response.StatusCode);
+            }
+            var doc = JsonDocument.Parse(json);
+            span.RecordUsage(new TokenUsage(Count(doc.RootElement, "prompt_eval_count"), Count(doc.RootElement, "eval_count"), 0, 0))?
+                .SetTag("gen_ai.response.finish_reasons", new[] { doc.RootElement.TryGetProperty("done_reason", out var r) ? r.GetString() ?? "none" : "none" });
+            return doc;
         }
-        return JsonDocument.Parse(json);
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            span.Fail(e);
+            throw;
+        }
     }
 
     private static long Count(JsonElement root, string name) =>

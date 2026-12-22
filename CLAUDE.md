@@ -26,6 +26,7 @@ dotnet test --filter "FullyQualifiedName~WiringPlannerTests.MethodName"
 .\podman\aspire.ps1                                             # optional Aspire dashboard (UI 18888, OTLP 4317); telemetry is on only while OTEL_EXPORTER_OTLP_ENDPOINT is set
 dotnet run --project src/WingBuildHandbook.Cli -- <command>       # no args = usage
 dotnet run --project src/WingBuildHandbook.Web                    # Blazor chat, http://localhost:5099
+dotnet run --project src/WingBuildHandbook.Mcp -- --Data:Root=<abs path to data>   # MCP server over stdio; try it: npx @modelcontextprotocol/inspector dotnet run --project src/WingBuildHandbook.Mcp -- --Data:Root=<abs path>
 ```
 
 CLI commands: `ingest [--force-catalog] [--vision-all] [--force-embed] [--chunking structural|semantic] [--semantic-percentile 90]`, `extract-pinouts [--component <id>] [--force]`,
@@ -54,7 +55,7 @@ Layers, flows (ingest, a question, an attached PDF), the engines, caches, eval a
 [ARCHITECTURE.md](ARCHITECTURE.md); read it before a change that crosses projects. Experiment results are in `EVALS.md`. What to keep true when
 you edit:
 
-**Layering.** References point inward: hosts (`Cli`, `Web`) → `Infrastructure` → adapters (`Embeddings.*`, `Chat.Ollama`, `Rerank.Tei`) → `Core` → `Domain`.
+**Layering.** References point inward: hosts (`Cli`, `Web`, `Mcp`) → `Infrastructure` → adapters (`Embeddings.*`, `Chat.Ollama`, `Rerank.Tei`) → `Core` → `Domain`.
 - `Domain`: no package references, no IO, pure functions over immutable records. A rule that needs a file, a PDF or a model call does not belong here.
 - `Core`: no cloud SDKs (Anthropic, Google, Qdrant), only local libraries (PdfPig, PDFtoImage, Markdig) and the ports `IEmbeddingGenerator`, `IDocStore`,
   `IReranker`, `IModelConversation`. Claude calls reach Core as delegates (`SpecExtractor`, `PinoutExtractor`, `DiagramDescriber` take completer funcs).

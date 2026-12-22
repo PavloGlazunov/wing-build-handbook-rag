@@ -168,9 +168,9 @@ public sealed partial class OllamaConversation : IModelConversation
                 .SetTag("gen_ai.response.finish_reasons", new[] { doc.RootElement.TryGetProperty("done_reason", out var r) ? r.GetString() ?? "none" : "none" });
             return doc;
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            span.Fail(e);
+            span.Fail(e); // an HTTP timeout is a TaskCanceledException too; only the caller's own cancel is not a failure
             throw;
         }
     }

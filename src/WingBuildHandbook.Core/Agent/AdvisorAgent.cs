@@ -63,7 +63,7 @@ public sealed class AdvisorAgent(AdvisorTools tools, IModelConversation model, I
         {
             model.Truncate(checkpoint);
             _userTexts.RemoveAt(_userTexts.Count - 1);
-            if (e is not OperationCanceledException)
+            if (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 span.Fail(e);
                 _log.LogWarning(e, "Turn failed after {Rounds} rounds and {ElapsedMs} ms; rolled back", model.Rounds, stopwatch.ElapsedMilliseconds);

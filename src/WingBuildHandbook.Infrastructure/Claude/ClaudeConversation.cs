@@ -126,9 +126,9 @@ public sealed class ClaudeConversation(
             span.RecordUsage(round)?.SetTag("gen_ai.response.finish_reasons", new[] { response.StopReason?.ToString().Trim('"') ?? "none" });
             return response;
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            span.Fail(e);
+            span.Fail(e); // an HTTP timeout is a TaskCanceledException too; only the caller's own cancel is not a failure
             throw;
         }
     }

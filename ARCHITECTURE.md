@@ -188,8 +188,12 @@ Nothing is written to the catalog or Qdrant. The pages join the retrieved chunks
 
 The extraction answer is cached on disk by a hash of the model, prompt, schema and document text (`Extraction/ExtractionCache`), so attaching the
 same document again costs nothing. A first attachment costs one vision call per image-only page (cached by file content in `DiagramDescriber`) and
-one extraction call; `Claude:ExtractionModel` can name a cheaper model. Not done yet: the same cache for `PinoutExtractor`, a CLI `/attach`, and an
-eval case with an attachment.
+one extraction call; `Claude:ExtractionModel` can name a cheaper model. Not done yet: a CLI `/attach` and an eval case with an attachment.
+
+`PinoutExtractor` uses the same cache, keyed by the whole user message (component id, name and the datasheet text), so a pinout that was deleted from the catalog is regenerated from the stored
+completion for free; a changed page, name, prompt, schema or model is a new call. `extract-pinouts --force` passes `refresh`: it skips the stored answer,
+asks the model again and replaces the entry with the new answer if that parses (a failed refresh keeps the old entry). A completion with no usable pads
+counts as unparsable, so it is neither cached nor written. `refresh` is also the bypass a self-consistency run needs.
 
 ## Claude providers
 
@@ -241,7 +245,7 @@ All under `data/.cache/` (git-ignored), all keyed by content, never by path, so 
 | `*.md` at the root | vision transcriptions of image-only pages | file content hash + page |
 | `embeddings/` | query embeddings (`QueryEmbeddingCache`) | embedding model + text |
 | `rerank/` | cross-encoder scores (`CachedReranker`) | what the server runs + query + passage |
-| `extraction/` | raw extraction completions that parsed (`ExtractionCache`) | model, prompt, schema, document text |
+| `extraction/` | raw extraction completions that parsed, spec and pinout (`ExtractionCache`) | model, prompt, schema, document text (pinout: plus component id and name) |
 
 ## Evaluation
 

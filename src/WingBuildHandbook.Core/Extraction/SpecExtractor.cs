@@ -30,7 +30,7 @@ public sealed class SpecExtractor(Func<string, string, string, CancellationToken
     public async Task<string> ExtractJsonAsync(string componentId, string text, CancellationToken ct)
     {
         var body = $"Component id: {componentId}\n\n{text}";
-        return await CachedAsync(SystemPrompt, ComponentSchema.Json, $"{componentId}\n{text}", () => completeJson(SystemPrompt, body, ComponentSchema.Json, ct),
+        return await ExtractionCache.RunAsync(cache, SystemPrompt, ComponentSchema.Json, $"{componentId}\n{text}", () => completeJson(SystemPrompt, body, ComponentSchema.Json, ct),
             raw => ParseOne(raw, componentId), $"Spec extraction for '{componentId}'", ct);
     }
 
@@ -40,39 +40,6 @@ public sealed class SpecExtractor(Func<string, string, string, CancellationToken
         node["id"] = componentId;
         var component = CatalogJson.Deserialize(node.ToJsonString());
         return CatalogJson.Serialize(component);
-    }
-
-    /// <summary>
-    /// Reads the cached completion when there is one, otherwise asks the model; either way the completion goes through
-    /// <paramref name="parse"/>. A cached completion that no longer parses (the schema moved on) is dropped and replaced by a fresh
-    /// call. A fresh completion is stored only after it parsed, so a bad answer is never replayed.
-    /// </summary>
-    private async Task<T> CachedAsync<T>(string system, string schema, string keyText, Func<Task<string>> complete, Func<string, T> parse, string what, CancellationToken ct)
-    {
-        var key = cache?.Key(system, schema, keyText);
-        if (key is not null && cache!.TryGet(key) is { } cached)
-        {
-            try
-            {
-                return parse(cached);
-            }
-            catch (JsonException)
-            {
-                cache.Remove(key);
-            }
-        }
-
-        var raw = await complete();
-        try
-        {
-            var result = parse(raw);
-            if (key is not null) await cache!.PutAsync(key, raw, ct);
-            return result;
-        }
-        catch (JsonException e)
-        {
-            throw new InvalidDataException($"{what} returned invalid JSON: {e.Message}", e);
-        }
     }
 
     /// <summary>
@@ -86,7 +53,7 @@ public sealed class SpecExtractor(Func<string, string, string, CancellationToken
         // The key is the document text alone: the same content under another file name is the same extraction, and ids are assigned
         // by code below, not by the model.
         var taken = takenIds?.ToList() ?? [];
-        return CachedAsync(ManySystemPrompt, ComponentSchema.ListJson, text, () => completeJson(ManySystemPrompt, $"Document: {fileName}\n\n{text}", ComponentSchema.ListJson, ct),
+        return ExtractionCache.RunAsync(cache, ManySystemPrompt, ComponentSchema.ListJson, text, () => completeJson(ManySystemPrompt, $"Document: {fileName}\n\n{text}", ComponentSchema.ListJson, ct),
             raw => ParseMany(raw, fileName, text, taken), $"Spec extraction for '{fileName}'", ct);
     }
 

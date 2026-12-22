@@ -1,5 +1,6 @@
 ﻿using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace WingBuildHandbook.Core.Extraction;
 
@@ -31,6 +32,43 @@ public sealed class ExtractionCache(string directory, string identity)
     }
 
     public void Remove(string key) => File.Delete(FileOf(key));
+
+    /// <summary>
+    /// Reads the cached completion when there is one, otherwise asks the model; either way the completion goes through
+    /// <paramref name="parse"/>. A cached completion that no longer parses (the schema moved on) is dropped and replaced by a fresh
+    /// call. A fresh completion is stored only after it parsed, so a bad answer is never replayed. With a null
+    /// <paramref name="cache"/> every call goes to the model. With <paramref name="refresh"/> the stored entry is not read: the model
+    /// is asked again and a completion that parses replaces the entry, which is how a caller retries an answer that parsed but was wrong.
+    /// </summary>
+    public static async Task<T> RunAsync<T>(
+        ExtractionCache? cache, string system, string schema, string keyText, Func<Task<string>> complete, Func<string, T> parse, string what, CancellationToken ct,
+        bool refresh = false)
+    {
+        var key = cache?.Key(system, schema, keyText);
+        if (!refresh && key is not null && cache!.TryGet(key) is { } cached)
+        {
+            try
+            {
+                return parse(cached);
+            }
+            catch (JsonException)
+            {
+                cache.Remove(key);
+            }
+        }
+
+        var raw = await complete();
+        try
+        {
+            var result = parse(raw);
+            if (key is not null) await cache!.PutAsync(key, raw, ct);
+            return result;
+        }
+        catch (JsonException e)
+        {
+            throw new InvalidDataException($"{what} returned invalid JSON: {e.Message}", e);
+        }
+    }
 
     private string FileOf(string key) => Path.Combine(directory, key + ".json");
 }

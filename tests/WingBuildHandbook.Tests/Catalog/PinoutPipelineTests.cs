@@ -115,6 +115,23 @@ public class PinoutPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_ForceAgainOverUnchangedDatasheet_AsksModelAgainInsteadOfReplayingCache()
+    {
+        // Arrange
+        AddComponent("gps-a", "GPS pads TX RX 5V");
+        var pipeline = new PinoutPipeline(_layout, new DiagramDescriber(_layout.CacheDir, (_, _) => throw new InvalidOperationException("vision must not be called")),
+            new PinoutExtractor(_extractor.CompleteAsync, new ExtractionCache(Path.Combine(_layout.CacheDir, "extraction"), "test-model")));
+        await pipeline.RunAsync(null, force: false, CancellationToken.None);
+
+        // Act
+        var summary = await pipeline.RunAsync(null, force: true, CancellationToken.None);
+
+        // Assert
+        summary.Written.Should().Be(1);
+        _extractor.Calls.Should().HaveCount(2, "--force exists to retry an answer that parsed but was wrong, so it never replays the cache");
+    }
+
+    [Fact]
     public async Task RunAsync_ForceWithVerifiedPinout_NeverOverwritesIt()
     {
         // Arrange

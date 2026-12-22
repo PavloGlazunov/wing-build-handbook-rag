@@ -63,7 +63,7 @@ public sealed class PinoutPipeline(DataLayout layout, DiagramDescriber describer
                 }
 
                 var name = root["name"]?.GetValue<string>() ?? id;
-                var pinout = await extractor.ExtractAsync(id, name, text, ct);
+                var pinout = await extractor.ExtractAsync(id, name, text, ct, refresh: force);
                 root["pinout"] = JsonSerializer.SerializeToNode(pinout, CatalogJson.Options);
                 await AtomicFile.WriteAllTextAsync(target, root.ToJsonString(Indented), ct);
                 written++;

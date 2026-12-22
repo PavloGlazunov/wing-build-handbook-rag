@@ -102,8 +102,8 @@ prompts, answers, queries, tool arguments or document text. A span ends before t
 pages, `.pdf` only), `DocumentLoader.Load(..., visibleOnly: true)`, `UntrustedText.Clean` on free-text fields and on names in the attachment note
 (`ChatSession.Clean`), `ExtractionCheck` clearing a voltage, current, weight or BEC rail the text never states (counts are not checked). Components live in
 the scoped `AdvisorTools` overlay only and nothing is written to the catalog or Qdrant. `ExtractionCache` (`data/.cache/extraction/`) stores only a raw completion
-that parsed; parsing, `ExtractionCheck` and id assignment run on every read. Not done: the same cache for `PinoutExtractor`, CLI `/attach`, an eval case with an
-attachment.
+that parsed; parsing, `ExtractionCheck` and id assignment run on every read. `PinoutExtractor` shares the cache; `extract-pinouts --force` passes `refresh` (asks the
+model again, replaces the entry), and a completion with no usable pads is not cached. Not done: CLI `/attach`, an eval case with an attachment.
 
 **Claude provider.** `ClaudeClientFactory` builds the same SDK client type for Vertex, the Anthropic API, Bedrock and Foundry; nothing else knows the platform.
 A new platform is an enum value, a case in `Create` and a credentials resolver with tests. Model ids are the platform's own. The refusal fallback model

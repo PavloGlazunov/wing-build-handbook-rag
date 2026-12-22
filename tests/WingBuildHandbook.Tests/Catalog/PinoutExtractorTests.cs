@@ -14,6 +14,24 @@ public class PinoutExtractorTests
             return Task.FromResult(response);
         });
 
+    private const string OnePadJson = """{ "pads": [ { "label": "TX1", "function": "UartTx", "group": "UART1", "voltageV": null, "note": "" } ] }""";
+
+    [Fact]
+    public async Task ExtractAsync_WithoutCache_EveryCallGoesToModel()
+    {
+        // Arrange
+        var calls = new List<(string System, string User)>();
+        var extractor = Extractor(OnePadJson, calls);
+
+        // Act
+        await extractor.ExtractAsync("gps-a", "GPS A", "t", CancellationToken.None);
+        await extractor.ExtractAsync("gps-a", "GPS A", "t", CancellationToken.None, refresh: true);
+        await extractor.ExtractAsync("gps-a", "GPS A", "t", CancellationToken.None);
+
+        // Assert
+        calls.Should().HaveCount(3);
+    }
+
     [Fact]
     public async Task ExtractAsync_ValidPadsResponse_ReturnsUnverifiedPinout()
     {
@@ -40,7 +58,7 @@ public class PinoutExtractorTests
     {
         // Arrange
         var calls = new List<(string System, string User)>();
-        var extractor = Extractor("""{ "pads": [] }""", calls);
+        var extractor = Extractor(OnePadJson, calls);
 
         // Act
         await extractor.ExtractAsync("rush-max-solo", "Rush Max Solo", "HARNESS TEXT", CancellationToken.None);

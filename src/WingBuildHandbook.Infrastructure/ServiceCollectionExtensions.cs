@@ -124,19 +124,24 @@ public static class ServiceCollectionExtensions
         });
         services.AddSingleton(sp =>
         {
-            var client = sp.GetRequiredService<Lazy<AnthropicClient>>();
             var options = sp.GetRequiredService<ClaudeOptions>();
             // Keyed by what answers the call: platform and model (the effort is fixed in ClaudeCompleters), so changing
-            // Claude:ExtractionModel starts a new cache instead of replaying another model's answers.
-            var cache = new ExtractionCache(Path.Combine(sp.GetRequiredService<DataLayout>().CacheDir, "extraction"), $"{options.Provider}|{options.ExtractionModelOrDefault}");
-            return new SpecExtractor((system, user, schema, ct) => ClaudeCompleters.Spec(client.Value, options)(system, user, schema, ct), cache);
+            // Claude:ExtractionModel starts a new cache instead of replaying another model's answers. Spec and pinout extraction
+            // share it: their prompts and schemas differ, so their keys never meet.
+            return new ExtractionCache(Path.Combine(sp.GetRequiredService<DataLayout>().CacheDir, "extraction"), $"{options.Provider}|{options.ExtractionModelOrDefault}");
+        });
+        services.AddSingleton(sp =>
+        {
+            var client = sp.GetRequiredService<Lazy<AnthropicClient>>();
+            var options = sp.GetRequiredService<ClaudeOptions>();
+            return new SpecExtractor((system, user, schema, ct) => ClaudeCompleters.Spec(client.Value, options)(system, user, schema, ct), sp.GetRequiredService<ExtractionCache>());
         });
         services.AddSingleton(sp => new UploadedDatasheetReader(sp.GetRequiredService<SpecExtractor>(), sp.GetRequiredService<DiagramDescriber>()));
         services.AddSingleton(sp =>
         {
             var client = sp.GetRequiredService<Lazy<AnthropicClient>>();
             var options = sp.GetRequiredService<ClaudeOptions>();
-            return new PinoutExtractor((system, user, ct) => ClaudeCompleters.Pinout(client.Value, options)(system, user, ct));
+            return new PinoutExtractor((system, user, ct) => ClaudeCompleters.Pinout(client.Value, options)(system, user, ct), sp.GetRequiredService<ExtractionCache>());
         });
         services.AddSingleton(sp => new PinoutPipeline(
             sp.GetRequiredService<DataLayout>(),

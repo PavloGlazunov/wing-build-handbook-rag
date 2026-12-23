@@ -13,9 +13,19 @@ public static class RerankerExtensions
     {
         if (hits.Count == 0) return hits;
 
-        var scores = await reranker.ScoreAsync(query, hits.Select(h => h.Chunk.Text).ToList(), ct);
-        if (scores.Count != hits.Count)
-            throw new InvalidOperationException($"Reranker returned {scores.Count} scores for {hits.Count} passages.");
+        using var span = Telemetry.StartRerank(hits.Count);
+        IReadOnlyList<float> scores;
+        try
+        {
+            scores = await reranker.ScoreAsync(query, hits.Select(h => h.Chunk.Text).ToList(), ct);
+            if (scores.Count != hits.Count)
+                throw new InvalidOperationException($"Reranker returned {scores.Count} scores for {hits.Count} passages.");
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            span.Fail(e);
+            throw;
+        }
 
         return hits
             .Select((hit, i) => (Hit: hit with { Score = scores[i] }, Order: i))

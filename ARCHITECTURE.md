@@ -236,9 +236,16 @@ a span costs nothing while no host listens. Span names and attributes follow the
 A `chat` span ends before the tool calls it asked for start, so the tools are siblings of the requests, not children. Prompts, answers, queries,
 tool arguments and document text are never recorded, only names, counts, ids, scores and tokens. The HTTP client instrumentation adds the calls to
 Ollama, Vertex, the reranker and Qdrant (gRPC) under these spans; runtime and HTTP client metrics and the `ILogger` output go over the same endpoint.
+| `embeddings {model}` | `EmbeddingExtensions` (query and document embedding, so also ingest), under `retrieval` for a search | `gen_ai.provider.name`, `gen_ai.request.model` (both from the generator's `EmbeddingGeneratorMetadata`), `fpv.embed.count` |
+| `rerank` | `RerankerExtensions.RerankAsync` | `fpv.rerank.candidates` |
 The CLI never starts its host, so `StartWingBuildHandbookTelemetry` creates the providers and disposing the host flushes them.
-Not done: token and duration metrics per the GenAI metrics conventions, an ASP.NET Core instrumentation for the web app (a Blazor circuit is mostly
-SignalR noise), a span for the reranker and for the query embedding, opt-in content capture.
+
+Metrics come from the `WingBuildHandbook` meter (`Telemetry`, a runtime `Meter`, listed by `AddMeter`): `gen_ai.client.operation.duration` (seconds; operation
+`chat` or `embeddings`, provider, model, `error.type` on failure) and `gen_ai.client.token.usage` (`gen_ai.token.type` = `input`, `output`, `cache_read`,
+`cache_write`; zero counts are skipped; as on the spans, `input` is the uncached part, so the cache types are an extension of the convention, not part of it).
+Tags are operation, provider and model only, never ids or text.
+Not done, on purpose: an ASP.NET Core instrumentation for the web app (a Blazor circuit is mostly SignalR noise) and opt-in content capture (it would break
+the rule above that no prompt or answer is recorded).
 
 ## Caches
 

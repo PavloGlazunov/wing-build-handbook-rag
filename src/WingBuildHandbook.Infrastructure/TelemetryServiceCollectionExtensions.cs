@@ -27,7 +27,7 @@ public static class TelemetryServiceCollectionExtensions
         services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(serviceName))
             .WithTracing(tracing => tracing.AddSource(Telemetry.SourceName).AddHttpClientInstrumentation())
-            .WithMetrics(metrics => metrics.AddHttpClientInstrumentation().AddRuntimeInstrumentation())
+            .WithMetrics(metrics => metrics.AddMeter(Telemetry.SourceName).AddHttpClientInstrumentation().AddRuntimeInstrumentation())
             .WithLogging()
             .UseOtlpExporter();
         return services;

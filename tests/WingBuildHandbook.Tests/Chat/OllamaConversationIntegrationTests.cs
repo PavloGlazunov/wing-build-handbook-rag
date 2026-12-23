@@ -15,7 +15,7 @@ public class OllamaConversationIntegrationTests
     {
         Skip.IfNot(Environment.GetEnvironmentVariable("FPV_OLLAMA_CHAT_TEST") == "1", "set FPV_OLLAMA_CHAT_TEST=1 to run");
         // Arrange
-        var tools = new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator());
+        var tools = new AdvisorTools(CatalogStore.Load(CatalogStoreTests.TestCatalogDir), new FakeDocStore(), new FakeEmbeddingGenerator()) { TraceInvocations = true };
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
         var conversation = new OllamaConversation(tools, new OllamaChatOptions { Think = false }, () => http);
 

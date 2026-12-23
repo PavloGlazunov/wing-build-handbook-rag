@@ -284,6 +284,24 @@ cost. Answers are rendered from markdown with raw HTML escaped, and the wiring p
 browser (the only JavaScript in the app, Mermaid itself is loaded from a CDN). The answer is written to the page as the model
 produces it (plain text, rendered as markdown with the diagram once it is complete); the CLI streams it to the terminal.
 
+## MCP server
+
+`src/WingBuildHandbook.Mcp` exposes the advisor's tools (`find_components`, `get_component`, `check_compatibility`, `estimate_build`,
+`size_propulsion`, `plan_wiring`, `search_docs`) to any MCP client over stdio. The deterministic engines run in the server and no model is
+called, so it costs nothing; `search_docs` needs Qdrant and an ingested corpus, and defaults to the local Ollama embeddings
+(`.\podman\qdrant.ps1`, `.\podman\ollama.ps1`, then `ingest` with `--Embeddings:Provider=Ollama`). A client starts the process
+itself and its working directory is its own, so pass the data folder as an absolute path:
+
+```powershell
+npx @modelcontextprotocol/inspector dotnet run --project src/WingBuildHandbook.Mcp -- --Data:Root=C:\path\to\FpvBuildAdvisor\data
+```
+
+The same command and arguments go into the client's MCP configuration (`command`, `args`). Write `--Data:Root=<path>` with an equals sign; the server
+exits with a message when the folder has no `catalog/*.json`. No tool changes the catalog or the index; the deterministic ones touch nothing outside the process, and
+`search_docs` sends the query to the embedding service and keeps its vector in `data/.cache/embeddings`. Its results are third-party datasheet text, so the tool
+description tells the client's model to treat them as data, not instructions. Tool schemas are the ones the
+Claude agent uses (`ToolSchemas`), so each argument is required and an optional one is sent as `null` (or its documented "not given" value).
+
 ## Demo
 
 A real answer, shortened: `eval --only wiring-board` on the verified catalog pinouts, no edits to the text below. The
@@ -408,6 +426,7 @@ src/WingBuildHandbook.Rerank.Tei/      reranker adapter: local cross-encoder (bg
 src/WingBuildHandbook.Infrastructure/  Claude (tool loop, extractors, vision), Qdrant, DI registration (picks the embedding adapter)
 src/WingBuildHandbook.Cli/             ingest | search | chat | eval
 src/WingBuildHandbook.Web/             Blazor Server chat UI
+src/WingBuildHandbook.Mcp/             MCP server (stdio) over the advisor tools
 tests/WingBuildHandbook.Tests
 data/                                datasheets/, guides/, catalog/ (.cache/ is git-ignored)
 podman/qdrant.ps1                    local Qdrant

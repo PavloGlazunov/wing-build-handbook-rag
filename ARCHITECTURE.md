@@ -17,6 +17,7 @@ flowchart TD
     subgraph Hosts
         Cli[Cli<br/>commands, chat REPL]
         Web[Web<br/>Blazor chat, PDF attach]
+        Mcp[Mcp<br/>stdio MCP server]
     end
     Infra[Infrastructure<br/>Claude loop, Qdrant store, DI registration]
     subgraph Adapters
@@ -30,6 +31,7 @@ flowchart TD
 
     Cli --> Infra
     Web --> Infra
+    Mcp --> Infra
     Infra --> EV
     Infra --> EO
     Infra --> CO
@@ -51,9 +53,10 @@ flowchart TD
 | `Rerank.Tei` | the `IReranker` adapter for a local text-embeddings-inference container | reference anything but Core |
 | `Infrastructure` | `Claude/` (tool loop, advisor factory, completers), `VectorStore/` (Qdrant), `Embeddings/EmbeddingOptions`, the DI registration `AddWingBuildHandbook`, the OpenTelemetry exporter `AddWingBuildHandbookTelemetry` | be referenced by Core or an adapter |
 | `Cli`, `Web` | thin hosts: argument parsing, rendering, a Blazor circuit | hold logic |
+| `Mcp` | thin host: the seven `ToolSchemas` tools as an MCP server over stdio; list = `ToolSchemas.All`, call = `AdvisorTools.DispatchAsync` in a fresh scope per call (no conversation, nothing accumulates); a tool failure (building `AdvisorTools` included) is a result with `isError`; it refuses to start when `Data:Root` has no catalog files; `search_docs` carries an untrusted-content note in its description; stdout is the protocol, logs go to stderr; defaults to `Embeddings:Provider` = `Ollama` | hold logic, redefine a tool schema, call Claude |
 
 Dependency lifetimes: everything in DI is a singleton except `AdvisorTools` (scoped: it holds the chunks retrieved in one
-conversation and the components attached to it). The CLI uses one scope per run, the web app one per Blazor circuit, with a
+conversation and the components attached to it). The CLI uses one scope per run, the web app one per Blazor circuit, the MCP server one per tool call, with a
 scoped `ChatSession`. `AnthropicClient` is `Lazy<>`, so `ingest` and `search` run without Claude credentials.
 
 `AddWingBuildHandbook` picks the embedding adapter, wraps it in `QueryEmbeddingCache`, and sets `QdrantOptions.VectorSize` and `Collection` from

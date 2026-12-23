@@ -173,6 +173,85 @@ public class SparseEncoderTests
     }
 
     [Fact]
+    public void EncodeDocument_SameTermsAsEncode_OnlyTheWeightsDiffer()
+    {
+        // Arrange
+        const string text = "gps gps gps uart SAM-M10Q-00B";
+
+        // Act
+        var query = SparseEncoder.Encode(text);
+        var document = SparseEncoder.EncodeDocument(text);
+
+        // Assert
+        document.Indices.Should().Equal(query.Indices);
+        document.Values.Should().NotEqual(query.Values);
+    }
+
+    [Fact]
+    public void EncodeDocument_AverageLengthChunk_WeighsATermByTheSaturatingFormula()
+    {
+        // Arrange: length == averageLength, so the length factor is 1 and tf·(k1+1)/(tf+k1).
+        const string text = "gps gps uart rx";
+
+        // Act
+        var encoded = SparseEncoder.EncodeDocument(text, averageLength: 4f);
+
+        // Assert
+        var gps = 2f * (SparseEncoder.K1 + 1f) / (2f + SparseEncoder.K1);
+        var uart = 1f * (SparseEncoder.K1 + 1f) / (1f + SparseEncoder.K1);
+        var weights = encoded.Values.OrderBy(v => v).ToArray(); // indices follow the term hashes, so order by value
+        weights.Should().HaveCount(3);
+        weights[0].Should().BeApproximately(uart, 1e-5f);
+        weights[1].Should().BeApproximately(uart, 1e-5f);
+        weights[2].Should().BeApproximately(gps, 1e-5f);
+    }
+
+    [Fact]
+    public void EncodeDocument_RepeatedTerm_SaturatesInsteadOfGrowingLinearly()
+    {
+        // Arrange
+        var once = SparseEncoder.EncodeDocument("gps");
+        var tenTimes = SparseEncoder.EncodeDocument(string.Join(' ', Enumerable.Repeat("gps", 10)));
+
+        // Act
+        var ratio = tenTimes.Values[0] / once.Values[0];
+
+        // Assert
+        ratio.Should().BeGreaterThan(1f).And.BeLessThan(10f);
+    }
+
+    [Fact]
+    public void EncodeDocument_ChainedIdentifier_DoesNotLengthenTheChunk()
+    {
+        // Arrange: the same five runs; only the joined form adds a whole-identifier term.
+        var joined = SparseEncoder.EncodeDocument("gps uart SAM-M10Q-00B");
+        var spaced = SparseEncoder.EncodeDocument("gps uart SAM M10Q 00B");
+        var gps = SparseEncoder.Encode("gps").Indices[0];
+
+        // Act
+        var joinedWeight = joined.Values[Array.IndexOf(joined.Indices, gps)];
+        var spacedWeight = spaced.Values[Array.IndexOf(spaced.Indices, gps)];
+
+        // Assert
+        joinedWeight.Should().Be(spacedWeight);
+    }
+
+    [Fact]
+    public void EncodeDocument_SameTermInALongerChunk_WeighsLess()
+    {
+        // Arrange
+        var shortChunk = SparseEncoder.EncodeDocument("uart gps");
+        var longChunk = SparseEncoder.EncodeDocument("uart gps " + string.Join(' ', Enumerable.Range(0, 400).Select(i => "w" + i)));
+
+        // Act
+        var short1 = shortChunk.Values[Array.IndexOf(shortChunk.Indices, SparseEncoder.Encode("uart").Indices[0])];
+        var long1 = longChunk.Values[Array.IndexOf(longChunk.Indices, SparseEncoder.Encode("uart").Indices[0])];
+
+        // Assert
+        long1.Should().BeLessThan(short1);
+    }
+
+    [Fact]
     public void Encode_ChainOfThreeRuns_YieldsPartsAndWholeButNotThePairs()
     {
         // Arrange

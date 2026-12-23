@@ -275,6 +275,35 @@ No Vertex (`gemini-embedding-001`) baseline on the 140-case set yet; the Vertex 
 
 Newest first. Each entry: what changed, the numbers, what was decided.
 
+### 2026-12-23: BM25 weights on the stored side of hybrid (`SparseEncoder.EncodeDocument`)
+
+Before, the stored sparse vector was the raw term count and Qdrant added IDF (TF-IDF). Now each stored term weighs
+`tf·(k1+1) / (tf + k1·(1 − b + b·len/avgLen))` (k1 1.2, b 0.75, avgLen 160 = the mean chunk length, 162 letter-digit runs, median 90), which saturates
+repeats and discounts long chunks; the query side is unchanged (term counts), so dot product times IDF is BM25. Same tokenizer, so whole identifiers
+stay whole. Measured on two collections of the same 145 chunks, Ollama `bge-m3`, 152 cases, hybrid, three runs each (BM25 gave the same recall and MRR to two decimals in
+all three; TF moved 0.92–0.93 / 0.88–0.89):
+
+| Run | recall@5 | MRR | en MRR | uk MRR | part-number recall / MRR | uk-source recall / MRR |
+|---|---|---|---|---|---|---|
+| dense (both collections) | 0.94 | 0.89 | 0.87 | 0.92 | 0.91 / 0.79 | 0.75 / 0.80 |
+| hybrid, TF (old index) | 0.92–0.93 | 0.88–0.89 | 0.89 | 0.86–0.88 | 1.00 / 0.98 | 0.75 / 0.68 |
+| hybrid, BM25 | 0.94 | 0.87 | 0.89–0.90 | 0.84 | 1.00 / 0.98–1.00 | 0.80 / 0.67 |
+| hybrid + `--expand-sparse`, TF | 0.94 | 0.89 | | 0.91 | 1.00 / 1.00 | |
+| hybrid + `--expand-sparse`, BM25 | 0.94 | 0.89 | | 0.89 | 1.00 / 0.98 | |
+
+- **A tie, not a win.** BM25 gives about +0.02 recall and −0.01 to −0.02 MRR, mostly on `uk` queries, where no Ukrainian word matches an English chunk and
+  length normalization only reorders the noise. Per case (first run of each): BM25 now finds `rates-inav-uk`, `flash-rx433-en`, `outputs-f405-en`, both
+  `sbus-f405` and `protocol-superd-en` that TF missed, and newly misses both `density` and `inav-gps-uk`. With `--expand-sparse` the two are equal
+  (0.94 / 0.89). Dense alone is 0.94 / 0.89 too.
+- **Part numbers:** both already find every `part-number` case in hybrid; BM25 changes nothing there.
+- **Decision:** BM25 stays as the stored weight (it is the standard formula, recall is not lower, and nothing regresses beyond the noise floor). Hybrid is still
+  opt-in and `search_docs` stays dense. An existing hybrid index is rebuilt by the next `ingest` (`SparseEncoder.Version` is in the content hash).
+- **Length unit:** the runs above counted a chain's whole-identifier term as length too; length now counts letter-digit runs only, the unit of the 160
+  constant. Re-run on the same collection: hybrid 0.94 / 0.88, dense 0.94 / 0.89 (152 cases), inside the ranges above, no decision changes.
+- **Not tried:** Qdrant's server-side BM25 inference (an unverified fit with the .NET client and a local Qdrant) and miniCOIL (a Python/ONNX model with no
+  .NET runtime path). Stemming was left out on purpose: `fw_iterm_throw_limit` and `SM06B-GHS-TB` must match as written. A per-document `avgLen` (Qdrant's
+  own approach computes it per collection) is not needed while the constant is the measured mean.
+
 ### 2026-12-21: Ukrainian → English glossary (`eval-retrieval --expand`)
 
 `Agent/QueryGlossary` maps Ukrainian build words, by stem so inflections match (`уарт`, `приймача`, `паяти`, `звалювання`),
@@ -534,3 +563,4 @@ pass means the facts are there, not that the answer is right in every sentence.
 - The Vertex collection has no baseline on the 140-case set.
 - No retrieval case expects "nothing relevant" (a question the corpus cannot answer); recall cannot score those.
 - The end-to-end set still runs only against live Claude; there is no recorded replay yet.
+- The default Ollama collection `fpv_docs_bge_m3` still holds the old TF sparse vectors; the BM25 run above used a second collection (`--Ollama:Collection=fpv_docs_bge_m3_bm25`). The next plain `ingest` moves the default one (`SparseEncoder.Version` is in the content hash). The BM25 numbers assume structural chunking: `SparseEncoder.AverageLength` is fixed at 160 runs, so semantic and small-to-big collections weigh differently.

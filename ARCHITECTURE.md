@@ -96,11 +96,12 @@ flowchart LR
 - Image-only pages (or every datasheet page with `--vision-all`) are rendered and transcribed by `DiagramDescriber`.
 - The folder name becomes the catalog id (`ComponentIdNormalizer`: "Matek F405 WTE" → `matek-f405-wte`).
 - Chunk ids are deterministic GUIDs (component + file + index), so re-ingest is idempotent. A document whose content hash matches
-  the stored one is not embedded again; `--force-embed` is for a changed embedding model, its dimensions or `SparseEncoder`.
+  the stored one is not embedded again; `--force-embed` is for a changed embedding model or its dimensions (a new `SparseEncoder.Version` is part of the hash and rebuilds every document by itself).
 - Each chunk is embedded with a deterministic header (`ChunkHeader`); the stored and cited text stays raw, and the hash covers the
   header, so a header change re-embeds without a flag.
-- Sparse vectors are built at upsert (`SparseEncoder`: TF per term, whole identifiers such as `SAM-M10Q-00B` as one term; Qdrant
-  applies IDF).
+- Sparse vectors are built at upsert (`SparseEncoder.EncodeDocument`: BM25 term weight with length normalization, whole identifiers
+  such as `SAM-M10Q-00B` as one term; Qdrant applies IDF). A query is encoded with raw term counts (`Encode`), so dot product times IDF
+  is the BM25 score. Stemming and stop words are left out on purpose: identifiers must match as written.
 - Semantic chunking and small-to-big chunking exist behind flags; neither beat the structural chunker (see `EVALS.md`).
 - Existing catalog JSON is never overwritten without `--force-catalog`.
 
@@ -271,7 +272,7 @@ None of these is used by `search_docs`; each is reachable from `search` or `eval
 
 | Piece | Flag | Result |
 |---|---|---|
-| Hybrid search (dense + sparse, RRF) | `--mode hybrid` | did not beat dense |
+| Hybrid search (dense + BM25 sparse, RRF) | `--mode hybrid` | ties dense: recall +0.00, MRR −0.00 to −0.02 depending on language; best on identifiers |
 | Cross-encoder reranker (`Rerank.Tei`) | `--rerank` | trades some cases for others; slow on CPU |
 | Semantic and small-to-big chunking | `ingest --chunking ...` | did not beat structural |
 | `Catalog/ComponentRouter` (the one catalog part a question names; `AdvisorTools.RouteToNamedComponent`) | `eval-retrieval --route` | changed nothing |

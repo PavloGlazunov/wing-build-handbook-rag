@@ -1,0 +1,193 @@
+@page "/review"
+@page "/review/{ComponentId}"
+@using System.Text.Json
+@using WingBuildHandbook.Core.Extraction
+@inject PinoutReviewer Reviewer
+@inject IWebHostEnvironment Environment
+
+<PageTitle>Pinout review</PageTitle>
+
+<main class="review">
+    @if (!Environment.IsDevelopment())
+    {
+        <h1>Pinout review</h1>
+        <p class="muted">Only available in the Development environment.</p>
+    }
+    else if (ComponentId is null)
+    {
+        <h1>Pinout review</h1>
+        <p class="muted">Compare each extracted pinout with its datasheet page, then mark it verified. Unverified first.</p>
+        <table class="list">
+            <thead><tr><th>Component</th><th>Pads</th><th>Status</th></tr></thead>
+            <tbody>
+                @foreach (var item in Reviewer.List())
+                {
+                    <tr>
+                        <td><a href="/review/@item.ComponentId">@item.Name</a> <span class="muted">@item.ComponentId</span></td>
+                        <td>@item.PadCount</td>
+                        <td><span class="badge @(item.Verified ? "ok" : "open")">@(item.Verified ? "verified" : "unverified")</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else if (review is null)
+    {
+        <h1>Pinout review</h1>
+        <p class="error">@(loadError is null ? $"No pinout for “{ComponentId}”." : $"Could not read the catalog file for “{ComponentId}”: {loadError}")</p>
+        <a href="/review">Back to the list</a>
+    }
+    else
+    {
+        <header>
+            <div>
+                <a href="/review">← All components</a>
+                <h1>@review.Name <span class="badge @(review.Pinout.Verified ? "ok" : "open")">@(review.Pinout.Verified ? "verified" : "unverified")</span></h1>
+            </div>
+        </header>
+
+        <div class="columns">
+            <section class="pads">
+                <h2>Extracted pads (@review.Pinout.Pads.Count)</h2>
+                <table>
+                    <thead><tr><th>Label</th><th>Function</th><th>Group</th><th>V</th><th>Note</th></tr></thead>
+                    <tbody>
+                        @foreach (var pad in review.Pinout.Pads)
+                        {
+                            <tr>
+                                <td class="label">@pad.Label</td>
+                                <td>@pad.Function</td>
+                                <td>@pad.Group</td>
+                                <td>@pad.VoltageV</td>
+                                <td>@pad.Note</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                <div class="verify">
+                    <label>
+                        <input type="checkbox" @bind="compared" />
+                        I compared every pad with the datasheet page
+                    </label>
+                    @if (review.Pinout.Verified)
+                    {
+                        <button type="button" class="ghost" @onclick="() => SetAsync(false)" disabled="@busy">Remove verified mark</button>
+                    }
+                    else
+                    {
+                        <button type="button" @onclick="() => SetAsync(true)" disabled="@(!compared || busy)">Mark verified</button>
+                    }
+                    @if (message is not null)
+                    {
+                        <p class="@(messageIsError ? "error" : "muted")" role="status">@message</p>
+                    }
+                </div>
+            </section>
+
+            <section class="page">
+                @if (review.Pages.Count == 0)
+                {
+                    <p class="muted">No datasheet pages found for this component under data/datasheets.</p>
+                }
+                else
+                {
+                    var current = review.Pages[pageIndex];
+                    <div class="pager">
+                        <button type="button" class="ghost" @onclick="() => Go(-1)" disabled="@(pageIndex == 0)">‹</button>
+                        <select value="@pageIndex" @onchange="e => pageIndex = int.Parse(e.Value!.ToString()!)">
+                            @for (var i = 0; i < review.Pages.Count; i++)
+                            {
+                                var p = review.Pages[i];
+                                <option value="@i">@Label(p)@(i == review.SuggestedPage ? " (most pad labels)" : "")</option>
+                            }
+                        </select>
+                        <button type="button" class="ghost" @onclick="() => Go(1)" disabled="@(pageIndex == review.Pages.Count - 1)">›</button>
+                    </div>
+
+                    @if (current.IsPdf && current.Page is { } number)
+                    {
+                        <img class="scan" alt="@Label(current)"
+                             src="/review/@Uri.EscapeDataString(review.ComponentId)/page?source=@Uri.EscapeDataString(current.Source)&page=@number" />
+                    }
+                    <details open="@(!current.IsPdf)">
+                        <summary>@(current.FromVision ? "Vision transcription (what the extractor read)" : "Page text")</summary>
+                        <pre>@(current.Text.Length == 0 ? "(no text)" : current.Text)</pre>
+                    </details>
+                }
+            </section>
+        </div>
+    }
+</main>
+
+@code {
+    [Parameter] public string? ComponentId { get; set; }
+
+    private PinoutReview? review;
+    private int pageIndex;
+    private bool compared, busy, messageIsError;
+    private string? message, loadError;
+
+    protected override void OnParametersSet()
+    {
+        if (!Environment.IsDevelopment() || ComponentId is null) return;
+        Load();
+        message = null;
+    }
+
+    private void Load()
+    {
+        try
+        {
+            review = Reviewer.Load(ComponentId!);
+            loadError = null;
+        }
+        catch (Exception e) when (e is JsonException or IOException)
+        {
+            review = null;
+            loadError = e.Message;
+        }
+        pageIndex = review?.SuggestedPage ?? 0;
+        compared = false;
+    }
+
+    private void Go(int step) => pageIndex = Math.Clamp(pageIndex + step, 0, review!.Pages.Count - 1);
+
+    private static string Label(ReviewPage page) => page.Page is { } n ? $"{page.Source} · page {n}" : page.Source;
+
+    private async Task SetAsync(bool verified)
+    {
+        busy = true;
+        try
+        {
+            var outcome = await Reviewer.SetVerifiedAsync(ComponentId!, verified, review!.Version, CancellationToken.None);
+            messageIsError = outcome != VerifyOutcome.Done;
+            message = outcome switch
+            {
+                VerifyOutcome.Done => verified
+                    ? "Saved to the catalog file. The running chat reads the catalog at start-up: restart the app to see it there."
+                    : "Verified mark removed.",
+                VerifyOutcome.Stale => "The pads changed on disk since this page loaded (extract-pinouts --force or an edit). Nothing was saved: check the new pads and try again.",
+                _ => "The component or its pinout is gone from the catalog."
+            };
+            if (outcome == VerifyOutcome.Done)
+                review = review with { Pinout = review.Pinout with { Verified = verified } }; // the pads and pages are what was shown: no re-read of the PDFs
+            else
+            {
+                var page = pageIndex;
+                Load();
+                pageIndex = Math.Min(page, Math.Max(0, (review?.Pages.Count ?? 1) - 1));
+            }
+            compared = false;
+        }
+        catch (Exception e) when (e is JsonException or IOException)
+        {
+            messageIsError = true;
+            message = e.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

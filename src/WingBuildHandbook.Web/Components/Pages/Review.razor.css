@@ -1,0 +1,134 @@
+.review {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0 16px 32px;
+    box-sizing: border-box;
+}
+
+.review h1 {
+    font-size: 20px;
+    margin: 12px 0;
+}
+
+.review h2 {
+    font-size: 15px;
+    margin: 0 0 8px;
+}
+
+.muted {
+    color: var(--muted);
+}
+
+.error {
+    color: var(--error);
+}
+
+.columns {
+    display: grid;
+    grid-template-columns: minmax(320px, 2fr) 3fr;
+    gap: 20px;
+    align-items: start;
+}
+
+@media (max-width: 900px) {
+    .columns {
+        grid-template-columns: 1fr;
+    }
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--panel);
+    border: 1px solid var(--line);
+}
+
+th, td {
+    text-align: left;
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+}
+
+td.label {
+    font-family: ui-monospace, Consolas, monospace;
+    font-weight: 600;
+}
+
+.badge {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    vertical-align: middle;
+}
+
+.badge.ok {
+    color: #1a7f37;
+    border-color: #1a7f37;
+}
+
+.badge.open {
+    color: var(--warn);
+    border-color: var(--warn);
+}
+
+.verify {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+}
+
+.pager {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.pager select {
+    flex: 1;
+    min-width: 0;
+}
+
+.scan {
+    display: block;
+    max-width: 100%;
+    border: 1px solid var(--line);
+    background: #fff;
+}
+
+details {
+    margin-top: 10px;
+}
+
+pre {
+    white-space: pre-wrap;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 10px;
+    max-height: 360px;
+    overflow: auto;
+}
+
+button {
+    font: inherit;
+    padding: 5px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+}
+
+button.ghost {
+    background: transparent;
+    color: var(--accent);
+}
+
+button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}

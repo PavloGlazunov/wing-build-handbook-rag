@@ -148,6 +148,7 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<DiagramDescriber>(),
             sp.GetRequiredService<PinoutExtractor>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger<PinoutPipeline>()));
+        services.AddSingleton(sp => new PinoutReviewer(sp.GetRequiredService<DataLayout>(), sp.GetRequiredService<DiagramDescriber>()));
         services.AddSingleton(sp => CatalogStore.Load(sp.GetRequiredService<DataLayout>().CatalogDir));
         services.AddScoped(sp => new AdvisorTools(
             sp.GetRequiredService<CatalogStore>(),

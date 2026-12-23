@@ -111,7 +111,11 @@ flowchart LR
 are incomplete) and a rule treats null as *Unknown*, never as a failure. An optional `pinout` lists pads (label, function, group,
 voltage, note, optional `suggestedFor`) with a `verified` flag. `extract-pinouts` fills missing pinouts from cached vision
 transcriptions; `--force` never replaces a `verified: true` pinout. A human checks a pinout against the datasheet before setting
-`verified`.
+`verified`: the web app's `/review` page (Development environment only) shows the pads next to the datasheet page (rendered PDF page, plus the
+vision transcription from `data/.cache/` that the extractor read) and writes `pinout.verified` into the catalog file. Logic is `Core/Extraction/PinoutReviewer`
+(thin Razor page over it): it reads the catalog file itself, never calls a model, looks PDFs up among the component's own documents (the request never
+names a path), and refuses a verify when the pads changed since the page loaded (a version hash of the pads). The write keeps the file byte for byte
+apart from the flag (`PinoutReviewerTests` checks every repo catalog file). The running chat holds the catalog loaded at start-up, so it sees the flag after a restart.
 
 ## Deterministic engines
 
@@ -232,12 +236,12 @@ a span costs nothing while no host listens. Span names and attributes follow the
 | `chat {model}` | `ClaudeConversation`, `OllamaConversation`, one per request | `gen_ai.provider.name`, `gen_ai.request.model`, tokens (cache read and write apart), finish reason |
 | `execute_tool {name}` | `AdvisorTools.DispatchAsync` | `gen_ai.tool.name`; status Error when the result is `{"error": ...}`; `fpv.tool.unavailable` |
 | `retrieval` | `search_docs`, under its tool span | `gen_ai.request.top_k`, doc type, component id (given or routed), hit count, `fpv.search.hit_ids` (`source#chunkIndex`), `fpv.search.hit_scores` |
+| `embeddings {model}` | `EmbeddingExtensions` (query and document embedding, so also ingest), under `retrieval` for a search | `gen_ai.provider.name`, `gen_ai.request.model` (both from the generator's `EmbeddingGeneratorMetadata`), `fpv.embed.count` |
+| `rerank` | `RerankerExtensions.RerankAsync` | `fpv.rerank.candidates` |
 
 A `chat` span ends before the tool calls it asked for start, so the tools are siblings of the requests, not children. Prompts, answers, queries,
 tool arguments and document text are never recorded, only names, counts, ids, scores and tokens. The HTTP client instrumentation adds the calls to
 Ollama, Vertex, the reranker and Qdrant (gRPC) under these spans; runtime and HTTP client metrics and the `ILogger` output go over the same endpoint.
-| `embeddings {model}` | `EmbeddingExtensions` (query and document embedding, so also ingest), under `retrieval` for a search | `gen_ai.provider.name`, `gen_ai.request.model` (both from the generator's `EmbeddingGeneratorMetadata`), `fpv.embed.count` |
-| `rerank` | `RerankerExtensions.RerankAsync` | `fpv.rerank.candidates` |
 The CLI never starts its host, so `StartWingBuildHandbookTelemetry` creates the providers and disposing the host flushes them.
 
 Metrics come from the `WingBuildHandbook` meter (`Telemetry`, a runtime `Meter`, listed by `AddMeter`): `gen_ai.client.operation.duration` (seconds; operation

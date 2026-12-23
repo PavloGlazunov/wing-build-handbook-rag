@@ -16,6 +16,7 @@ public sealed class OllamaEmbeddingGenerator : IEmbeddingGenerator<string, Embed
     private readonly Func<HttpClient> _http;
     private readonly OllamaOptions _options;
     private readonly Uri _endpoint;
+    private readonly EmbeddingGeneratorMetadata _metadata;
 
     public OllamaEmbeddingGenerator(HttpClient http, OllamaOptions options) : this(() => http, options)
     {
@@ -34,6 +35,7 @@ public sealed class OllamaEmbeddingGenerator : IEmbeddingGenerator<string, Embed
         _http = http;
         _options = options;
         _endpoint = new Uri(baseUri, "/api/embed");
+        _metadata = new EmbeddingGeneratorMetadata("ollama", baseUri, options.EmbeddingModel, options.Dimensions);
     }
 
     public async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
@@ -80,7 +82,10 @@ public sealed class OllamaEmbeddingGenerator : IEmbeddingGenerator<string, Embed
     }
 
     public object? GetService(Type serviceType, object? serviceKey = null) =>
-        serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
+        serviceKey is not null ? null
+        : serviceType.IsInstanceOfType(this) ? this
+        : serviceType == typeof(EmbeddingGeneratorMetadata) ? _metadata
+        : null;
 
     public void Dispose() { }
 }

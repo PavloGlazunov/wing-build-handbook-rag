@@ -1,5 +1,6 @@
 ﻿using Anthropic;
 using WingBuildHandbook.Core.Agent;
+using WingBuildHandbook.Core.Extraction;
 using WingBuildHandbook.Infrastructure;
 using WingBuildHandbook.Infrastructure.Claude;
 using WingBuildHandbook.Web.Components;
@@ -29,6 +30,15 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+
+// The pinout verification page (/review) writes to the catalog files, so it is a development tool: neither the page nor its image
+// endpoint exists outside the Development environment.
+if (app.Environment.IsDevelopment())
+{
+    app.MapGet("/review/{componentId}/page", (string componentId, string source, int page, PinoutReviewer reviewer) =>
+        reviewer.RenderPage(componentId, source, page) is { } png ? Results.File(png, "image/png") : Results.NotFound());
+}
+
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

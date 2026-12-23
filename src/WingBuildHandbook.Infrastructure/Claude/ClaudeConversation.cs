@@ -116,20 +116,30 @@ public sealed class ClaudeConversation(
     /// <summary>One request to the model, as a <c>chat</c> span of its own that ends before the tool calls it asked for start.</summary>
     private async Task<BetaMessage> RequestAsync(CancellationToken ct)
     {
-        using var span = Telemetry.StartChat(options.Provider.GenAiName(), options.Model);
+        var provider = options.Provider.GenAiName();
+        using var span = Telemetry.StartChat(provider, options.Model);
+        var started = Stopwatch.GetTimestamp();
+        Exception? failure = null;
         try
         {
             var response = await send(BuildParams(), ct);
             var round = new TokenUsage(response.Usage.InputTokens, response.Usage.OutputTokens,
                 response.Usage.CacheReadInputTokens ?? 0, response.Usage.CacheCreationInputTokens ?? 0);
             Usage += round;
+            Telemetry.RecordTokens(provider, options.Model, round);
             span.RecordUsage(round)?.SetTag("gen_ai.response.finish_reasons", new[] { response.StopReason?.ToString().Trim('"') ?? "none" });
             return response;
         }
-        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (Exception e)
         {
-            span.Fail(e); // an HTTP timeout is a TaskCanceledException too; only the caller's own cancel is not a failure
+            failure = e; // the metric tags a cancelled request too, so it never counts as a success
+            if (e is not OperationCanceledException || !ct.IsCancellationRequested)
+                span.Fail(e); // an HTTP timeout is a TaskCanceledException too; only the caller's own cancel is not a failure
             throw;
+        }
+        finally
+        {
+            Telemetry.RecordOperation("chat", provider, options.Model, Stopwatch.GetElapsedTime(started), failure);
         }
     }
 

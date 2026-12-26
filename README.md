@@ -363,7 +363,9 @@ Pads are data in the catalog: each component file may carry a `pinout` of pads (
 1. `ingest --vision-all` transcribes the datasheet pages (cached).
 2. `extract-pinouts` reads those transcriptions and writes a `pinout` into each catalog file that has none (one Claude
    call per component, no vision calls). A pinout that already exists is kept; `--force` replaces it unless `verified` is true.
-3. **Compare the pads with the datasheet**, fix mistakes in the JSON, then set `"verified": true`. Vision can misread small
+3. **Compare the pads with the datasheet**: run the web app (`dotnet run --project src/WingBuildHandbook.Web`), open `/review`, pick the
+   component, compare the pads with the rendered datasheet page beside them and press *Mark verified* (it sets the flag in the JSON for you; restart the app to
+   make the chat see it). Or fix mistakes in the JSON yourself and set `"verified": true`. Vision can misread small
    silkscreen labels, and a wrong pad is a wrong solder joint. Until then every plan says the pinout is not verified.
 4. Ask the advisor, or let `plan_wiring` do it: the plan lists, per part, the pad it connects to and what the wire carries.
 

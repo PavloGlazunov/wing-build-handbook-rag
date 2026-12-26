@@ -1,5 +1,6 @@
 ﻿using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.AI;
 using WingBuildHandbook.Core.Embeddings;
 using WingBuildHandbook.Embeddings.Vertex;
 using WingBuildHandbook.Tests.Fakes;
@@ -242,5 +243,21 @@ public class VertexEmbeddingGeneratorTests
 
         // Assert
         vector.Length.Should().Be(768);
+    }
+
+    [Fact]
+    public void GetService_Metadata_NamesProviderModelAndDimensions()
+    {
+        // Arrange
+        var generator = new VertexEmbeddingGenerator(new HttpClient(), Options, _ => Task.FromResult("tok"));
+
+        // Act
+        var metadata = generator.GetService<EmbeddingGeneratorMetadata>();
+
+        // Assert
+        metadata.Should().NotBeNull();
+        metadata!.ProviderName.Should().Be("gcp.vertex_ai");
+        metadata.DefaultModelId.Should().Be(Options.EmbeddingModel);
+        metadata.DefaultModelDimensions.Should().Be(Options.OutputDimensionality);
     }
 }

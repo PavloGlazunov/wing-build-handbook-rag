@@ -61,7 +61,7 @@ public sealed class QdrantDocStore(QdrantOptions options, ILogger? logger = null
 
         var points = chunks.Zip(vectors, (chunk, vector) =>
         {
-            var sparse = SparseEncoder.Encode(chunk.Text);
+            var sparse = SparseEncoder.EncodeDocument(chunk.Text);
             var point = new PointStruct
             {
                 Id = chunk.PointId(),

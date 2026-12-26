@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.AI;
 using WingBuildHandbook.Core;
 using WingBuildHandbook.Core.Embeddings;
 using WingBuildHandbook.Embeddings.Ollama;
@@ -179,5 +180,21 @@ public class OllamaEmbeddingGeneratorTests
 
         // Assert
         vector.Length.Should().Be(1024);
+    }
+
+    [Fact]
+    public void GetService_Metadata_NamesProviderModelAndDimensions()
+    {
+        // Arrange
+        var generator = new OllamaEmbeddingGenerator(new HttpClient(), new OllamaOptions());
+
+        // Act
+        var metadata = generator.GetService<EmbeddingGeneratorMetadata>();
+
+        // Assert
+        metadata.Should().NotBeNull();
+        metadata!.ProviderName.Should().Be("ollama");
+        metadata.DefaultModelId.Should().Be("bge-m3");
+        metadata.DefaultModelDimensions.Should().Be(1024);
     }
 }

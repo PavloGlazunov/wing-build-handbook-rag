@@ -135,11 +135,11 @@ public sealed class IngestPipeline(
 
     /// <summary>
     /// SHA-256 over everything stored per chunk plus the text that gets embedded, so a changed text, page, type, chunking
-    /// or header format gives a new hash (and a re-embed on the next ingest, no <c>--force-embed</c> needed).
+    /// or header format, or a new <see cref="SparseEncoder.Version"/>, gives a new hash (and a re-embed on the next ingest, no <c>--force-embed</c> needed).
     /// </summary>
     public static string ContentHash(IReadOnlyList<DocChunk> chunks)
     {
-        var builder = new System.Text.StringBuilder();
+        var builder = new System.Text.StringBuilder(SparseEncoder.Version).Append('\u001e');
         foreach (var c in chunks)
             builder.Append(c.ChunkIndex).Append('|').Append(c.Page).Append('|').Append(c.DocType).Append('|').Append(ChunkHeader.EmbedText(c)).Append('|').Append(c.Parent).Append('\u001e');
         return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(builder.ToString())));

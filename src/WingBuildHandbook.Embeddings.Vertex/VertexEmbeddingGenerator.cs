@@ -25,6 +25,7 @@ public sealed class VertexEmbeddingGenerator : IEmbeddingGenerator<string, Embed
     private readonly Func<CancellationToken, Task<string>> _accessToken;
     private readonly TimeSpan _retryDelay;
     private readonly Uri _endpoint;
+    private readonly EmbeddingGeneratorMetadata _metadata;
     private readonly ILogger _log;
 
     public VertexEmbeddingGenerator(
@@ -50,6 +51,7 @@ public sealed class VertexEmbeddingGenerator : IEmbeddingGenerator<string, Embed
         _retryDelay = retryDelay ?? TimeSpan.FromSeconds(1);
         _endpoint = new Uri(
             $"https://{options.Location}-aiplatform.googleapis.com/v1/projects/{options.ProjectId}/locations/{options.Location}/publishers/google/models/{options.EmbeddingModel}:predict");
+        _metadata = new EmbeddingGeneratorMetadata("gcp.vertex_ai", _endpoint, options.EmbeddingModel, options.OutputDimensionality);
     }
 
     public async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
@@ -121,7 +123,10 @@ public sealed class VertexEmbeddingGenerator : IEmbeddingGenerator<string, Embed
     }
 
     public object? GetService(Type serviceType, object? serviceKey = null) =>
-        serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
+        serviceKey is not null ? null
+        : serviceType.IsInstanceOfType(this) ? this
+        : serviceType == typeof(EmbeddingGeneratorMetadata) ? _metadata
+        : null;
 
     public static string TaskType(EmbeddingPurpose purpose) =>
         purpose == EmbeddingPurpose.Query ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT";

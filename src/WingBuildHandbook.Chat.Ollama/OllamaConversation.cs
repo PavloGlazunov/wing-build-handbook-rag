@@ -152,6 +152,8 @@ public sealed partial class OllamaConversation : IModelConversation
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
         };
         using var span = Telemetry.StartChat("ollama", _options.Model);
+        var started = Stopwatch.GetTimestamp();
+        Exception? failure = null;
         try
         {
             using var response = await _http().SendAsync(request, ct);
@@ -164,14 +166,22 @@ public sealed partial class OllamaConversation : IModelConversation
                 throw new HttpRequestException($"Ollama chat failed ({(int)response.StatusCode}): {json}.{hint}", null, response.StatusCode);
             }
             var doc = JsonDocument.Parse(json);
-            span.RecordUsage(new TokenUsage(Count(doc.RootElement, "prompt_eval_count"), Count(doc.RootElement, "eval_count"), 0, 0))?
+            var usage = new TokenUsage(Count(doc.RootElement, "prompt_eval_count"), Count(doc.RootElement, "eval_count"), 0, 0);
+            Telemetry.RecordTokens("ollama", _options.Model, usage);
+            span.RecordUsage(usage)?
                 .SetTag("gen_ai.response.finish_reasons", new[] { doc.RootElement.TryGetProperty("done_reason", out var r) ? r.GetString() ?? "none" : "none" });
             return doc;
         }
-        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (Exception e)
         {
-            span.Fail(e); // an HTTP timeout is a TaskCanceledException too; only the caller's own cancel is not a failure
+            failure = e; // the metric tags a cancelled request too, so it never counts as a success
+            if (e is not OperationCanceledException || !ct.IsCancellationRequested)
+                span.Fail(e); // an HTTP timeout is a TaskCanceledException too; only the caller's own cancel is not a failure
             throw;
+        }
+        finally
+        {
+            Telemetry.RecordOperation("chat", "ollama", _options.Model, Stopwatch.GetElapsedTime(started), failure);
         }
     }
 

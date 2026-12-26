@@ -71,7 +71,7 @@ after `EVALS.md` shows a gain, and put the run there either way. Contextual chun
 
 **Ingest and catalog.**
 - Folder name → catalog id (`ComponentIdNormalizer`); chunk ids are deterministic, so re-ingest is idempotent. Pass `--force-embed` after changing the
-  embedding model or dimensions, or `SparseEncoder`; a `ChunkHeader` change re-embeds without a flag (the hash covers the header).
+  embedding model or dimensions; a `ChunkHeader` change or a new `SparseEncoder.Version` re-embeds without a flag (the hash covers both, so one collection never mixes two sparse weight scales: bump the version when the stored sparse vector changes).
 - Existing catalog JSON is never overwritten unless `--force-catalog`. `extract-pinouts --force` never replaces a `verified: true` pinout. A human checks a
   pinout against the datasheet before `verified` is set.
 - Every catalog spec field is nullable; a rule treats null as Unknown, never as a failure.

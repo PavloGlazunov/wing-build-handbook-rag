@@ -6,7 +6,7 @@ sizer and the wiring planner are deterministic C# with tests; Claude calls them 
 engineering logic goes into that code, not into the system prompt.
 
 This file describes how the parts fit together. `CLAUDE.md` keeps only the rules an agent must follow when changing the code and
-points here for the rest. `EVALS.md` holds the measurements behind the retrieval decisions below.
+points here for the rest. `EVALS.md` holds the measurements behind the retrieval decisions (see [docs/adr](docs/adr/README.md)).
 
 ## Layers
 
@@ -292,64 +292,22 @@ None of these is used by `search_docs`; each is reachable from `search` or `eval
 
 ## Decisions
 
-Each decision gives the reason for it and, where there is one, the condition that would change it.
+Each decision is recorded as an ADR in [docs/adr](docs/adr/README.md): the context, the alternatives that were rejected, the
+consequences and the condition that would reopen it. The ones that shape this file:
 
-### 1. Code decides, the model explains
-
-An engineering answer (does this ESC fit, which pad is TX2, how far can it fly) must be the same every time and checkable by a test.
-So the rules, the estimator, the sizer and the wiring planner are plain C# over the typed catalog, and the model only chooses which tool
-to call and words the result. `Unknown` is a first-class verdict: a missing catalog field is reported with the field name, never guessed.
-*Revisit if* a rule cannot be written as a function over the catalog.
-
-### 2. The Claude loop is not behind `IChatClient`
-
-The loop needs `cache_control` breakpoints, thinking-block round trips, strict tools and `stop_details`, none of which fit a
-provider-neutral chat abstraction without leaking. Instead `IModelConversation` sits one level higher: turn in, answer text out. Grounding,
-retry, rollback, the question limit and the attachment note live in `AdvisorAgent` and `ChatSession` and stay provider-free, which is also
-what let a second implementation (`Chat.Ollama`) and record/replay (`RecordingConversation`, `ReplayConversation`) in without touching Core.
-*Revisit if* the abstraction can carry those features.
-
-### 3. Dense retrieval is the default
-
-On the 152-case set, hybrid (dense + sparse, RRF) did not beat dense, a cross-encoder reranker traded some cases for others at a large CPU
-cost, semantic and small-to-big chunking did not win, and routing to the component named in the question changed nothing. All of them
-stay in the code behind flags (`--mode hybrid`, `--rerank`, `--chunking`, `--route`, `--expand-sparse`) so a bigger corpus can re-test
-them; `search_docs` does not use any. *Revisit if* a corpus with sibling boards or a retrieval set that dense fails on shows a gain in
-`EVALS.md`. Contextual chunk headers (component and heading path in the embedded text) did win and are on.
-
-### 4. Strict tool schemas, and the 16-nullable budget
-
-Every tool property is required and optional ones are nullable, so the model always sends the full shape. The API allows 16 union-typed
-(nullable) parameters across all strict tools together, and a test counts them. Newer numeric arguments are therefore plain numbers with a
-stated "not given" value (0, or 15 °C for the temperature), and `platform` is a plain enum with an `Unspecified` member.
-*Revisit if* the limit changes, or a tool needs a truly optional structured argument.
-
-### 5. A user's PDF is untrusted at every step
-
-An attached datasheet reaches the model through text the user did not write, so every step assumes it may be hostile:
-
-- Size and page limits apply before any text is read.
-- Invisible, tiny and off-page glyphs are dropped. White-on-white text is not detected, and an OCR text layer counts as invisible, so such a scan goes to vision.
-- Free-text fields are cut to short single lines, and names in the attachment note are cleaned again because they come from the PDF.
-- Numbers the document never states are cleared, so a rule says Unknown instead of judging a made-up value.
-- The system prompt says documents are data, not instructions.
-
-Components live in one conversation only and never reach the catalog or Qdrant. *Revisit if* an extraction
-result is ever persisted.
-
-### 6. Cloud SDKs stop at Infrastructure
-
-Core knows `IEmbeddingGenerator`, `IDocStore`, `IReranker` and `IModelConversation`, and receives Claude calls as delegates
-(`SpecExtractor`, `PinoutExtractor` and `DiagramDescriber` take completer functions). A new embedding provider is a new
-`Embeddings.<Name>` project, an `EmbeddingOptions` name and a case in `AddWingBuildHandbook`. Tests stub the delegates and never call a service.
-
-### 7. Cache by content, and only what was validated
-
-Vision transcriptions, query embeddings, rerank scores and extraction answers are cached on disk by the hash of what they were computed
-from. An entry is written only after the answer is usable (an extraction that failed to parse is not stored), and parsing and checking
-run again on every read, so a fix in the code applies to old entries. *Revisit if* the folder needs a size limit.
-
-### 8. Experiments that did not win stay as opt-in code with their numbers
-
-Each retrieval idea is measured on the same set before it is wired in, and its result goes into `EVALS.md` whether it won or not. A flag
-and a test keep the idea reproducible; a default changes only on a measured gain.
+- **Code decides, the model explains.** Rules, estimator, sizer and wiring planner are plain C# over the typed catalog, and `Unknown`
+  is a verdict. [ADR-0003](docs/adr/0003-agentic-rag-over-typed-catalog.md)
+- **The Claude loop is not behind `IChatClient`.** The seam is the turn-level `IModelConversation`, so grounding, retry and rollback stay
+  provider-free. [ADR-0004](docs/adr/0004-single-agent-hand-written-tool-loop.md),
+  [ADR-0029](docs/adr/0029-domain-project-and-model-conversation-port.md)
+- **Dense retrieval is the default.** Hybrid, reranking, chunking variants, routing and the glossary stay opt-in until `EVALS.md` shows a
+  gain. [ADR-0018](docs/adr/0018-dense-retrieval-default-experiments-opt-in.md),
+  [ADR-0031](docs/adr/0031-labelled-retrieval-set-first.md)
+- **Strict tool schemas within the 16-nullable budget.** [ADR-0010](docs/adr/0010-strict-tool-schemas-16-nullable-budget.md)
+- **A user's PDF is untrusted at every step** and lives in one conversation only.
+  [ADR-0026](docs/adr/0026-attached-pdf-lives-in-conversation.md), [ADR-0027](docs/adr/0027-attached-pdf-is-untrusted.md)
+- **Cloud SDKs stop at Infrastructure**, and each embedding provider is an adapter project.
+  [ADR-0021](docs/adr/0021-core-holds-no-cloud-sdk.md), [ADR-0028](docs/adr/0028-embedding-providers-as-adapter-projects.md)
+- **Cache by content, and only what was validated.** [ADR-0024](docs/adr/0024-content-keyed-disk-caches.md)
+- **Experiments that did not win stay as opt-in code with their numbers.**
+  [ADR-0018](docs/adr/0018-dense-retrieval-default-experiments-opt-in.md)

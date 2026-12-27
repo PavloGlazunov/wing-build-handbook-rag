@@ -9,5 +9,6 @@ data/**/*.pdf
 appsettings.*.local.json
 TestResults/
 demo/
-docs/
+docs/*
+!docs/adr/
 .claude/skills/verify/SKILL.md

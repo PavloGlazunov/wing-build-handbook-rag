@@ -52,8 +52,9 @@ Opt-in integration tests (`SkippableFact`): `FPV_QDRANT_TEST=1` + running Qdrant
 ## Architecture
 
 Layers, flows (ingest, a question, an attached PDF), the engines, caches, eval and the decisions behind them are in
-[ARCHITECTURE.md](ARCHITECTURE.md); read it before a change that crosses projects. Experiment results are in `EVALS.md`. What to keep true when
-you edit:
+[ARCHITECTURE.md](ARCHITECTURE.md); read it before a change that crosses projects. Experiment results are in `EVALS.md`. The reasons and rejected alternatives behind the
+decisions are ADRs in [docs/adr](docs/adr/README.md); a change that reverses or replaces a recorded decision gets a new ADR that supersedes the old one
+(skill `architecture-decision-records`). What to keep true when you edit:
 
 **Layering.** References point inward: hosts (`Cli`, `Web`, `Mcp`) → `Infrastructure` → adapters (`Embeddings.*`, `Chat.Ollama`, `Rerank.Tei`) → `Core` → `Domain`.
 - `Domain`: no package references, no IO, pure functions over immutable records. A rule that needs a file, a PDF or a model call does not belong here.
@@ -130,5 +131,5 @@ completer funcs for `SpecExtractor` / `PinoutExtractor` / `DiagramDescriber`), s
 
 ## Repo notes
 
-- `data/**/*.pdf`, `data/.cache/`, `docs/` are git-ignored; datasheet sources listed in `data/sources.md`.
+- `data/**/*.pdf`, `data/.cache/`, `docs/` (except `docs/adr/`) are git-ignored; datasheet sources listed in `data/sources.md`.
 - Out of scope: prices/availability, quadcopters / Betaflight, servo / ESC-signal / video wiring in the planner.

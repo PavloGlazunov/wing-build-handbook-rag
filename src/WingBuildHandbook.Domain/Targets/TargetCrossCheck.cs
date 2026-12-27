@@ -94,16 +94,20 @@ public static partial class TargetCrossCheck
             : new(check, TargetVerdict.Mismatch, string.Join("; ", problems) + ".");
     }
 
+    /// <summary>Counts the S-labelled pads of the catalog and the S-labelled outputs of the target. <c>servoOutputs</c> and <c>MAX_PWM_OUTPUT_PORTS</c> are quoted for information only: the catalog may count a pad (say, the LED pad as PWM12) that iNav does not drive.</summary>
     private static TargetFinding PwmCount(Component component, TargetDefinition target)
     {
         const string check = "pwm.count";
-        if (component.ServoOutputs is not { } servos) return Unknown(check, component, "servoOutputs", "Catalog has no servo output count.");
-        if (target.MaxPwmOutputPorts is not { } max)
-            return new(check, TargetVerdict.Unknown, "Target does not state MAX_PWM_OUTPUT_PORTS.");
+        if (component.Pinout is not { } pinout) return Unknown(check, component, "pinout", "Catalog has no pinout.");
 
-        return servos > max
-            ? new(check, TargetVerdict.Mismatch, Inv($"Catalog has {servos} servo outputs, target drives at most {max}. The catalog may count outputs iNav does not drive."))
-            : new(check, TargetVerdict.Match, Inv($"Catalog has {servos} servo outputs, target drives up to {max}. The catalog may count outputs iNav does not drive."));
+        var padCount = pinout.Pads.Where(p => p.Function == PinFunction.Pwm && OutputLabelRegex().IsMatch(p.Label)).Select(p => p.Label).Distinct().Count();
+        var outputCount = target.Timers.Select(t => t.Label).OfType<string>().Where(l => OutputLabelRegex().IsMatch(l)).Distinct().Count();
+        if (padCount == 0) return Unknown(check, component, "pinout", "The catalog pinout has no S<n> PWM pad.");
+        if (outputCount == 0) return new(check, TargetVerdict.Unknown, "The target has no S<n>-labelled timer output.");
+
+        var counts = Inv($"Catalog has {padCount} S pads, target has {outputCount} S outputs.");
+        var info = Inv($" Info only: {(component.ServoOutputs is { } servos ? $"catalog servoOutputs {servos}" : "catalog servoOutputs not stated")}, {(target.MaxPwmOutputPorts is { } max ? $"iNav MAX_PWM_OUTPUT_PORTS {max}" : "iNav MAX_PWM_OUTPUT_PORTS not stated")}; the catalog may count outputs iNav does not drive.");
+        return new(check, padCount == outputCount ? TargetVerdict.Match : TargetVerdict.Mismatch, counts + info);
     }
 
     private static TargetFinding Unknown(string check, Component component, string field, string detail) =>

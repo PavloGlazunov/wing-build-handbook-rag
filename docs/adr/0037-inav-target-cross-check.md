@@ -21,6 +21,9 @@ catalog. `scripts/fetch-inav-targets.ps1` downloads the two files per target at 
 Each check is Match, Mismatch or Unknown, and a null catalog field is Unknown, as in `CompatibilityChecker`. The exit code is 1 on any Mismatch or
 problem, and a `#if` in the target makes its sets a union, which the report says.
 
+`pwm.count` compares the number of `S<n>` pads in the catalog with the number of `S<n>`-labelled outputs in `target.c`. The catalog `servoOutputs` and
+iNav's `MAX_PWM_OUTPUT_PORTS` count different things (ArduPilot counts the LED pad as PWM12, iNav does not), so the report quotes both as information only.
+
 ## Alternatives Considered
 
 ### Alternative 1: A catalog field `inavTarget`
@@ -46,8 +49,8 @@ problem, and a `#if` in the target makes its sets a union, which the report says
 - The pinned tag makes a report reproducible.
 
 ### Negative
-- One board is covered today: only `matek-f405-wte` has a verified pinout and a mapped target. For it, every check matches except `pwm.count`
-  (12 servo outputs in the catalog, 11 in the target), which the report words as a possible difference in what each side counts.
+- One board is covered today: only `matek-f405-wte` has a verified pinout and a mapped target. For it, all five checks match and the command exits 0.
+  `pwm.count` finds 11 S pads and 11 S outputs. The report also lists `servoOutputs` 12 and `MAX_PWM_OUTPUT_PORTS` 11, and does not count that gap as a mismatch.
 - The view is iNav-only. A mismatch can be a pad that is right for ArduPlane and not for iNav.
 - Where a target has `#if` variants the sets are a union, so a pad that exists in only one variant passes.
 - The parser reads line patterns only. Block comments and macros that hide a definition are not handled.

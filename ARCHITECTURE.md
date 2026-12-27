@@ -121,7 +121,8 @@ A pinout can also be cross-checked against iNav's own definition of the board ([
 `check-targets [--component <id>]` reads `data/targets/targets.json` (the pinned iNav tag and the catalog id to target name map) and the
 git-ignored `data/targets/<TARGET>/target.h` and `target.c` (GPL-3, downloaded by `scripts/fetch-inav-targets.ps1`). `Domain/Targets` parses them
 (`TargetParser`) and `TargetCrossCheck` returns one Match / Mismatch / Unknown finding per check: `uart.count`, `uart.pads`, `i2c.buses`, `pwm.timers`
-(each `Sn` pad's `TIMx_CHy` note against the target's timer entry) and `pwm.count`. A null catalog field is Unknown, `#if` variants are a union (the
+(each `Sn` pad's `TIMx_CHy` note against the target's timer entry) and `pwm.count` (the number of `Sn` pads against the number of `Sn`-labelled
+outputs; the catalog `servoOutputs` and iNav's `MAX_PWM_OUTPUT_PORTS` are quoted as information and never change the verdict). A null catalog field is Unknown, `#if` variants are a union (the
 report says so), and the command exits 1 on a Mismatch or a component it cannot check. It calls no model and no network, and it writes nothing: a person
 still decides what to change and sets `verified`.
 

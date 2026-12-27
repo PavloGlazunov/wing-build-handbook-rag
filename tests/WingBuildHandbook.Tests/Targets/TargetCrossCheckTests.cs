@@ -175,11 +175,28 @@ public class TargetCrossCheckTests
     }
 
     [Fact]
-    public void Run_ServoOutputsAboveMaxPwm_Mismatch()
+    public void Run_EqualSPadAndOutputCountsDespiteServoOutputsAboveMax_MatchWithInfoSentence()
     {
         // Arrange
-        var component = Board(uartCount: null, servoOutputs: 12, pinout: null);
-        var target = Target(uarts: [], i2c: [], timers: [], maxPwm: 11);
+        var component = Board(uartCount: null, servoOutputs: 12, pinout: new Pinout(true, [.. SPads(11), new("LED", PinFunction.Pwm)]));
+        var target = Target(uarts: [], i2c: [], timers: [.. SOutputs(11), new("TIM3", "CH4", "TIM_USE_LED", null)], maxPwm: 11);
+
+        // Act
+        var findings = TargetCrossCheck.Run(component, target);
+
+        // Assert
+        var finding = findings.Single(f => f.Check == "pwm.count");
+        finding.Verdict.Should().Be(TargetVerdict.Match);
+        finding.Detail.Should().Contain("11 S pads").And.Contain("11 S outputs");
+        finding.Detail.Should().Contain("Info only: catalog servoOutputs 12, iNav MAX_PWM_OUTPUT_PORTS 11; the catalog may count outputs iNav does not drive.");
+    }
+
+    [Fact]
+    public void Run_DifferentSPadAndOutputCounts_Mismatch()
+    {
+        // Arrange
+        var component = Board(uartCount: null, servoOutputs: 8, pinout: new Pinout(true, SPads(8)));
+        var target = Target(uarts: [], i2c: [], timers: SOutputs(7), maxPwm: 11);
 
         // Act
         var findings = TargetCrossCheck.Run(component, target);
@@ -187,35 +204,56 @@ public class TargetCrossCheckTests
         // Assert
         var finding = findings.Single(f => f.Check == "pwm.count");
         finding.Verdict.Should().Be(TargetVerdict.Mismatch);
-        finding.Detail.Should().Contain("12").And.Contain("11");
+        finding.Detail.Should().Contain("8 S pads").And.Contain("7 S outputs");
     }
 
     [Fact]
-    public void Run_ServoOutputsBelowMax_Match()
+    public void Run_NullPinout_PwmCountUnknownWithPinoutMissingField()
     {
         // Arrange
-        var component = Board(uartCount: null, servoOutputs: 8, pinout: null);
-        var target = Target(uarts: [], i2c: [], timers: [], maxPwm: 11);
+        var component = Board(uartCount: null, servoOutputs: 12, pinout: null);
+        var target = Target(uarts: [], i2c: [], timers: SOutputs(11), maxPwm: 11);
 
         // Act
         var findings = TargetCrossCheck.Run(component, target);
 
         // Assert
-        findings.Single(f => f.Check == "pwm.count").Verdict.Should().Be(TargetVerdict.Match);
+        var finding = findings.Single(f => f.Check == "pwm.count");
+        finding.Verdict.Should().Be(TargetVerdict.Unknown);
+        finding.MissingFields.Should().BeEquivalentTo([new MissingField("test-fc", "pinout")]);
     }
 
     [Fact]
-    public void Run_TargetWithoutMaxPwm_PwmCountUnknown()
+    public void Run_NoSLabelledTargetOutput_PwmCountUnknownWithoutMissingFields()
     {
         // Arrange
-        var component = Board(uartCount: null, servoOutputs: 8, pinout: null);
-        var target = Target(uarts: [], i2c: [], timers: [], maxPwm: null);
+        var component = Board(uartCount: null, servoOutputs: 8, pinout: new Pinout(true, SPads(8)));
+        var target = Target(uarts: [], i2c: [], timers: [new("TIM3", "CH4", "TIM_USE_LED", null)], maxPwm: 11);
 
         // Act
         var findings = TargetCrossCheck.Run(component, target);
 
         // Assert
-        findings.Single(f => f.Check == "pwm.count").Verdict.Should().Be(TargetVerdict.Unknown);
+        var finding = findings.Single(f => f.Check == "pwm.count");
+        finding.Verdict.Should().Be(TargetVerdict.Unknown);
+        finding.MissingFields.Should().BeNull();
+        finding.Detail.Should().Contain("target");
+    }
+
+    [Fact]
+    public void Run_NoSPadInPinout_PwmCountUnknown()
+    {
+        // Arrange
+        var component = Board(uartCount: null, servoOutputs: 8, pinout: new Pinout(true, UartPads(1)));
+        var target = Target(uarts: [], i2c: [], timers: SOutputs(8), maxPwm: 8);
+
+        // Act
+        var findings = TargetCrossCheck.Run(component, target);
+
+        // Assert
+        var finding = findings.Single(f => f.Check == "pwm.count");
+        finding.Verdict.Should().Be(TargetVerdict.Unknown);
+        finding.MissingFields.Should().BeEquivalentTo([new MissingField("test-fc", "pinout")]);
     }
 
     internal static Component Board(int? uartCount, int? servoOutputs, Pinout? pinout) => new()
@@ -237,6 +275,12 @@ public class TargetCrossCheckTests
             new PinoutPad($"Tx{n}", PinFunction.UartTx, $"UART{n}"),
             new PinoutPad($"Rx{n}", PinFunction.UartRx, $"UART{n}"),
         })];
+
+    private static PinoutPad[] SPads(int count) =>
+        [.. Enumerable.Range(1, count).Select(n => new PinoutPad($"S{n}", PinFunction.Pwm))];
+
+    private static TimerOutput[] SOutputs(int count) =>
+        [.. Enumerable.Range(1, count).Select(n => new TimerOutput("TIM1", $"CH{n}", "TIM_USE_MC_MOTOR", $"S{n}"))];
 
     private static PinoutPad[] I2cPads(string group) =>
         [new("SDA", PinFunction.I2cSda, group), new("SCL", PinFunction.I2cScl, group)];

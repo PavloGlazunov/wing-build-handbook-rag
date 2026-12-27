@@ -9,7 +9,7 @@ namespace WingBuildHandbook.Tests.Targets;
 public class RepoTargetTests
 {
     [SkippableFact]
-    public void Run_RealF405WteAgainstMatekF405Te_FindsNoUartOrTimerMismatch()
+    public void Run_RealF405WteAgainstMatekF405Te_AllFiveChecksMatch()
     {
         // Arrange
         var catalogDir = RepoCatalogTests.FindRepoDataDir();
@@ -24,9 +24,10 @@ public class RepoTargetTests
         var findings = TargetCrossCheck.Run(component, target).ToDictionary(f => f.Check);
 
         // Assert
-        foreach (var check in new[] { "uart.count", "uart.pads", "i2c.buses", "pwm.timers" })
-            findings[check].Verdict.Should().Be(TargetVerdict.Match, findings[check].Detail);
-        findings["pwm.count"].Verdict.Should().Be(TargetVerdict.Mismatch);
-        findings["pwm.count"].Detail.Should().Contain("12").And.Contain("11");
+        findings.Keys.Should().BeEquivalentTo("uart.count", "uart.pads", "i2c.buses", "pwm.timers", "pwm.count");
+        foreach (var finding in findings.Values)
+            finding.Verdict.Should().Be(TargetVerdict.Match, finding.Detail);
+        findings["pwm.count"].Detail.Should().Contain("11 S pads").And.Contain("11 S outputs")
+            .And.Contain("servoOutputs 12").And.Contain("MAX_PWM_OUTPUT_PORTS 11");
     }
 }

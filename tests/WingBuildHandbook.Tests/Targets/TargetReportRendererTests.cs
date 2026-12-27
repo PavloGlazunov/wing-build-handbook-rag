@@ -16,7 +16,7 @@ public class TargetReportRendererTests
         List<TargetFinding> findings =
         [
             new("uart.count", TargetVerdict.Unknown, "Catalog has no UART count.", [new MissingField("test-fc", "uartCount")]),
-            new("pwm.count", TargetVerdict.Mismatch, "Catalog lists 12 servo outputs, target drives 11."),
+            new("pwm.count", TargetVerdict.Mismatch, "Catalog has 8 S pads, target has 7 S outputs."),
         ];
 
         // Act

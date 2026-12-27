@@ -29,7 +29,7 @@ and a new `Platform` enum (`Unspecified`, `FlyingWing`, `Plane`) lets the rules 
 ### Alternative 2: Write straight to the catalog and Qdrant
 - **Pros**: the uploaded part becomes searchable for everyone.
 - **Cons**: unverified, model-extracted data lands next to verified data.
-- **Why not**: the risk of polluting the catalog with unchecked values.
+- **Why not**: unchecked values could pollute the catalog.
 
 ### Alternative 3: Send the PDF to Claude as a document block
 - **Pros**: no extraction code.

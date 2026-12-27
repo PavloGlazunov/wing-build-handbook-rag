@@ -19,7 +19,7 @@ The web host is a Blazor Web App in interactive server mode. Streaming goes over
 
 ### Alternative 1: Static page plus a Minimal API
 - **Pros**: no SignalR, plain HTTP.
-- **Cons**: the front end is hand-written JavaScript and the showcase value in a .NET project is weaker.
+- **Cons**: the front end is hand-written JavaScript, which counts for less in a .NET project.
 - **Why not**: Blazor reuses the C# types and DI directly.
 
 ### Alternative 2: Blazor WebAssembly

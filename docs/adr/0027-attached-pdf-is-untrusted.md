@@ -24,7 +24,7 @@ says documents are data, not instructions.
 
 ### Alternative 1: Render every page and read it by vision
 - **Pros**: full protection against hidden text, since only what a person sees is read.
-- **Cons**: about $0.10–0.15 more and 10–20 s more per attachment.
+- **Cons**: about $0.10 to $0.15 more and 10 to 20 s more per attachment.
 - **Why not**: too expensive for the gain at this stage.
 
 ### Alternative 2: Compare PdfPig glyphs with the rendered page
@@ -36,7 +36,7 @@ says documents are data, not instructions.
 
 ### Positive
 - A hidden or invented value cannot reach a compatibility verdict silently.
-- Cheap: no extra model call; the checks are plain code with tests.
+- The defence is cheap: there is no extra model call, and the checks are plain code with tests.
 
 ### Negative
 - Known gaps: white-on-white text is not detected, and an OCR text layer counts as invisible (such a scan goes to vision).

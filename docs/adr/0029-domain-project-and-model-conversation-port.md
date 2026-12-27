@@ -41,7 +41,7 @@ sit in `Core/Extraction`. `AdvisorAgent` and `ChatSession` move to `Core/Agent`,
 
 ### Positive
 - The rules compile with no package, so Domain cannot touch IO or a model.
-- The port later let `Chat.Ollama` and record/replay in without touching Core ([ADR-0033](0033-testing-agent-without-claude-replay-and-local-model.md)).
+- The port later let `Chat.Ollama` and record/replay plug in without touching Core ([ADR-0033](0033-testing-agent-without-claude-replay-and-local-model.md)).
 - Single-implementation extractor interfaces (`ISpecExtractor`, `IPinoutExtractor`) were removed in the same cleanup wave: the classes take completer delegates, and tests stub those. `IDocStore` and a few others were kept on purpose (it has a fake, and Core must not know Qdrant).
 
 ### Negative

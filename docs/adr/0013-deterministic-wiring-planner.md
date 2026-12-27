@@ -32,15 +32,15 @@ first I2C pair. The `plan_wiring` tool returns the plan; the prompt says wiring 
 - **Why not**: they differ per board; the datasheet-derived `SuggestedFor` field keeps the rule in data.
 
 ### Alternative 4: Infer a voltage for unlabelled `4V5` or `Vx` pads
-- **Why not**: a review suggestion rejected as unsafe; a wrong voltage means a damaged part.
+- **Why not**: a review suggested it and it was rejected as unsafe, because a wrong voltage means a damaged part.
 
 ## Consequences
 
 ### Positive
-- The same plan every time, pinned by a test on a real board; the battery is never wired to a part's 5 V output; the planner does not depend on pad order in the JSON.
+- The planner gives the same plan every time, and a test on a real board pins it. It never wires the battery to a part's 5 V output and does not depend on pad order in the JSON.
 
 ### Negative
-- Verification is manual and the bottleneck (ADR-0036). Servo, ESC-signal and video wiring are not planned.
+- Verification is manual and is the bottleneck (ADR-0036). Servo, ESC-signal and video wiring are not planned.
 
 ### Risks
 - A wrong `verified: true` makes the plan look trustworthy; only a person sets the flag, after comparing every pad.

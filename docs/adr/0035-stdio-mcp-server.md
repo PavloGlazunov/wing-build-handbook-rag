@@ -57,7 +57,7 @@ The sessions did not weigh alternatives 1 to 3. They are reconstructed on 2026-1
 
 ### Positive
 - The MCP server and the agent cannot drift apart; one schema and one dispatcher.
-- Testable with the MCP inspector and with unit tests, no model needed.
+- The server can be tested with the MCP inspector and with unit tests, with no model needed.
 
 ### Negative
 - No grounding check, no retry, no system prompt: it is a tool library, not the chat assistant.

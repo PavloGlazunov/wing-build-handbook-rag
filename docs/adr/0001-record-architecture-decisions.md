@@ -28,7 +28,7 @@ A change to a recorded decision gets a new ADR that supersedes the old one. The 
 ### Alternative 2: Leave the history in the session transcripts
 - **Pros**: no work.
 - **Cons**: not in the repository, not searchable by a new contributor, and lost when the transcripts are cleaned.
-- **Why not**: the "why" is the part that gets lost first.
+- **Why not**: the reasons for a decision are what a transcript loses first.
 
 ## Consequences
 

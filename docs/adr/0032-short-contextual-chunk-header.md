@@ -43,7 +43,7 @@ stored and cited text stays the raw chunk. The content hash covers the header, s
 ### Risks
 - Results are on 70 real questions: 0.03 is a few cases. The numbers are read with that caveat in `EVALS.md`.
 
-**Revisit if**: a header with the page as a separate experiment shows a gain, or the corpus changes shape (then re-measure).
+**Revisit if**: an experiment with the page number as its own header line shows a gain, or the corpus changes shape (then re-measure).
 
 ## Related
 

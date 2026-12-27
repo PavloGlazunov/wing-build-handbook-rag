@@ -24,7 +24,7 @@ provider (`fpv_docs_v2` for Vertex, `fpv_docs_bge_m3` for Ollama), so switching 
 ### Alternative 1: Ollama adapter inside Infrastructure
 - **Pros**: fewer projects.
 - **Cons**: the embedding SDKs stay next to Qdrant and Claude code.
-- **Why not**: the owner asked for providers as separate projects, in the way of ports and adapters; the same shape was reused later for `Rerank.Tei` and `Chat.Ollama`.
+- **Why not**: the owner asked for providers as separate projects, in the ports-and-adapters style; the same shape was reused later for `Rerank.Tei` and `Chat.Ollama`.
 
 ### Alternative 2: Provider, collection and vector size as three config keys
 - **Pros**: no derived configuration.

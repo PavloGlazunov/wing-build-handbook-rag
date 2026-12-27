@@ -47,7 +47,7 @@ the verdict `Unknown`, never `Fail` and never a guess. Both the retrieval part a
 - The catalog needs upkeep; each new kind of check is code, not a prompt change.
 
 ### Risks
-- The model can still misword a correct result; limited by rendering engine output as markdown that is shown verbatim (ADR-0015) and by the grounding check (ADR-0011).
+- The model can still misword a correct result. Two things limit that: engine output is rendered as markdown and shown verbatim (ADR-0015), and the grounding check (ADR-0011) runs on every answer.
 
 **Revisit if**: a rule cannot be written as a function over the catalog.
 

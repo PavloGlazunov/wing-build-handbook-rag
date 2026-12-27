@@ -21,7 +21,7 @@ The estimates are plain C# over public formulas in `Domain/Compatibility`, expos
 ### Alternative 1: Use the external calculator
 - **Pros**: an established tool with a large motor and propeller database.
 - **Cons**: no way to call it, paid data, and results may not be reused.
-- **Why not**: it cannot be integrated or redistributed. Only the idea of which inputs matter was borrowed. The estimator tells the user to check the motor and propeller in a dedicated calculator.
+- **Why not**: it cannot be integrated or redistributed. The project borrowed only the idea of which inputs matter. The estimator tells the user to check the motor and propeller in a dedicated calculator.
 
 ### Alternative 2: Keep the simple mission-preset model
 - **Pros**: needs only weight, no wingspan or area.

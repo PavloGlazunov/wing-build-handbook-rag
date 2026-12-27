@@ -31,7 +31,7 @@ Unit tests call nothing external. Claude reaches the code as delegates, for exam
 
 ### Positive
 - `dotnet test` works on a clean machine with no secrets.
-- Unit tests must not need Application Default Credentials: for example `ClaudeClientFactory.CreateFallbackHandler` was split out because building a Vertex client reads ADC.
+- Unit tests need no Application Default Credentials: for example `ClaudeClientFactory.CreateFallbackHandler` was split out because building a Vertex client reads ADC.
 - Repo-data tests (`RepoCatalogTests`, `RepoWiringTests`) validate every real catalog file and a real board plan on each run.
 
 ### Negative

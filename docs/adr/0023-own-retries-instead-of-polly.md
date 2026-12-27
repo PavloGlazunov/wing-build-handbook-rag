@@ -22,7 +22,7 @@ A failed tool returns `{"error": ...}`. When the failure is transient (an `HttpR
 ### Alternative 1: Polly
 - **Pros**: a standard resilience library with policies for retry, timeout and circuit breaking.
 - **Cons**: a new dependency and configuration for two retry loops that already work.
-- **Why not**: the added weight is not justified by the use. No Polly package is in the solution.
+- **Why not**: a package and its configuration would outweigh two small loops that already work. No Polly package is in the solution.
 
 ## Consequences
 

@@ -22,7 +22,7 @@ is used. `Microsoft.Extensions.AI` is referenced only for the `IEmbeddingGenerat
 ### Alternative 1: Python with LlamaIndex or LangChain
 - **Pros**: the standard RAG route, fastest to a first result.
 - **Cons**: leaves the owner's own ecosystem; the pieces stay hidden behind the framework.
-- **Why not**: the aim is to understand and show every stage; staying in .NET also makes the project stand out among RAG portfolios.
+- **Why not**: the aim is to understand and show every stage; staying in .NET also sets the project apart from the usual Python RAG portfolio.
 
 ### Alternative 2: Semantic Kernel or LangChain for .NET
 - **Pros**: less code to write.

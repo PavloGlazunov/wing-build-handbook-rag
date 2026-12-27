@@ -48,7 +48,7 @@ On 2026-12-22 these rules became warnings, and so build errors: CA1305, CA1310, 
 - `dotnet format` fixes whitespace and ordering automatically, so the check costs little.
 
 ### Negative
-- Analyzers do not see everything. CA1305 flags a call such as `double.ToString(string)`, but not an interpolated `$"{v:0.#}"`; a scratch project on 2026-12-27 confirmed this. The wiring planner bug was of that second kind, so the analyzer alone would not have caught it. Culture of interpolated numbers is held by the `ToInvariant` helper and by a wiring test that runs under uk-UA (`WiringPlannerTests`, via `CultureScope`).
+- Analyzers do not see everything. CA1305 flags a call such as `double.ToString(string)`, but not an interpolated `$"{v:0.#}"`; a scratch project on 2026-12-27 confirmed this. The wiring planner bug was of that second kind, so the analyzer alone would not have caught it. The `ToInvariant` helper keeps interpolated numbers culture-independent, and a wiring test that runs under uk-UA (`WiringPlannerTests`, via `CultureScope`) checks it.
 - Every new analyzer rule can fail a build after an SDK update, and a diagnostic may need a documented suppression.
 - Warnings as errors makes experiments slower: an unused variable stops the build.
 

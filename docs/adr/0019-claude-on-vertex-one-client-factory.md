@@ -9,7 +9,7 @@
 
 The project started on the Anthropic API with a personal key and a small credit balance. Embeddings already ran on Vertex AI with Application Default Credentials (ADR-0005), so there were two accounts, two bills and a separate key to manage.
 Claude is available on Vertex, Amazon Bedrock and Azure AI Foundry, and the SDK packages for all of them produce the same client type.
-Vertex and the other clouds have no server-side refusal fallback: a request the safety classifiers refuse ended the turn as declined.
+Vertex and the other clouds have no server-side refusal fallback: a request the safety classifiers refuse ends the turn as declined.
 
 ## Decision
 
@@ -25,7 +25,7 @@ Claude runs on Vertex AI by default (`Claude:Provider`), in the `global` region,
 ### Alternative 2: Move to Gemini on GCP
 - **Pros**: native to GCP, with a free trial.
 - **Cons**: a large rework, and the project stops being a Claude project.
-- **Why not**: the assistant advised against it and the owner went with Vertex: it would be a large rework for no engineering gain.
+- **Why not**: the assistant advised against it and the owner went with Vertex. It would be a large rework for no engineering gain.
 
 ### Alternative 3: Claude through the GCP Marketplace
 - **Pros**: billed through GCP.

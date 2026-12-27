@@ -44,12 +44,12 @@ iNav's `MAX_PWM_OUTPUT_PORTS` count different things (ArduPilot counts the LED p
 ## Consequences
 
 ### Positive
-- A second, independent source disagrees with a misread pad before a person sets `verified`, at no cost and with no model.
+- A second source, separate from the datasheet transcription, can disagree with a misread pad before a person sets `verified`, at no cost and with no model.
 - The catalog model, the agent tools and the eval cassettes are untouched. The parser and the check have unit tests on small synthetic fixtures in iNav's syntax.
 - The pinned tag makes a report reproducible.
 
 ### Negative
-- One board is covered today: only `matek-f405-wte` has a verified pinout and a mapped target. For it, all five checks match and the command exits 0.
+- One board is covered today: `matek-f405-wte` is the only flight controller with a verified pinout and a mapped target. For it, all five checks match and the command exits 0.
   `pwm.count` finds 11 S pads and 11 S outputs. The report also lists `servoOutputs` 12 and `MAX_PWM_OUTPUT_PORTS` 11, and does not count that gap as a mismatch.
 - The view is iNav-only. A mismatch can be a pad that is right for ArduPlane and not for iNav.
 - Where a target has `#if` variants the sets are a union, so a pad that exists in only one variant passes.
@@ -65,6 +65,6 @@ iNav's `MAX_PWM_OUTPUT_PORTS` count different things (ArduPilot counts the LED p
 
 ## Related
 
-- Commits: 4bcd9cb (parser), e1826f0 (cross-check), 5ba6a28 (command and fetch script)
-- Code: `src/WingBuildHandbook.Domain/Targets/`, `src/WingBuildHandbook.Cli/Commands/CheckTargetsCommand.cs`, `data/targets/targets.json`, `scripts/fetch-inav-targets.ps1`
+- Commits: 4bcd9cb (parser), a08540d (`#if` flag also read from `target.c`), e1826f0 (cross-check), 5ba6a28 (command and fetch script), 5402ad3 (edge cases in the mapping and `pwm.timers`), 13de875 (`pwm.count` compares S pads with S outputs)
+- Code: `src/WingBuildHandbook.Domain/Targets/`, `src/WingBuildHandbook.Core/Targets/TargetMapping.cs`, `src/WingBuildHandbook.Cli/Commands/CheckTargetsCommand.cs`, `data/targets/targets.json`, `scripts/fetch-inav-targets.ps1`
 - Docs: ARCHITECTURE.md "Catalog"; [ADR-0007](0007-hand-collected-corpus-pdfs-not-in-git.md) (third-party files stay out of git), [ADR-0008](0008-catalog-from-structured-outputs.md), [ADR-0013](0013-deterministic-wiring-planner.md), [ADR-0036](0036-pinout-review-page.md)

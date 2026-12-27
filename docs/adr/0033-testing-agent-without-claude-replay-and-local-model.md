@@ -1,7 +1,7 @@
 # ADR-0033: The agent loop is tested without Claude: record/replay and a local model
 
 **Date**: 2026-12-20
-**Recorded**: 2026-12-25 (retrospective)
+**Recorded**: 2026-12-25 (retrospective), revised 2026-12-27 after checking its claims against the code
 **Status**: accepted
 **Deciders**: Project owner, with Claude
 
@@ -27,7 +27,8 @@ cassettes hold only Claude's answers. Objects with per-run state come from facto
 ### Alternative 1: Record and replay at the HTTP level
 - **Pros**: also covers the Claude client code.
 - **Cons**: ties cassettes to the wire format of the SDK.
-- **Why not**: the plan named it as the other option; the session history does not record why it was not chosen.
+- **Why not**: the wire changes with the platform and with every request. The agent streams (`ClaudeStreaming.SendAsync` calls `CreateStreaming` when a text callback is set), so a cassette would hold server-sent events. `ClaudeClientFactory` builds the same SDK client for Vertex, the Anthropic API, Bedrock and Foundry, each with its own URL and credentials, so a recording from one would not match another. Matching requests would fail after any change to the system prompt or a tool schema, and the only fix is to record again, while the turn-level cassette replays its tool calls against the real `AdvisorTools` and reports `drift`. An HTTP recording would also not cover `Chat.Ollama`. The `IModelConversation` port ([ADR-0029](0029-domain-project-and-model-conversation-port.md)) is where provider details end, so recording there works for both providers. The price is that replay does not run the Claude client code (`ClaudeConversation`, `ClaudeStreaming`); `ClaudeStreamingTests` covers the streaming part with stubbed events, and a paid `eval` or `chat` run is the only check against the real API.
+- *Reconstructed on 2026-12-27 from the code. The plan named HTTP-level recording as the other option, and the sessions do not record why it was not chosen.*
 
 ### Alternative 2: A larger local model (`qwen3:14b`)
 - **Pros**: kept Ukrainian and refused off-topic questions correctly.

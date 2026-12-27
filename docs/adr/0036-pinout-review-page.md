@@ -1,7 +1,7 @@
 # ADR-0036: The pinout review page is a Development-only tool that writes one flag
 
 **Date**: 2026-12-23
-**Recorded**: 2026-12-25 (retrospective)
+**Recorded**: 2026-12-25 (retrospective), revised 2026-12-27 after checking its claims against the code
 **Status**: accepted
 **Deciders**: Project owner, with Claude
 
@@ -27,7 +27,8 @@ only when the environment is Development, and "Mark verified" is enabled after a
 ### Alternative 1: Edit pads on the page
 - **Pros**: fixes could be made in place.
 - **Cons**: a general editor for catalog JSON, with validation to match.
-- **Why not**: not evidenced as weighed. The page is flag-only by design; a fix goes through the JSON or `extract-pinouts --force`.
+- **Why not**: an editor would blur what `verified` means. The flag says a person compared the pads with the datasheet. If the same screen could change a pad and then set the flag, it would no longer vouch for what the model extracted. The page would also need its own validation of the catalog JSON (today that is `RepoCatalogTests`), could not keep the rewrite byte for byte (`SetVerifiedAsync_EveryRepoCatalogFileWithAPinout_IsRewrittenByteForByteWhenTheFlagStays` pins that), and would turn the `Stale` check into a conflict between the editor and the reviewer. A fix goes through the JSON or `extract-pinouts --force`, and both leave a diff in git.
+- *Reconstructed on 2026-12-27 from the code. The sessions record only that the page is flag-only.*
 
 ### Alternative 2: Leave verification to hand-edited JSON
 - **Pros**: no code.

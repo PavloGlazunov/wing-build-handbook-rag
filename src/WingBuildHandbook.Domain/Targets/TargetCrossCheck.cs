@@ -84,9 +84,10 @@ public static partial class TargetCrossCheck
             else if (!outputs.Any(t => t.Timer == timer && t.Channel == channel))
                 problems.Add($"{label} is {timer}_{channel} in the catalog, {string.Join(" / ", outputs.Select(t => $"{t.Timer}_{t.Channel}"))} in the target");
         }
-        var padLabels = pads.Select(p => p.Label).ToHashSet();
+        // A pad without a timer note is missing catalog info, not a disagreement: only an output with no S<n> pad at all is reported.
+        var padLabels = pinout.Pads.Where(p => p.Function == PinFunction.Pwm && OutputLabelRegex().IsMatch(p.Label)).Select(p => p.Label).ToHashSet();
         foreach (var label in target.Timers.Select(t => t.Label).OfType<string>().Where(l => OutputLabelRegex().IsMatch(l) && !padLabels.Contains(l)).Distinct().OrderBy(LabelNumber))
-            problems.Add($"{label} is in the target but has no pad with a timer note in the catalog");
+            problems.Add($"{label} is in the target but has no PWM pad in the catalog");
 
         return problems.Count == 0
             ? new(check, TargetVerdict.Match, Inv($"All {pads.Count} labelled PWM pads use the timer and channel the target assigns."))

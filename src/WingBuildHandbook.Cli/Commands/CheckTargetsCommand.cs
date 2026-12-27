@@ -1,7 +1,7 @@
-﻿using System.Text.Json;
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Ingest;
+using WingBuildHandbook.Core.Targets;
 using WingBuildHandbook.Domain.Targets;
 
 namespace WingBuildHandbook.Cli.Commands;
@@ -13,8 +13,6 @@ namespace WingBuildHandbook.Cli.Commands;
 /// </summary>
 public static class CheckTargetsCommand
 {
-    private sealed record Mapping(string InavTag, Dictionary<string, string> Targets);
-
     public static Task<int> RunAsync(IServiceProvider services, string[] args, CancellationToken ct)
     {
         var i = Array.IndexOf(args, "--component");
@@ -29,12 +27,16 @@ public static class CheckTargetsCommand
             return Task.FromResult(1);
         }
 
-        var mapping = JsonSerializer.Deserialize<Mapping>(File.ReadAllText(mappingPath), new JsonSerializerOptions(JsonSerializerDefaults.Web))
-                      ?? throw new InvalidDataException($"{mappingPath} is empty");
+        if (!TargetMapping.TryParse(File.ReadAllText(mappingPath), out var mapping, out var mappingProblem))
+        {
+            Console.WriteLine($"problem: {mappingProblem}");
+            return Task.FromResult(1);
+        }
+
         var store = CatalogStore.Load(layout.CatalogDir);
 
         List<string> ids;
-        if (only is null) ids = [.. mapping.Targets.Keys.Order(StringComparer.Ordinal)];
+        if (only is null) ids = [.. mapping.ComponentIds];
         else ids = [only];
 
         var problems = 0;
@@ -49,7 +51,7 @@ public static class CheckTargetsCommand
                 problems++;
                 continue;
             }
-            if (!mapping.Targets.TryGetValue(id, out var targetName))
+            if (mapping.TargetFor(component.Id) is not { } targetName)
             {
                 Console.WriteLine($"problem: {id} has no iNav target in targets.json");
                 problems++;

@@ -124,7 +124,9 @@ experiment log live in `EVALS.md`; paste a new baseline from `--report`, never b
 
 `RepoCatalogTests` validates every file in `data/catalog/`; `RepoWiringTests` plans a real board from the verified
 pinouts and asserts the pad names the wiring eval cases expect. Editing catalog JSON or the planner can break these
-and the matching `eval/questions.jsonl` facts and README demo — update them together. Unit tests use
+and the matching `eval/questions.jsonl` facts and README demo — update them together. `RepoTargetTests` checks the real
+`matek-f405-wte` against the fetched iNav `MATEKF405TE` (skips when `data/targets/MATEKF405TE` is absent), so editing that file's
+`servoOutputs`, S-pad notes or UART groups can break it. Unit tests use
 `tests/.../TestData/catalog/` and fakes in `tests/.../Fakes/` (`FakeDocStore`, `FakeEmbeddingGenerator`,
 `FakeHttpHandler`); Claude calls are injected as delegates (`Func<MessageCreateParams, ..., Task<BetaMessage>>`,
 completer funcs for `SpecExtractor` / `PinoutExtractor` / `DiagramDescriber`), so tests stub them directly.

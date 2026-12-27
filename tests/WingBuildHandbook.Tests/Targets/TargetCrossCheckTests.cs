@@ -133,6 +133,20 @@ public class TargetCrossCheckTests
     }
 
     [Fact]
+    public void Run_PadWithoutTimerNote_TargetOutputNotReportedAsPadless()
+    {
+        // Arrange
+        var component = Board(uartCount: null, servoOutputs: null, pinout: new Pinout(true, [new("S1", PinFunction.Pwm, Note: "TIM8_CH4"), new("S2", PinFunction.Pwm, Note: "")]));
+        var target = Target(uarts: [], i2c: [], timers: [new("TIM8", "CH4", "TIM_USE_MC_MOTOR", "S1"), new("TIM1", "CH3", "TIM_USE_MC_MOTOR", "S2")], maxPwm: null);
+
+        // Act
+        var findings = TargetCrossCheck.Run(component, target);
+
+        // Assert
+        findings.Single(f => f.Check == "pwm.timers").Verdict.Should().Be(TargetVerdict.Match);
+    }
+
+    [Fact]
     public void Run_NoPwmPadWithTimerNote_PwmTimersUnknown()
     {
         // Arrange

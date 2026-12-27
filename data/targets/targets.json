@@ -1,0 +1,6 @@
+{
+  "inavTag": "9.1.0",
+  "targets": {
+    "matek-f405-wte": "MATEKF405TE"
+  }
+}

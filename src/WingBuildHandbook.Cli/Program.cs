@@ -16,6 +16,7 @@ if (command is null or "--help" or "-h")
 
           ingest [--force-catalog] [--vision-all] [--force-embed] [--chunking structural|semantic|small-to-big] [--semantic-percentile 90] [--child-chars 800]  index data/ into Qdrant (unchanged documents are skipped), extract catalog JSON
           extract-pinouts [--component <id>] [--force]  add pads to catalog files from the cached datasheet transcriptions
+          check-targets [--component <id>]          compare catalog pinouts with the iNav target files fetched by scripts/fetch-inav-targets.ps1 (no model calls, writes nothing)
           search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid] [--rerank]
           chat [--local]                            interactive advisor (--local: the Ollama model of the OllamaChat section instead of Claude)
           eval [--only id1,id2] [--record|--replay] [--local] [--cassettes dir]  run eval/questions.jsonl (all cases, or just the named ones to save money); --record saves the model's tool calls and answers per case, --replay plays them back with no model call; --local uses the Ollama model
@@ -43,6 +44,7 @@ try
     {
         "ingest" => await IngestCommand.RunAsync(services, args, cts.Token),
         "extract-pinouts" => await ExtractPinoutsCommand.RunAsync(services, args, cts.Token),
+        "check-targets" => await CheckTargetsCommand.RunAsync(services, args, cts.Token),
         "search" => await SearchCommand.RunAsync(services, args, cts.Token),
         "chat" => await ChatCommand.RunAsync(services, args, cts.Token),
         "eval" => await EvalCommand.RunAsync(services, args, cts.Token),

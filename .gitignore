@@ -12,3 +12,4 @@ demo/
 docs/*
 !docs/adr/
 .claude/skills/verify/SKILL.md
+data/targets/*/

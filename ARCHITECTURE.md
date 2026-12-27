@@ -46,7 +46,7 @@ flowchart TD
 
 | Project | Holds | May not |
 |---|---|---|
-| `Domain` | `Catalog` (component, pinout, enums, query, `CatalogJson`), `Compatibility`, `Wiring`: pure functions over immutable records | reference a package, touch a file, a PDF or a model |
+| `Domain` | `Catalog` (component, pinout, enums, query, `CatalogJson`), `Compatibility`, `Wiring`, `Targets` (parser of an iNav `target.h` / `target.c` and the pinout cross-check): pure functions over immutable records | reference a package, touch a file, a PDF or a model |
 | `Core` | use cases and ports: `Agent`, `Ingest`, `Extraction`, `Catalog` (`CatalogStore`), `Embeddings`, `VectorStore`, `Rerank`, `Eval`, `Rendering`, `Usage`; local libraries only (PdfPig, PDFtoImage, Markdig) and the abstractions `IEmbeddingGenerator`, `IDocStore`, `IReranker`, `IModelConversation` | reference Anthropic, Google or Qdrant |
 | `Embeddings.Vertex`, `Embeddings.Ollama` | one `IEmbeddingGenerator` and its options class each; no DI code | reference anything but Core (Vertex adds Google.Apis.Auth) |
 | `Chat.Ollama` | `OllamaConversation`, an `IModelConversation` over Ollama `/api/chat` | reference anything but Core |
@@ -116,6 +116,14 @@ vision transcription from `data/.cache/` that the extractor read) and writes `pi
 (thin Razor page over it): it reads the catalog file itself, never calls a model, looks PDFs up among the component's own documents (the request never
 names a path), and refuses a verify when the pads changed since the page loaded (a version hash of the pads). The write keeps the file byte for byte
 apart from the flag (`PinoutReviewerTests` checks every repo catalog file). The running chat holds the catalog loaded at start-up, so it sees the flag after a restart.
+
+A pinout can also be cross-checked against iNav's own definition of the board ([ADR-0037](docs/adr/0037-inav-target-cross-check.md)).
+`check-targets [--component <id>]` reads `data/targets/targets.json` (the pinned iNav tag and the catalog id to target name map) and the
+git-ignored `data/targets/<TARGET>/target.h` and `target.c` (GPL-3, downloaded by `scripts/fetch-inav-targets.ps1`). `Domain/Targets` parses them
+(`TargetParser`) and `TargetCrossCheck` returns one Match / Mismatch / Unknown finding per check: `uart.count`, `uart.pads`, `i2c.buses`, `pwm.timers`
+(each `Sn` pad's `TIMx_CHy` note against the target's timer entry) and `pwm.count`. A null catalog field is Unknown, `#if` variants are a union (the
+report says so), and the command exits 1 on a Mismatch or a component it cannot check. It calls no model and no network, and it writes nothing: a person
+still decides what to change and sets `verified`.
 
 ## Deterministic engines
 

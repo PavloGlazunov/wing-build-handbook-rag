@@ -44,3 +44,4 @@ decision was made; the `Recorded` line marks them as retrospective. Where the hi
 | [0034](0034-opentelemetry-design.md) | OpenTelemetry: one ActivitySource in Core, opt-in OTLP, no content | accepted (supersedes [0020](0020-logging-through-ilogger-only.md)) | 2026-12-22 |
 | [0035](0035-stdio-mcp-server.md) | A stdio MCP server over the same tool schemas | accepted | 2026-12-22 |
 | [0036](0036-pinout-review-page.md) | The pinout review page is a Development-only tool that writes one flag | accepted | 2026-12-23 |
+| [0037](0037-inav-target-cross-check.md) | A pinout is cross-checked against the iNav target files, as a dev-time command | accepted | 2026-12-27 |

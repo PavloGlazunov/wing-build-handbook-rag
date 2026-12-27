@@ -29,7 +29,7 @@ dotnet run --project src/WingBuildHandbook.Web                    # Blazor chat,
 dotnet run --project src/WingBuildHandbook.Mcp -- --Data:Root=<abs path to data>   # MCP server over stdio; try it: npx @modelcontextprotocol/inspector dotnet run --project src/WingBuildHandbook.Mcp -- --Data:Root=<abs path>
 ```
 
-CLI commands: `ingest [--force-catalog] [--vision-all] [--force-embed] [--chunking structural|semantic] [--semantic-percentile 90]`, `extract-pinouts [--component <id>] [--force]`,
+CLI commands: `ingest [--force-catalog] [--vision-all] [--force-embed] [--chunking structural|semantic] [--semantic-percentile 90]`, `extract-pinouts [--component <id>] [--force]`, `check-targets [--component <id>]`,
 `search "<q>" [--component <id>] [--type ...] [--top 5] [--mode dense|hybrid] [--rerank]`, `chat [--debug] [--local]`,
 `eval [--only id1,id2] [--verbose] [--record|--replay] [--local] [--cassettes dir]`, `eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams] [--rerank] [--route] [--expand] [--expand-sparse] [--report f.md]`.
 
@@ -132,4 +132,5 @@ completer funcs for `SpecExtractor` / `PinoutExtractor` / `DiagramDescriber`), s
 ## Repo notes
 
 - `data/**/*.pdf`, `data/.cache/`, `docs/` (except `docs/adr/`) are git-ignored; datasheet sources listed in `data/sources.md`.
+- `data/targets/*/` (iNav `target.h` / `target.c`, GPL-3, fetched by `scripts/fetch-inav-targets.ps1`) is git-ignored; `check-targets` compares them with catalog pinouts, no model call.
 - Out of scope: prices/availability, quadcopters / Betaflight, servo / ESC-signal / video wiring in the planner.

@@ -100,4 +100,22 @@ public class TargetParserTests
         withIf.HasConditionals.Should().BeTrue();
         withoutIf.HasConditionals.Should().BeFalse();
     }
+
+    [Fact]
+    public void Parse_ConditionalAroundDefTim_FlagsConditionalsAndKeepsTimer()
+    {
+        // Arrange
+        const string source = """
+            #ifdef X_SD
+                DEF_TIM(TIM4, CH1, PB6, TIM_USE_OUTPUT_AUTO, 0, 0), // S1
+            #endif
+            """;
+
+        // Act
+        var target = TargetParser.Parse("TEST", "#define USE_UART1", source);
+
+        // Assert
+        target.HasConditionals.Should().BeTrue();
+        target.Timers.Should().ContainSingle().Which.Label.Should().Be("S1");
+    }
 }

@@ -13,7 +13,7 @@ public sealed record TimerOutput(string Timer, string Channel, string Use, strin
 /// <param name="I2cBuses">Numbers of every <c>USE_I2C_DEVICE_n</c> define.</param>
 /// <param name="Timers">Every active <c>DEF_TIM</c> line.</param>
 /// <param name="MaxPwmOutputPorts"><c>MAX_PWM_OUTPUT_PORTS</c> when stated.</param>
-/// <param name="HasConditionals">The header uses <c>#if</c>, <c>#ifdef</c> or <c>#ifndef</c>, so the sets are a union over branches.</param>
+/// <param name="HasConditionals">The header or the source uses <c>#if</c>, <c>#ifdef</c> or <c>#ifndef</c>, so the sets and timers are a union over branches.</param>
 public sealed record TargetDefinition(
     string Name,
     IReadOnlySet<int> Uarts,

@@ -27,6 +27,7 @@ public static partial class TargetParser
         List<TimerOutput> timers = [];
         foreach (var line in Lines(source))
         {
+            if (ConditionalRegex().IsMatch(line)) conditionals = true;
             if (DefTimRegex().Match(line) is not { Success: true } tim) continue;
 
             var label = LabelRegex().Match(line[tim.Length..]) is { Success: true } l ? l.Groups[1].Value : null;

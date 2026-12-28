@@ -33,6 +33,8 @@ public sealed class IngestPipeline(
         // Checked first: per document this would only fail after the vision calls were paid for.
         if (options.Chunking == ChunkingStrategy.Semantic && semanticChunker is null)
             throw new InvalidOperationException("Semantic chunking needs a SemanticChunker.");
+        if (options.Tables && options.Chunking == ChunkingStrategy.Semantic)
+            throw new InvalidOperationException("Reading tables does not work with semantic chunking: it cuts at sentence ends, inside table rows. Use structural or small-to-big.");
 
         await store.EnsureCollectionAsync(ct);
 
@@ -72,7 +74,7 @@ public sealed class IngestPipeline(
     private async Task<DocumentResult> IngestDocumentAsync(
         string path, DocType docType, string? componentId, IngestOptions options, CancellationToken ct)
     {
-        var doc = DocumentLoader.Load(path, docType, componentId);
+        var doc = DocumentLoader.Load(path, docType, componentId, tables: options.Tables);
         var (pages, diagramPages) = await ResolveDiagramPagesAsync(doc, options.VisionAll, ct);
         var text = string.Join("\n\n", pages.Select(p => p.Text));
 

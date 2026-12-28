@@ -170,7 +170,7 @@ Search queries are embedded once and remembered in `data/.cache/embeddings/`.
 ## Commands
 
 ```powershell
-dotnet run --project src/WingBuildHandbook.Cli -- ingest [--force-catalog] [--vision-all] [--force-embed]
+dotnet run --project src/WingBuildHandbook.Cli -- ingest [--force-catalog] [--vision-all] [--force-embed] [--tables]
 dotnet run --project src/WingBuildHandbook.Cli -- extract-pinouts [--component <id>] [--force]   # one Claude call per component without a pinout
 dotnet run --project src/WingBuildHandbook.Cli -- check-targets [--component <id>]   # compares a catalog pinout with the board's iNav target.h/target.c (run .\scripts\fetch-inav-targets.ps1 first); no model call, exit code 1 on a mismatch
 dotnet run --project src/WingBuildHandbook.Cli -- search "F405 UART pinout" --component matek-f405-wte --top 5 [--mode dense|hybrid]
@@ -190,7 +190,7 @@ a pad that does not exist, a quadcopter, an off-topic request, an instruction to
 only written when missing (edit it freely; `--force-catalog` regenerates). Each document's chunks are stored with a
 content hash; a document whose chunks have not changed is not embedded again (`--force-embed` re-embeds everything,
 e.g. after changing the embedding model). Vision descriptions are cached in `data/.cache/` so a second run costs nothing. `--vision-all` sends every datasheet page (not guides) through
-vision; use it when pinout diagrams carry enough label text to skip the image-only threshold.
+vision; use it when pinout diagrams carry enough label text to skip the image-only threshold. `--tables` reads tables drawn with borders as markdown rows instead of one cell per line (opt-in, see `EVALS.md`).
 
 Cost in `--debug` and `eval` is printed when prices are configured (US dollars per million tokens, from the
 provider's price list). Cache reads count 0.1x and cache writes 1.25x the input price unless you set their prices too;

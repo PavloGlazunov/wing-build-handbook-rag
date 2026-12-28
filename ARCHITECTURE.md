@@ -94,6 +94,9 @@ flowchart LR
 ```
 
 - Image-only pages (or every datasheet page with `--vision-all`) are rendered and transcribed by `DiagramDescriber`.
+- `ingest --tables` (opt-in, [ADR-0038](docs/adr/0038-pdf-tables-lattice.md)) reads tables drawn with borders as markdown pipe-tables before chunking. `Ingest/Tables`: `PdfRulings` (the
+  PdfPig adapter) → `LatticeDetector` (lines and words as plain numbers: grid, merged cells, rows; a box less than 60 % filled is a drawing) → `MarkdownTable`;
+  `TextChunker` cuts a long table by rows and repeats the header. Text outside the tables keeps the content-stream order.
 - The folder name becomes the catalog id (`ComponentIdNormalizer`: "Matek F405 WTE" → `matek-f405-wte`).
 - Chunk ids are deterministic GUIDs (component + file + index), so re-ingest is idempotent. A document whose content hash matches
   the stored one is not embedded again; `--force-embed` is for a changed embedding model or its dimensions (a new `SparseEncoder.Version` is part of the hash and rebuilds every document by itself).

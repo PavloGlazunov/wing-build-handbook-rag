@@ -275,6 +275,39 @@ No Vertex (`gemini-embedding-001`) baseline on the 140-case set yet; the Vertex 
 
 Newest first. Each entry: what changed, the numbers, what was decided.
 
+### 2026-12-27: ruled PDF tables as markdown (`ingest --tables`)
+
+`Core/Ingest/Tables` reads tables drawn with rulings: the borders (stroked lines and hair-thin filled rectangles) give a grid,
+neighbouring cells with no ruling between them are one cell, each word goes to the cell holding its centre. A cell that spans
+rows is repeated in every row; a full-width row becomes a paragraph; two or more cells with the same number of lines on the same
+baselines are several rows (`S1`/`S2` beside `PWM1`/`PWM2`). The result is a markdown pipe-table, and `TextChunker` cuts a long one
+by rows with the header repeated. Text outside the tables keeps the content-stream order. Without the flag nothing changes.
+
+Seven pages of four datasheets/guides change: akk p1, Gemini p10-p11, F405 p2 and p5, RX 433 p1-p2. Dense, Ollama bge-m3, 152 cases:
+
+| Run | chunks | recall@5 | MRR | uk-source recall / MRR | part-number recall / MRR |
+|---|---|---|---|---|---|
+| dense (default) | 145 | 0.94 | 0.89 | 0.75 / 0.80 | 0.91 / 0.79 |
+| dense, `--tables`, text outside tables by Y band | 146 | 0.93 | 0.89 | 0.60 / 0.70 | 0.91 / 0.78 |
+| dense, `--tables`, text outside tables in stream order | 146 | 0.94 | 0.91 | 0.70 / 0.80 | 0.95 / 0.83 |
+
+- **The first draft hurt.** Grouping the loose text of a table page by Y put two text columns on one line (`ETx / ERx: ... TX4/RX4: ...`)
+  and moved `fw-f405` and `pn-me6206-en` down. Reading it in stream order, as `ContentOrderTextExtractor` does, fixed that; the table
+  alone is what the last row measures.
+- **What moved (stream order against default):** `pn-dlvr-en` 0.00 → 1.00 (the `DLVR-L10D` row of the F405 I/O table now sits beside
+  `ARSPD_TYPE 9`), a few MRRs up on the F405 p5 and Gemini p11 cases, `parts-rx433-en` 1.00 → 0.50 (the two small parts tables of the
+  RX 433 guide are now short chunks of their own). Still missed, as before: `pn-ntf-led-en`, `antenna-gemini-*`, `gps-wiring-*`, the `rx433` cases.
+- **False tables were the real risk.** The first detector also "found" tables in the F405 wiring page and four Gemini pages: boxes drawn
+  around a diagram, with one label in nine cells, and the labels came out repeated once per row. Measured on every table the
+  detector found, real ones fill at least 0.87 of their cells and diagram boxes at most 0.50, so `LatticeDetector.MinFilledCells`
+  is 0.6. A stream heuristic with no rulings (option C in the plan) would meet the same diagrams with nothing to tell them apart.
+- **How strong is it:** the set has about ten cases whose answer is in these pages, so +0.02 MRR and one case gained and one lost
+  is within noise. The tables themselves are right (F405 p5 comes out as the same rows the vision transcription has, `Group`
+  and `5V tolerant I/O` repeated per row), which `dotnet test` cannot show for the real PDFs (git-ignored).
+- **Decision:** kept as an opt-in (`ingest --tables`), not the default. `UploadedDatasheetReader`, `PinoutReviewer` and `PinoutPipeline`
+  still read the plain text. Revisit with more table questions in the set (the corpus has two tables worth asking about);
+  the chat's attached PDF is the likelier gain, since `SpecExtractor` reads rows better than one cell per line.
+
 ### 2026-12-23: BM25 weights on the stored side of hybrid (`SparseEncoder.EncodeDocument`)
 
 Before, the stored sparse vector was the raw term count and Qdrant added IDF (TF-IDF). Now each stored term weighs

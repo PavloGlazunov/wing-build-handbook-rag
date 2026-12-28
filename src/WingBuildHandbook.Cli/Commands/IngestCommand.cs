@@ -19,12 +19,14 @@ public static class IngestCommand
                 var other => throw new ArgumentException($"--chunking must be structural, semantic or small-to-big, not '{other}'"),
             },
             SemanticPercentile: double.TryParse(Option(args, "--semantic-percentile"), System.Globalization.CultureInfo.InvariantCulture, out var percentile) ? percentile : 90,
-            ChildChars: int.TryParse(Option(args, "--child-chars"), out var childChars) ? childChars : 800);
+            ChildChars: int.TryParse(Option(args, "--child-chars"), out var childChars) ? childChars : 800,
+            Tables: args.Contains("--tables"));
 
         var embeddings = services.GetRequiredService<EmbeddingInfo>();
         Console.WriteLine($"Ingesting from {layout.Root} ...");
         Console.WriteLine($"embeddings: {embeddings}");
         Console.WriteLine($"chunking:   {options.Chunking}{(options.Chunking == ChunkingStrategy.Semantic ? $" (percentile {options.SemanticPercentile})" : options.Chunking == ChunkingStrategy.SmallToBig ? $" (children of {options.ChildChars} chars)" : "")}");
+        if (options.Tables) Console.WriteLine("tables:     ruled PDF tables read as markdown");
         var summary = await services.GetRequiredService<IngestPipeline>().RunAsync(options, ct);
 
         Console.WriteLine($"embeddings: {embeddings}");

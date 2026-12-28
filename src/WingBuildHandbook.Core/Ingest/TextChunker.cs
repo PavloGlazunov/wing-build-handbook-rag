@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using WingBuildHandbook.Core.Ingest.Tables;
 
 namespace WingBuildHandbook.Core.Ingest;
 
@@ -20,9 +21,8 @@ public sealed class TextChunker(int maxChars = 3200, int overlapChars = 400)
             for (var i = 0; i < pieces.Count; i++)
             {
                 var (piece, startsSection, heading) = pieces[i];
-                var text = i == 0 || overlapChars == 0 || startsSection
-                    ? piece
-                    : OverlapTail(pieces[i - 1].Text) + "\n" + piece;
+                var tail = i == 0 || overlapChars == 0 || startsSection ? "" : OverlapTail(pieces[i - 1].Text);
+                var text = tail.Length == 0 ? piece : tail + "\n" + piece;
                 result.Add(new ChunkText(text, page.Page, result.Count, heading));
             }
         }
@@ -65,8 +65,11 @@ public sealed class TextChunker(int maxChars = 3200, int overlapChars = 400)
                 Flush();
                 path.Enter(para);
                 var heading = path.Current;
-                pieces.AddRange(HardSplit(para).Select(p => (p, false, heading)));
+                // A table piece repeats the header row, so it starts its own section: no overlap tail is put in front of it.
+                var isTable = MarkdownTable.IsTable(para);
+                pieces.AddRange((isTable ? SplitTable(para) : HardSplit(para)).Select(p => (p, isTable, heading)));
                 currentHasBody = true; // so a heading right after still marks a section start
+                currentStartsSection = isTable; // what follows a table must not open with a tail of its rows
                 continue;
             }
 
@@ -78,6 +81,30 @@ public sealed class TextChunker(int maxChars = 3200, int overlapChars = 400)
         }
         Flush();
         return pieces;
+    }
+
+    /// <summary>
+    /// Cuts a pipe-table at row boundaries; every piece starts with the header and separator rows, so a row is never read without its
+    /// column names. A single row longer than the budget is kept whole.
+    /// </summary>
+    private IEnumerable<string> SplitTable(string table)
+    {
+        var lines = table.Split('\n');
+        var header = lines[0] + "\n" + lines[1];
+        var piece = new StringBuilder(header);
+        var rowsInPiece = 0;
+        foreach (var row in lines.Skip(2))
+        {
+            if (rowsInPiece > 0 && piece.Length + 1 + row.Length > _budget)
+            {
+                yield return piece.ToString();
+                piece.Clear().Append(header);
+                rowsInPiece = 0;
+            }
+            piece.Append('\n').Append(row);
+            rowsInPiece++;
+        }
+        yield return piece.ToString();
     }
 
     private IEnumerable<string> HardSplit(string para)
@@ -102,7 +129,17 @@ public sealed class TextChunker(int maxChars = 3200, int overlapChars = 400)
     private string OverlapTail(string previous)
     {
         if (previous.Length <= overlapChars) return previous;
-        var tail = previous[^overlapChars..];
+        var cut = previous.Length - overlapChars;
+        var lineStart = previous.LastIndexOf('\n', cut) + 1;
+        if (lineStart < previous.Length && previous[lineStart] == '|')
+        {
+            // The tail would start inside a table row: begin at the next whole row instead (none left: no tail).
+            if (lineStart == cut) return previous[cut..];
+            var nextRow = previous.IndexOf('\n', cut);
+            return nextRow < 0 ? "" : previous[(nextRow + 1)..];
+        }
+
+        var tail = previous[cut..];
         var firstSpace = tail.IndexOf(' ');
         return firstSpace >= 0 ? tail[(firstSpace + 1)..] : tail;
     }

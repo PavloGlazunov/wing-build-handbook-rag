@@ -7,9 +7,11 @@
 /// <param name="Chunking">How documents are cut into chunks; semantic is an experiment (see <see cref="SemanticChunker"/>).</param>
 /// <param name="SemanticPercentile">Cut percentile for <see cref="ChunkingStrategy.Semantic"/>.</param>
 /// <param name="ChildChars">Size of the embedded small chunks for <see cref="ChunkingStrategy.SmallToBig"/>.</param>
+/// <param name="Tables">Read ruled tables of PDFs as markdown pipe-tables (see <see cref="WingBuildHandbook.Core.Ingest.Tables.LatticeDetector"/>); opt-in until EVALS.md shows a gain.</param>
 public sealed record IngestOptions(
     string DataRoot, bool ForceCatalog, bool VisionAll, bool ForceEmbed = false,
-    ChunkingStrategy Chunking = ChunkingStrategy.Structural, double SemanticPercentile = 90, int ChildChars = 800);
+    ChunkingStrategy Chunking = ChunkingStrategy.Structural, double SemanticPercentile = 90, int ChildChars = 800,
+    bool Tables = false);
 
 public enum ChunkingStrategy
 {

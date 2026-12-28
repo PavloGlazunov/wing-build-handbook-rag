@@ -275,6 +275,19 @@ No Vertex (`gemini-embedding-001`) baseline on the 140-case set yet; the Vertex 
 
 Newest first. Each entry: what changed, the numbers, what was decided.
 
+### 2026-12-28: multi-part questions, coverage hint in `search_docs` (not measured yet)
+
+A question about several parts now gets a prompt rule (one `search_docs` call per part, each with its `componentId`) and a deterministic check on
+every result (`Agent/SearchCoverage`, ADR-0039). The check adds `coverage` when a part the question names has no result, or a part number in the
+search text is in no chunk. The router filter stays off. `eval/questions.jsonl` has three new cases with `searchedComponents` (ids that `search_docs`
+must have been called with): `multi-select-5s`, `multi-wiring-f405`, `multi-pinout-partnumber`. A case fails with `(not searched) <id>` even when the
+answer holds every expected fact.
+
+- **No numbers yet.** Unit tests only. The cassettes need `eval --record` (the prompt and the `search_docs` result shape changed), and that calls Claude.
+- **To record here:** the three new cases alone, then the full set against the previous baseline; `eval --local --only multi-...` to see that the loop
+  stops on the hint (`MaxToolRounds` 12). Report the number of `search_docs` calls per case before and after, and how many `coverage` hints were followed by a second search.
+- **Decision rule:** keep the prompt rule if the three cases pass and the full-set pass rate does not drop; otherwise remove the rule and keep the check.
+
 ### 2026-12-28: part-number routing (`--mode auto`) and Ukrainian stemming on the sparse side
 
 Two ideas, measured on Ollama `bge-m3`, structural chunking, 152 cases, top 5, three runs per hybrid/auto row (dense once: it does not vary).

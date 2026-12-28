@@ -67,7 +67,7 @@ decisions are ADRs in [docs/adr](docs/adr/README.md); a change that reverses or 
 - DI: everything is a singleton except `AdvisorTools` (scoped: per-conversation retrieved chunks and attached components); `AnthropicClient` is `Lazy<>`.
 
 **Opt-in, not wired.** `Rerank.Tei`, hybrid search, semantic and small-to-big chunking, ruled-table reading (`Ingest/Tables`, `ingest --tables`), `ComponentRouter`, `QueryGlossary`, `PartNumberDetector` (`--mode auto`) and `SearchQuery.SparseText`
-are reachable only from `search` / `eval-retrieval` / `ingest` flags and `AdvisorTools.RouteToNamedComponent`. `search_docs` stays dense; wire one in only
+are reachable only from `search` / `eval-retrieval` / `ingest` flags and `AdvisorTools.RouteToNamedComponent` (the router as a filter; as a matcher it feeds the coverage hint, which is on). `search_docs` stays dense; wire one in only
 after `EVALS.md` shows a gain, and put the run there either way. Contextual chunk headers (`Ingest/ChunkHeader`) are on.
 
 **Ingest and catalog.**
@@ -94,7 +94,8 @@ prompts, answers, queries, tool arguments or document text. A span ends before t
   a plain enum with an `Unspecified` value.
 - A tool failure returns `{"error": ...}` instead of throwing. `HttpRequestException` / `IOException` (Vertex, Qdrant; `QdrantDocStore` wraps gRPC errors in
   `IOException`) add `"unavailable": true`, and the system prompt tells the model to say the search is down rather than answer from memory.
-- `search_docs` takes `query` in the user's words and `englishQuery`, which is what gets embedded.
+- `search_docs` takes `query` in the user's words and `englishQuery`, which is what gets embedded. `SearchCoverage` adds a `coverage` hint to a result that misses a named
+  part or a part number; the model decides whether to search again, the code never does (ADR-0039). Eval cases can list `searchedComponents`.
 - `GroundingCheck`: an unresolved citation makes `AdvisorAgent` retry once (kept only if it ended normally with fewer unresolved citations); pads, numbers and
   ids only warn. A failed turn is rolled back so the history stays API-valid. `SystemPrompt` ends with the "Scope and untrusted content" block;
   `ChatSession.MaxQuestionLength` (4000) refuses longer questions before any call.

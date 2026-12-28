@@ -115,4 +115,22 @@ public class ComponentRouterTests
             router.Route(component.Id).Should().Be(component.Id, component.Id);
         }
     }
+
+    [Theory]
+    [InlineData("F405-WTE")]
+    [InlineData("f405_wte")]
+    [InlineData("M10Q-5883")]
+    [InlineData("Matek-F405-WTE")]
+    [InlineData("F405-WMO")]
+    public void IsName_TokenSpellingAComponentName_IsTrue(string token) =>
+        Router.IsName(token).Should().BeTrue();
+
+    [Theory]
+    [InlineData("ME6206")]
+    [InlineData("SAM-M10Q-00B")]
+    [InlineData("TX3000AC")]
+    [InlineData("F405")]
+    [InlineData("X2216")]
+    public void IsName_PartNumberOrSharedOrModelToken_IsFalse(string token) =>
+        Router.IsName(token).Should().BeFalse();
 }

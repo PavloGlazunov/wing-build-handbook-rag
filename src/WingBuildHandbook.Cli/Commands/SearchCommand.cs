@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Embeddings;
 using WingBuildHandbook.Core.Ingest;
 using WingBuildHandbook.Core.Rerank;
@@ -9,7 +10,7 @@ using WingBuildHandbook.Rerank.Tei;
 
 namespace WingBuildHandbook.Cli.Commands;
 
-/// <summary>Debug retrieval: search "query" [--type datasheet|guide|diagram] [--component id] [--top N] [--mode dense|hybrid] [--rerank]</summary>
+/// <summary>Debug retrieval: search "query" [--type datasheet|guide|diagram] [--component id] [--top N] [--mode dense|hybrid|auto] [--rerank]</summary>
 public static class SearchCommand
 {
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, CancellationToken ct)
@@ -17,14 +18,18 @@ public static class SearchCommand
         var query = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         if (query is null)
         {
-            Console.Error.WriteLine("usage: search \"<query>\" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid] [--rerank]");
+            Console.Error.WriteLine("usage: search \"<query>\" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid|auto] [--rerank]");
             return 2;
         }
 
         DocType? docType = Option(args, "--type") is { } t ? Enum.Parse<DocType>(t, ignoreCase: true) : null;
         var componentId = Option(args, "--component");
         var topK = int.TryParse(Option(args, "--top"), out var n) ? n : 5;
-        var mode = Option(args, "--mode") is { } m ? Enum.Parse<SearchMode>(m, ignoreCase: true) : SearchMode.Dense;
+        var modeArg = Option(args, "--mode");
+        // auto: a query that names a part number or a setting goes to hybrid, any other stays dense.
+        var mode = string.Equals(modeArg, "auto", StringComparison.OrdinalIgnoreCase)
+            ? (PartNumberDetector.Matches(query, new ComponentRouter(services.GetRequiredService<CatalogStore>().All).IsName) ? SearchMode.Hybrid : SearchMode.Dense)
+            : modeArg is { } m ? Enum.Parse<SearchMode>(m, ignoreCase: true) : SearchMode.Dense;
         var rerank = args.Contains("--rerank");
 
         Console.WriteLine($"embeddings: {services.GetRequiredService<EmbeddingInfo>()}");

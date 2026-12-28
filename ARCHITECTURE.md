@@ -296,6 +296,7 @@ None of these is used by `search_docs`; each is reachable from `search` or `eval
 | Piece | Flag | Result |
 |---|---|---|
 | Hybrid search (dense + BM25 sparse, RRF) | `--mode hybrid` | ties dense: recall +0.00, MRR −0.00 to −0.02 depending on language; best on identifiers |
+| `VectorStore/PartNumberDetector` (hybrid for a query naming a part number or setting, dense for the rest; skips catalog component names via `ComponentRouter.IsName`) | `--mode auto` | recall 0.94 → 0.95, MRR 0.89 → 0.92, all from 6 part-number cases; `search_docs` still dense |
 | Cross-encoder reranker (`Rerank.Tei`) | `--rerank` | trades some cases for others; slow on CPU |
 | Semantic and small-to-big chunking | `ingest --chunking ...` | did not beat structural |
 | `Catalog/ComponentRouter` (the one catalog part a question names; `AdvisorTools.RouteToNamedComponent`) | `eval-retrieval --route` | changed nothing |

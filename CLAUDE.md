@@ -30,8 +30,8 @@ dotnet run --project src/WingBuildHandbook.Mcp -- --Data:Root=<abs path to data>
 ```
 
 CLI commands: `ingest [--force-catalog] [--vision-all] [--force-embed] [--chunking structural|semantic] [--semantic-percentile 90] [--tables]`, `extract-pinouts [--component <id>] [--force]`, `check-targets [--component <id>]`,
-`search "<q>" [--component <id>] [--type ...] [--top 5] [--mode dense|hybrid] [--rerank]`, `chat [--debug] [--local]`,
-`eval [--only id1,id2] [--verbose] [--record|--replay] [--local] [--cassettes dir]`, `eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams] [--rerank] [--route] [--expand] [--expand-sparse] [--report f.md]`.
+`search "<q>" [--component <id>] [--type ...] [--top 5] [--mode dense|hybrid|auto] [--rerank]`, `chat [--debug] [--local]`,
+`eval [--only id1,id2] [--verbose] [--record|--replay] [--local] [--cassettes dir]`, `eval-retrieval [--mode dense|hybrid|auto] [--top 5] [--no-diagrams] [--rerank] [--route] [--expand] [--expand-sparse] [--report f.md]`.
 
 Cost awareness: `ingest` (vision on first run), `extract-pinouts`, `chat`, `eval` call Claude and cost money — use
 `eval --only <ids>` for targeted runs; `eval --replay` calls no model (see **Eval**), `chat --local` / `eval --local` call only the local Ollama model. `search` and `eval-retrieval` use embeddings only. Unit tests call nothing external.
@@ -66,7 +66,7 @@ decisions are ADRs in [docs/adr](docs/adr/README.md); a change that reverses or 
   limit, attachment note) stay provider-free.
 - DI: everything is a singleton except `AdvisorTools` (scoped: per-conversation retrieved chunks and attached components); `AnthropicClient` is `Lazy<>`.
 
-**Opt-in, not wired.** `Rerank.Tei`, hybrid search, semantic and small-to-big chunking, ruled-table reading (`Ingest/Tables`, `ingest --tables`), `ComponentRouter`, `QueryGlossary` and `SearchQuery.SparseText`
+**Opt-in, not wired.** `Rerank.Tei`, hybrid search, semantic and small-to-big chunking, ruled-table reading (`Ingest/Tables`, `ingest --tables`), `ComponentRouter`, `QueryGlossary`, `PartNumberDetector` (`--mode auto`) and `SearchQuery.SparseText`
 are reachable only from `search` / `eval-retrieval` / `ingest` flags and `AdvisorTools.RouteToNamedComponent`. `search_docs` stays dense; wire one in only
 after `EVALS.md` shows a gain, and put the run there either way. Contextual chunk headers (`Ingest/ChunkHeader`) are on.
 

@@ -22,6 +22,16 @@ corpus, download each file into the folder shown; the folder name is the catalog
 
 After downloading: `dotnet run --project src/WingBuildHandbook.Cli -- ingest --vision-all`.
 
+## iNav targets
+
+`target.h` and `target.c` of each board listed in `data/targets/targets.json` come from the iNav repository
+(https://github.com/iNavFlight/inav, `src/main/target/<TARGET>/`), pinned to the tag in the `inavTag` field of that file. They are GPL-3, so they
+are not in git (`data/targets/*/` is ignored). `.\scripts\fetch-inav-targets.ps1` downloads them; `check-targets` compares them with the catalog pinouts.
+
+| Catalog id | iNav target | Source |
+|---|---|---|
+| `matek-f405-wte` | `MATEKF405TE` | https://github.com/iNavFlight/inav/tree/9.1.0/src/main/target/MATEKF405TE |
+
 ## Catalog entries written from vendor pages
 
 These catalog files were written by hand from the vendor pages below (nothing from memory; a field the page does not state is `null`).

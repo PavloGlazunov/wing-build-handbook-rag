@@ -172,6 +172,7 @@ Search queries are embedded once and remembered in `data/.cache/embeddings/`.
 ```powershell
 dotnet run --project src/WingBuildHandbook.Cli -- ingest [--force-catalog] [--vision-all] [--force-embed]
 dotnet run --project src/WingBuildHandbook.Cli -- extract-pinouts [--component <id>] [--force]   # one Claude call per component without a pinout
+dotnet run --project src/WingBuildHandbook.Cli -- check-targets [--component <id>]   # compares a catalog pinout with the board's iNav target.h/target.c (run .\scripts\fetch-inav-targets.ps1 first); no model call, exit code 1 on a mismatch
 dotnet run --project src/WingBuildHandbook.Cli -- search "F405 UART pinout" --component matek-f405-wte --top 5 [--mode dense|hybrid]
 dotnet run --project src/WingBuildHandbook.Cli -- eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams] [--rerank] [--route] [--expand] [--expand-sparse] [--report run.md]   # no Claude calls; see EVALS.md
 dotnet run --project src/WingBuildHandbook.Cli -- chat [--debug] [--local]      # --local: the Ollama model of the OllamaChat section (.\podman\ollama.ps1 -Model bge-m3,qwen3:8b), no Claude key; /reset, /sources, /quit; --debug: tokens, time, cost per turn, a log line per Claude round and tool call

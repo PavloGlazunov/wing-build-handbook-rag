@@ -29,7 +29,7 @@ dotnet run --project src/WingBuildHandbook.Web                    # Blazor chat,
 dotnet run --project src/WingBuildHandbook.Mcp -- --Data:Root=<abs path to data>   # MCP server over stdio; try it: npx @modelcontextprotocol/inspector dotnet run --project src/WingBuildHandbook.Mcp -- --Data:Root=<abs path>
 ```
 
-CLI commands: `ingest [--force-catalog] [--vision-all] [--force-embed] [--chunking structural|semantic] [--semantic-percentile 90]`, `extract-pinouts [--component <id>] [--force]`,
+CLI commands: `ingest [--force-catalog] [--vision-all] [--force-embed] [--chunking structural|semantic] [--semantic-percentile 90]`, `extract-pinouts [--component <id>] [--force]`, `check-targets [--component <id>]`,
 `search "<q>" [--component <id>] [--type ...] [--top 5] [--mode dense|hybrid] [--rerank]`, `chat [--debug] [--local]`,
 `eval [--only id1,id2] [--verbose] [--record|--replay] [--local] [--cassettes dir]`, `eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams] [--rerank] [--route] [--expand] [--expand-sparse] [--report f.md]`.
 
@@ -124,7 +124,9 @@ experiment log live in `EVALS.md`; paste a new baseline from `--report`, never b
 
 `RepoCatalogTests` validates every file in `data/catalog/`; `RepoWiringTests` plans a real board from the verified
 pinouts and asserts the pad names the wiring eval cases expect. Editing catalog JSON or the planner can break these
-and the matching `eval/questions.jsonl` facts and README demo — update them together. Unit tests use
+and the matching `eval/questions.jsonl` facts and README demo — update them together. `RepoTargetTests` checks the real
+`matek-f405-wte` against the fetched iNav `MATEKF405TE` (skips when `data/targets/MATEKF405TE` is absent), so editing that file's
+`servoOutputs`, S-pad notes or UART groups can break it. Unit tests use
 `tests/.../TestData/catalog/` and fakes in `tests/.../Fakes/` (`FakeDocStore`, `FakeEmbeddingGenerator`,
 `FakeHttpHandler`); Claude calls are injected as delegates (`Func<MessageCreateParams, ..., Task<BetaMessage>>`,
 completer funcs for `SpecExtractor` / `PinoutExtractor` / `DiagramDescriber`), so tests stub them directly.
@@ -132,4 +134,5 @@ completer funcs for `SpecExtractor` / `PinoutExtractor` / `DiagramDescriber`), s
 ## Repo notes
 
 - `data/**/*.pdf`, `data/.cache/`, `docs/` (except `docs/adr/`) are git-ignored; datasheet sources listed in `data/sources.md`.
+- `data/targets/*/` (iNav `target.h` / `target.c`, GPL-3, fetched by `scripts/fetch-inav-targets.ps1`) is git-ignored; `check-targets` compares them with catalog pinouts, no model call.
 - Out of scope: prices/availability, quadcopters / Betaflight, servo / ESC-signal / video wiring in the planner.

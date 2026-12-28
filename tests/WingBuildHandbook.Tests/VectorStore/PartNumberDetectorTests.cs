@@ -77,6 +77,19 @@ public class PartNumberDetectorTests
         matches.Should().BeFalse();
     }
 
+    [Fact]
+    public void Identifiers_SeveralTokens_ReturnsEachOnceAsWrittenSkippingCatalogNames()
+    {
+        // Arrange
+        static bool IsCatalogName(string token) => token.Equals("F405-WTE", StringComparison.OrdinalIgnoreCase);
+
+        // Act
+        var found = PartNumberDetector.Identifiers("SAM-M10Q-00B and sam-m10q-00b on the F405-WTE with ME6206, TX5", IsCatalogName);
+
+        // Assert
+        found.Should().Equal("SAM-M10Q-00B", "ME6206");
+    }
+
     [SkippableFact]
     public void Matches_EveryPartNumberCaseOfTheRepoSet_IsTrue()
     {

@@ -116,6 +116,23 @@ public class ComponentRouterTests
         }
     }
 
+    [Fact]
+    public void NamedIds_QuestionNamingSeveralParts_ReturnsEachOnceInOrderOfTheTexts()
+    {
+        // Arrange
+        var router = Router;
+
+        // Act
+        var named = router.NamedIds("GPS M10Q-5883 on the F405-WTE", "the F405-WTE with the Nano Talon");
+
+        // Assert
+        named.Should().Equal("matek-m10-q-5883", "matek-f405-wte", "zohd-nano-talon");
+    }
+
+    [Fact]
+    public void NamedIds_NoPartNamed_ReturnsEmpty() =>
+        Router.NamedIds("How to enable GPS in INAV").Should().BeEmpty();
+
     [Theory]
     [InlineData("F405-WTE")]
     [InlineData("f405_wte")]

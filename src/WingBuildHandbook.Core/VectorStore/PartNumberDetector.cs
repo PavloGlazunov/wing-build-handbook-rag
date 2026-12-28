@@ -21,14 +21,20 @@ public static partial class PartNumberDetector
     /// True when <paramref name="query"/> holds an identifier. <paramref name="isComponentName"/> (<c>ComponentRouter.IsName</c>) skips a token that is the
     /// name of a catalog component: "F405-WTE" looks like a part number but is on every page of its documents, so as a whole term it separates nothing.
     /// </summary>
-    public static bool Matches(string query, Func<string, bool>? isComponentName = null)
+    public static bool Matches(string query, Func<string, bool>? isComponentName = null) => Identifiers(query, isComponentName).Count > 0;
+
+    /// <summary>The identifiers of <paramref name="query"/> as written, each once, in order; see <see cref="Matches"/> for what counts.</summary>
+    public static IReadOnlyList<string> Identifiers(string query, Func<string, bool>? isComponentName = null)
     {
+        List<string> found = [];
         foreach (var match in Token().EnumerateMatches(query))
         {
             var token = query.AsSpan(match.Index, match.Length);
-            if (IsIdentifier(token) && isComponentName?.Invoke(token.ToString()) != true) return true;
+            if (!IsIdentifier(token)) continue;
+            var text = token.ToString();
+            if (isComponentName?.Invoke(text) != true && !found.Contains(text, StringComparer.OrdinalIgnoreCase)) found.Add(text);
         }
-        return false;
+        return found;
     }
 
     private static bool IsIdentifier(ReadOnlySpan<char> token)

@@ -273,6 +273,50 @@ public class AdvisorToolsTests
     }
 
     [Fact]
+    public async Task DispatchAsync_SearchDocsNamingAPartWithoutResults_AddsACoverageHint()
+    {
+        // Arrange: the catalog knows the GPS module, the store has only the board's pages and a guide.
+        const string input = """{"query":"GPS M10Q-5883 на F405-WTE","englishQuery":"GPS M10Q-5883 on the F405-WTE","docType":null,"componentId":null,"topK":10}""";
+
+        // Act
+        var result = await Call("search_docs", input);
+
+        // Assert
+        var coverage = result.GetProperty("coverage");
+        coverage.GetProperty("complete").GetBoolean().Should().BeFalse();
+        coverage.GetProperty("missingComponentIds").EnumerateArray().Select(e => e.GetString()).Should().Equal("matek-m10q-5883");
+        coverage.GetProperty("hint").GetString().Should().Contain("componentId");
+        result.GetProperty("results").GetArrayLength().Should().Be(3);
+    }
+
+    [Fact]
+    public async Task DispatchAsync_SearchDocsWhenEveryNamedPartHasResults_HasNoCoverageProperty()
+    {
+        // Arrange
+        const string input = """{"query":"GPS on F405-WTE","englishQuery":"GPS UART pads on the F405-WTE","docType":null,"componentId":null,"topK":10}""";
+
+        // Act
+        var result = await Call("search_docs", input);
+
+        // Assert
+        result.TryGetProperty("coverage", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task DispatchAsync_SearchDocsRepeatedWithComponentId_HasNoCoverageProperty()
+    {
+        // Arrange: the second search of the decomposition, one part with its id; a part without documents ends in the empty-result hint.
+        const string input = """{"query":"M10Q-5883 pinout","englishQuery":"M10Q-5883 pinout","docType":null,"componentId":"matek-m10q-5883","topK":10}""";
+
+        // Act
+        var result = await Call("search_docs", input);
+
+        // Assert
+        result.TryGetProperty("coverage", out _).Should().BeFalse();
+        result.GetProperty("hint").GetString().Should().Contain("not be ingested");
+    }
+
+    [Fact]
     public void ToolSchemasAll_SearchDocsSchema_RequiresQueryAndEnglishQuery()
     {
         // Arrange

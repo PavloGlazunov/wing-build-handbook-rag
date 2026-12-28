@@ -40,9 +40,22 @@ public sealed class ComponentRouter
     /// </summary>
     public string? Route(params string[] texts)
     {
-        HashSet<string> named = [with(StringComparer.OrdinalIgnoreCase)];
-        foreach (var text in texts) named.UnionWith(Named(text));
-        return named.Count == 1 ? named.Single() : null;
+        var named = NamedIds(texts);
+        return named.Count == 1 ? named[0] : null;
+    }
+
+    /// <summary>
+    /// Every component the texts name, each once, in the order they are written (text by text). <see cref="Route"/> uses it for one part; the coverage check
+    /// of <c>search_docs</c> uses all of them to see which named part no result belongs to.
+    /// </summary>
+    public IReadOnlyList<string> NamedIds(params string[] texts)
+    {
+        HashSet<string> seen = [with(StringComparer.OrdinalIgnoreCase)];
+        List<string> named = [];
+        foreach (var text in texts)
+            foreach (var id in Named(text))
+                if (seen.Add(id)) named.Add(id);
+        return named;
     }
 
     private List<string> Named(string text)
@@ -63,6 +76,7 @@ public sealed class ComponentRouter
         // "f405wtev2" contains "f405wte": when another component's longer alias covers a match, the user named the longer one.
         return hits
             .Where(h => !hits.Any(o => o.Id != h.Id && o.End - o.Start > h.End - h.Start && o.Start <= h.Start && o.End >= h.End))
+            .OrderBy(h => h.Start)
             .Select(h => h.Id)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();

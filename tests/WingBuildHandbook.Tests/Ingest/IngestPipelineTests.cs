@@ -64,6 +64,49 @@ public class IngestPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_TablesOption_StoresRuledTableAsMarkdown()
+    {
+        // Arrange
+        var path = Path.Combine(_root, "datasheets", "Matek F405 WTE", "sheet.pdf");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, DocumentLoaderTests.BuildTablePdf());
+
+        // Act
+        await Pipeline().RunAsync(Options(_root) with { Tables = true }, CancellationToken.None);
+
+        // Assert
+        _store.Points.Values.Select(p => p.Chunk.Text).Should().ContainSingle().Which.Should().Contain("| S1 | PA8 |");
+    }
+
+    [Fact]
+    public async Task RunAsync_TablesWithSemanticChunking_IsRefusedBeforeAnyWork()
+    {
+        // Arrange: the semantic chunker cuts at sentence ends, so it would split table rows from their header
+        var pipeline = Pipeline();
+
+        // Act
+        var act = () => pipeline.RunAsync(Options(_root) with { Tables = true, Chunking = ChunkingStrategy.Semantic }, CancellationToken.None);
+
+        // Assert
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*tables*semantic*");
+    }
+
+    [Fact]
+    public async Task RunAsync_WithoutTablesOption_ReadsTheSamePdfAsPlainText()
+    {
+        // Arrange
+        var path = Path.Combine(_root, "datasheets", "Matek F405 WTE", "sheet.pdf");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, DocumentLoaderTests.BuildTablePdf());
+
+        // Act
+        await Pipeline().RunAsync(Options(_root), CancellationToken.None);
+
+        // Assert
+        _store.Points.Values.Select(p => p.Chunk.Text).Should().ContainSingle().Which.Should().NotContain("|");
+    }
+
+    [Fact]
     public async Task RunAsync_DatasheetFolder_ChunksCarryComponentId()
     {
         // Arrange

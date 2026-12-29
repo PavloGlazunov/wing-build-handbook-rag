@@ -14,7 +14,7 @@ if (command is null or "--help" or "-h")
     Console.WriteLine("""
         WingBuildHandbook
 
-          ingest [--force-catalog] [--vision-all] [--force-embed] [--chunking structural|semantic|small-to-big] [--semantic-percentile 90] [--child-chars 800]  index data/ into Qdrant (unchanged documents are skipped), extract catalog JSON
+          ingest [--force-catalog] [--vision-all] [--force-embed] [--chunking structural|semantic|small-to-big] [--semantic-percentile 90] [--child-chars 800] [--tables]  index data/ into Qdrant (unchanged documents are skipped), extract catalog JSON
           extract-pinouts [--component <id>] [--force]  add pads to catalog files from the cached datasheet transcriptions
           check-targets [--component <id>]          compare catalog pinouts with the iNav target files fetched by scripts/fetch-inav-targets.ps1 (no model calls, writes nothing)
           search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid] [--rerank]

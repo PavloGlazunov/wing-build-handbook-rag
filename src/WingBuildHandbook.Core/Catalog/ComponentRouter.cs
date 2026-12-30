@@ -16,9 +16,12 @@ public sealed class ComponentRouter
     private const int MinAliasLength = 4;
 
     private readonly List<(string Alias, string Id)> _aliases;
+    private readonly HashSet<string> _nameForms;
 
     public ComponentRouter(IEnumerable<Component> components)
     {
+        components = [.. components];
+        _nameForms = [with(StringComparer.Ordinal), .. components.SelectMany(NameFormsOf).Where(f => f.Length > 0)];
         Dictionary<string, HashSet<string>> byAlias = [with(StringComparer.Ordinal)];
         foreach (var component in components)
             foreach (var alias in AliasesOf(component))
@@ -37,9 +40,22 @@ public sealed class ComponentRouter
     /// </summary>
     public string? Route(params string[] texts)
     {
-        HashSet<string> named = [with(StringComparer.OrdinalIgnoreCase)];
-        foreach (var text in texts) named.UnionWith(Named(text));
-        return named.Count == 1 ? named.Single() : null;
+        var named = NamedIds(texts);
+        return named.Count == 1 ? named[0] : null;
+    }
+
+    /// <summary>
+    /// Every component the texts name, each once, in the order they are written (text by text). <see cref="Route"/> uses it for one part; the coverage check
+    /// of <c>search_docs</c> uses all of them to see which named part no result belongs to.
+    /// </summary>
+    public IReadOnlyList<string> NamedIds(params string[] texts)
+    {
+        HashSet<string> seen = [with(StringComparer.OrdinalIgnoreCase)];
+        List<string> named = [];
+        foreach (var text in texts)
+            foreach (var id in Named(text))
+                if (seen.Add(id)) named.Add(id);
+        return named;
     }
 
     private List<string> Named(string text)
@@ -60,9 +76,28 @@ public sealed class ComponentRouter
         // "f405wtev2" contains "f405wte": when another component's longer alias covers a match, the user named the longer one.
         return hits
             .Where(h => !hits.Any(o => o.Id != h.Id && o.End - o.Start > h.End - h.Start && o.Start <= h.Start && o.End >= h.End))
+            .OrderBy(h => h.Start)
             .Select(h => h.Id)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    /// <summary>
+    /// True when the token spells a component's id or name, with or without the manufacturer word ("F405-WTE", "M10Q-5883"), shared or not. A model
+    /// token ("x2216", "tx3000ac") is not a name: it says which part, and it is the same kind of text as a part number.
+    /// </summary>
+    public bool IsName(string token) => _nameForms.Contains(string.Concat(Tokens(token)));
+
+    /// <summary>Full forms and the forms without the leading manufacturer word ("matek-f405-wte" -> "f405wte").</summary>
+    private static IEnumerable<string> NameFormsOf(Component component)
+    {
+        var idTokens = Tokens(component.Id);
+        var nameTokens = Tokens(component.Name);
+
+        yield return string.Concat(idTokens);
+        yield return string.Concat(nameTokens);
+        if (idTokens.Count > 1) yield return string.Concat(idTokens.Skip(1));
+        if (nameTokens.Count > 1) yield return string.Concat(nameTokens.Skip(1));
     }
 
     private static IEnumerable<string> AliasesOf(Component component)
@@ -71,11 +106,7 @@ public sealed class ComponentRouter
         var idTokens = Tokens(component.Id);
         var nameTokens = Tokens(component.Name);
 
-        // Full forms and the forms without the leading manufacturer word ("matek-f405-wte" -> "f405wte").
-        aliases.Add(string.Concat(idTokens));
-        aliases.Add(string.Concat(nameTokens));
-        if (idTokens.Count > 1) aliases.Add(string.Concat(idTokens.Skip(1)));
-        if (nameTokens.Count > 1) aliases.Add(string.Concat(nameTokens.Skip(1)));
+        aliases.UnionWith(NameFormsOf(component));
 
         // Model tokens: a letter first, then a digit ("x2216", "at2814", "h743"). A token that opens with a digit is a quantity
         // ("915mhz", "4ghz" from 2.4GHz, "880kv", "4s2p"), which says what a part is rated for, not which part it is.

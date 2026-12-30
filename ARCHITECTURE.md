@@ -174,6 +174,10 @@ sequenceDiagram
 - Seven strict-schema tools, defined in `ToolSchemas` and dispatched in `AdvisorTools`: `find_components`, `get_component`,
   `check_compatibility`, `estimate_build`, `size_propulsion`, `plan_wiring`, `search_docs`.
 - `search_docs` is dense by default. It takes `query` in the user's words and `englishQuery`, which is what gets embedded (the corpus is English).
+- A question about several parts is answered from one `search_docs` call per part with its `componentId`, issued together; that is a rule in the system prompt,
+  and eval cases can require it (`searchedComponents`). `Agent/SearchCoverage` checks each non-empty result: a part the question names (`ComponentRouter.NamedIds`)
+  with no result, or a part number (`PartNumberDetector.Identifiers`) in no chunk, adds a `coverage` object with a hint. The model decides whether to search again;
+  the code never repeats a search. The router filter stays off (ADR-0039).
 - A failed tool returns `{"error": ...}` instead of throwing; an unreachable Vertex or Qdrant adds `"unavailable": true`, and the
   system prompt tells the model to say the search is down rather than answer from memory.
 - `GroundingCheck` flags citations and pad names that no retrieved chunk or deterministic tool output backs, and voltages, amps and
@@ -296,9 +300,10 @@ None of these is used by `search_docs`; each is reachable from `search` or `eval
 | Piece | Flag | Result |
 |---|---|---|
 | Hybrid search (dense + BM25 sparse, RRF) | `--mode hybrid` | ties dense: recall +0.00, MRR −0.00 to −0.02 depending on language; best on identifiers |
+| `VectorStore/PartNumberDetector` (hybrid for a query naming a part number or setting, dense for the rest; skips catalog component names via `ComponentRouter.IsName`) | `--mode auto` | recall 0.94 → 0.95, MRR 0.89 → 0.92, all from 6 part-number cases; `search_docs` still dense |
 | Cross-encoder reranker (`Rerank.Tei`) | `--rerank` | trades some cases for others; slow on CPU |
 | Semantic and small-to-big chunking | `ingest --chunking ...` | did not beat structural |
-| `Catalog/ComponentRouter` (the one catalog part a question names; `AdvisorTools.RouteToNamedComponent`) | `eval-retrieval --route` | changed nothing |
+| `Catalog/ComponentRouter` as a filter (the one catalog part a question names; `AdvisorTools.RouteToNamedComponent`) | `eval-retrieval --route` | changed nothing; its `NamedIds` feeds the coverage hint, which is on |
 | `Agent/QueryGlossary` (uk→en stems) as part of a dense query | `eval-retrieval --expand` | no gain on `uk` |
 | `QueryGlossary` terms as hybrid sparse text only (`SearchQuery.SparseText`) | `--mode hybrid --expand-sparse` | lifts `uk` to the dense level, not past it |
 

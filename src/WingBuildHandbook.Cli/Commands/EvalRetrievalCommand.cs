@@ -15,7 +15,7 @@ using WingBuildHandbook.Rerank.Tei;
 namespace WingBuildHandbook.Cli.Commands;
 
 /// <summary>
-/// eval-retrieval [path/to/retrieval.jsonl] [--top 5] [--mode dense|hybrid] [--no-diagrams] [--rerank] [--route] [--expand] [--expand-sparse] [--report file.md] — measures how
+/// eval-retrieval [path/to/retrieval.jsonl] [--top 5] [--mode dense|hybrid|auto] [--no-diagrams] [--rerank] [--route] [--expand] [--expand-sparse] [--report file.md] — measures how
 /// well search finds the labelled pages. Embeddings only: Claude is not called. --no-diagrams drops diagram chunks from the
 /// ranking, to show what the vision transcriptions add. --rerank reorders the first-stage candidates with the local cross-encoder
 /// (.\podman\rerank.ps1). --route filters a case with no componentId and no docType to the one catalog component its query names
@@ -57,8 +57,12 @@ public static class EvalRetrievalCommand
         var rerank = args.Contains("--rerank");
         var expand = args.Contains("--expand");
         var expandSparse = args.Contains("--expand-sparse");
-        ComponentRouter? router = args.Contains("--route") ? new(services.GetRequiredService<CatalogStore>().All) : null;
-        var mode = Option(args, "--mode") is { } m ? Enum.Parse<SearchMode>(m, ignoreCase: true) : SearchMode.Dense;
+        // auto: a query that names a part number or a setting goes to hybrid, every other one stays dense (PartNumberDetector,
+        // which skips the names of catalog components: a board name is on every page of its documents).
+        var auto = string.Equals(Option(args, "--mode"), "auto", StringComparison.OrdinalIgnoreCase);
+        var catalogRouter = auto || args.Contains("--route") ? new ComponentRouter(services.GetRequiredService<CatalogStore>().All) : null;
+        var router = args.Contains("--route") ? catalogRouter : null;
+        var mode = !auto && Option(args, "--mode") is { } m ? Enum.Parse<SearchMode>(m, ignoreCase: true) : SearchMode.Dense;
         var cases = RetrievalCase.ParseJsonl(await File.ReadAllTextAsync(path, ct));
         var embedder = services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>();
         var store = services.GetRequiredService<IDocStore>();
@@ -87,11 +91,12 @@ public static class EvalRetrievalCommand
             // Reranking needs a wider first stage; diagrams are dropped before it so the cross-encoder only sees what is ranked.
             var fetch = reranker is not null ? candidates : noDiagrams ? k * OverfetchFactor : k;
             var componentId = c.ComponentId ?? (docType is null ? router?.Route(c.Query) : null);
-            IReadOnlyList<SearchHit> hits = await store.SearchAsync(new SearchQuery(vector, query, docType, componentId, fetch, mode) { SparseText = sparseText }, token);
+            var searchMode = auto && PartNumberDetector.Matches(c.Query, catalogRouter!.IsName) ? SearchMode.Hybrid : mode;
+            IReadOnlyList<SearchHit> hits = await store.SearchAsync(new SearchQuery(vector, query, docType, componentId, fetch, searchMode) { SparseText = sparseText }, token);
             // Like search_docs, a routed search that finds nothing is repeated without the filter. Unlike it, the case has one wording to
             // route on; the agent also has the model's English rewrite.
             if (hits.Count == 0 && componentId != c.ComponentId)
-                hits = await store.SearchAsync(new SearchQuery(vector, query, docType, null, fetch, mode) { SparseText = sparseText }, token);
+                hits = await store.SearchAsync(new SearchQuery(vector, query, docType, null, fetch, searchMode) { SparseText = sparseText }, token);
             hits = hits.Where(h => !noDiagrams || h.Chunk.DocType != DocType.Diagram).ToList();
             if (reranker is not null) hits = await reranker.RerankAsync(query, hits, token);
             return hits
@@ -100,7 +105,7 @@ public static class EvalRetrievalCommand
                 .ToList();
         }
 
-        var modeLabel = mode.ToString().ToLowerInvariant() + (rerank ? "+rerank" : "") + (router is not null ? "+route" : "") + (expand ? "+expand" : "") + (expandSparse ? "+expand-sparse" : "");
+        var modeLabel = (auto ? "auto" : mode.ToString().ToLowerInvariant()) + (rerank ? "+rerank" : "") + (router is not null ? "+route" : "") + (expand ? "+expand" : "") + (expandSparse ? "+expand-sparse" : "");
         var embeddings = services.GetRequiredService<EmbeddingInfo>();
         Console.WriteLine($"embeddings: {embeddings}");
         var summary = await RetrievalEvaluator.RunAsync(cases, Search, k, ct);
@@ -120,6 +125,7 @@ public static class EvalRetrievalCommand
             var a = summary.For(lang);
             Console.WriteLine($"{lang ?? "all",-6} {a.Count,-6} {a.MeanRecall,-9:0.00} {a.Mrr:0.00}");
         }
+        if (auto) PrintRoutingConfusion(summary.Results.Select(r => r.Case), catalogRouter!.IsName);
         Console.WriteLine($"embeddings: {embeddings}");
 
         if (reportPath is not null)
@@ -131,6 +137,18 @@ public static class EvalRetrievalCommand
             Console.WriteLine($"report: {reportPath}");
         }
         return 0;
+    }
+
+    /// <summary>How the detector's hybrid/dense choice compares with the `part-number` tag, so a gain can be traced to routing and not to noise.</summary>
+    private static void PrintRoutingConfusion(IEnumerable<RetrievalCase> cases, Func<string, bool> isComponentName)
+    {
+        var rows = cases.Select(c => (c.Id, Routed: PartNumberDetector.Matches(c.Query, isComponentName), Tagged: c.Tags?.Contains("part-number") == true)).ToList();
+        var falsePositives = rows.Where(r => r.Routed && !r.Tagged).Select(r => r.Id).ToList();
+        var falseNegatives = rows.Where(r => !r.Routed && r.Tagged).Select(r => r.Id).ToList();
+        Console.WriteLine();
+        Console.WriteLine($"routing: {rows.Count(r => r.Routed)} hybrid, {rows.Count(r => !r.Routed)} dense; vs part-number tag: TP {rows.Count(r => r.Routed && r.Tagged)}, FP {falsePositives.Count}, FN {falseNegatives.Count}");
+        if (falsePositives.Count > 0) Console.WriteLine($"  routed to hybrid without the tag: {string.Join(", ", falsePositives)}");
+        if (falseNegatives.Count > 0) Console.WriteLine($"  tagged part-number but dense: {string.Join(", ", falseNegatives)}");
     }
 
     /// <summary>

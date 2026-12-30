@@ -53,6 +53,8 @@ public static class EvalCommand
         var cases = EvalCase.Filter(EvalCase.ParseJsonl(await File.ReadAllTextAsync(path, ct)),
             only is null ? [] : only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         var tools = services.GetRequiredService<AdvisorTools>();
+        // The scorer reads which components search_docs targeted; replay dispatches the recorded calls, so it fills the trace too.
+        tools.TraceInvocations = true;
         var options = services.GetRequiredService<ClaudeOptions>();
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger<AdvisorAgent>();
         if (record) Directory.CreateDirectory(cassetteDir);
@@ -121,10 +123,10 @@ public static class EvalCommand
             }
 
             totalUsage += agent.TurnUsage;
-            var result = EvalScorer.ScoreCase(answer, evalCase);
+            var result = EvalScorer.ScoreCase(answer, evalCase, tools.Invocations);
             var pass = result.Pass;
             tally.Scored(pass);
-            var problems = result.Missing.Concat(result.Forbidden.Select(f => $"(forbidden) {f}"));
+            var problems = result.Missing.Concat(result.Forbidden.Select(f => $"(forbidden) {f}")).Concat(result.NotSearched.Select(id => $"(not searched) {id}"));
             var grounding = agent.LastGrounding;
             var ungrounded = (grounding?.UnresolvedCitations.Count ?? 0) + (grounding?.UnsupportedTokens.Count ?? 0);
             Console.WriteLine($"{evalCase.Id,-22} {(pass ? "ok" : "FAIL"),-5} {ungrounded,-5} {string.Join(", ", problems),-12}");

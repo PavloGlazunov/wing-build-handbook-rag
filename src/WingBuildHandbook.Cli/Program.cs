@@ -17,10 +17,10 @@ if (command is null or "--help" or "-h")
           ingest [--force-catalog] [--vision-all] [--force-embed] [--chunking structural|semantic|small-to-big] [--semantic-percentile 90] [--child-chars 800] [--tables]  index data/ into Qdrant (unchanged documents are skipped), extract catalog JSON
           extract-pinouts [--component <id>] [--force]  add pads to catalog files from the cached datasheet transcriptions
           check-targets [--component <id>]          compare catalog pinouts with the iNav target files fetched by scripts/fetch-inav-targets.ps1 (no model calls, writes nothing)
-          search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid] [--rerank]
+          search "<query>" [--type datasheet|guide|diagram] [--component <id>] [--top 5] [--mode dense|hybrid|auto] [--rerank]
           chat [--local]                            interactive advisor (--local: the Ollama model of the OllamaChat section instead of Claude)
           eval [--only id1,id2] [--record|--replay] [--local] [--cassettes dir]  run eval/questions.jsonl (all cases, or just the named ones to save money); --record saves the model's tool calls and answers per case, --replay plays them back with no model call; --local uses the Ollama model
-          eval-retrieval [--mode dense|hybrid] [--top 5] [--no-diagrams] [--rerank] [--route] [--expand] [--expand-sparse] [--report f.md]  recall@k and MRR of search on eval/retrieval.jsonl (no Claude calls)
+          eval-retrieval [--mode dense|hybrid|auto] [--top 5] [--no-diagrams] [--rerank] [--route] [--expand] [--expand-sparse] [--report f.md]  recall@k and MRR of search on eval/retrieval.jsonl (no Claude calls)
 
         Configuration: src/WingBuildHandbook.Cli/appsettings.json, user secrets, environment variables.
         Embeddings: Embeddings:Provider = Vertex (default) or Ollama (local bge-m3, start it with .\podman\ollama.ps1). Each provider has its own Qdrant collection.

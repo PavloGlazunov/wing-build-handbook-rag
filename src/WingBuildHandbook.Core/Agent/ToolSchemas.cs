@@ -101,7 +101,8 @@ public static class ToolSchemas
         new(SearchDocs,
             "Semantic search over ingested datasheets, pinout diagrams and guides. Use componentId to restrict to one part's " +
             "documents and docType 'guide' for general knowledge. Every pinout or electrical claim must come from these results; " +
-            "cite them as [source p.N].",
+            "cite them as [source p.N]. One call per part. A result with coverage.complete false names a part or part number the " +
+            "results do not contain: search again as coverage.hint says, or report the gap.",
             Obj(new JsonObject
             {
                 ["query"] = Str("What to look for, in the user's own words and language"),

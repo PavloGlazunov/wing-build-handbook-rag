@@ -308,7 +308,9 @@ public sealed class AdvisorTools(
                 hits = await docStore.SearchAsync(new SearchQuery(vector, searched, docType, null, topK), ct);
             }
         }
+        var coverage = SearchCoverage.Assess(query, searched, routed ?? componentId, docType, hits, _router.Value);
         span?.SetTag("fpv.search.routed_component_id", routed)
+            .SetTag("fpv.search.coverage_gaps", coverage is null ? 0 : coverage.MissingComponentIds.Count + coverage.MissingTerms.Count)
             .SetTag("fpv.search.hits", hits.Count)
             .SetTag("fpv.search.hit_ids", hits.Select(h => $"{h.Chunk.Source}#{h.Chunk.ChunkIndex}").ToArray())
             .SetTag("fpv.search.hit_scores", hits.Select(h => Math.Round(h.Score, 3)).ToArray());
@@ -325,9 +327,8 @@ public sealed class AdvisorTools(
             score = Math.Round(h.Score, 3),
         }).ToList();
 
-        return results.Count > 0
-            ? new { results }
-            : new { results, hint = "No documents matched; the part may not be ingested. Say so instead of guessing." };
+        if (results.Count == 0) return new { results, hint = "No documents matched; the part may not be ingested. Say so instead of guessing." };
+        return coverage is null ? new { results } : new { results, coverage };
     }
 
     private (List<PartQty> Parts, List<string> UnknownIds) ResolveParts(JsonElement input, bool required = true)

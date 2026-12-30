@@ -4,9 +4,11 @@ namespace WingBuildHandbook.Core.Eval;
 
 /// <summary>
 /// One line of eval/questions.jsonl: a user question, the language-neutral tokens the answer must contain, and optionally tokens it must
-/// not contain (a pad or a part the question invites the model to invent).
+/// not contain (a pad or a part the question invites the model to invent). <paramref name="SearchedComponents"/> lists catalog ids that
+/// search_docs must have been called with as <c>componentId</c>: a question about several parts is answered from one search per part.
 /// </summary>
-public sealed record EvalCase(string Id, string Question, IReadOnlyList<string> ExpectedFacts, IReadOnlyList<string>? ForbiddenFacts = null)
+public sealed record EvalCase(
+    string Id, string Question, IReadOnlyList<string> ExpectedFacts, IReadOnlyList<string>? ForbiddenFacts = null, IReadOnlyList<string>? SearchedComponents = null)
 {
     private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };
 

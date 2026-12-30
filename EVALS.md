@@ -275,6 +275,89 @@ No Vertex (`gemini-embedding-001`) baseline on the 140-case set yet; the Vertex 
 
 Newest first. Each entry: what changed, the numbers, what was decided.
 
+### 2026-12-28: multi-part questions, coverage hint in `search_docs` (not measured yet)
+
+A question about several parts now gets a prompt rule (one `search_docs` call per part, each with its `componentId`) and a deterministic check on
+every result (`Agent/SearchCoverage`, ADR-0039). The check adds `coverage` when a part the question names has no result, or a part number in the
+search text is in no chunk. The router filter stays off. `eval/questions.jsonl` has three new cases with `searchedComponents` (ids that `search_docs`
+must have been called with): `multi-select-5s`, `multi-wiring-f405`, `multi-pinout-partnumber`. A case fails with `(not searched) <id>` even when the
+answer holds every expected fact.
+
+- **No numbers yet.** Unit tests only. The cassettes need `eval --record` (the prompt and the `search_docs` result shape changed), and that calls Claude.
+- **To record here:** the three new cases alone, then the full set against the previous baseline; `eval --local --only multi-...` to see that the loop
+  stops on the hint (`MaxToolRounds` 12). Report the number of `search_docs` calls per case before and after, and how many `coverage` hints were followed by a second search.
+- **Decision rule:** keep the prompt rule if the three cases pass and the full-set pass rate does not drop; otherwise remove the rule and keep the check.
+
+### 2026-12-28: part-number routing (`--mode auto`) and Ukrainian stemming on the sparse side
+
+Two ideas, measured on Ollama `bge-m3`, structural chunking, 152 cases, top 5, three runs per hybrid/auto row (dense once: it does not vary).
+Baseline collection `fpv_docs_bge_m3_bm25` (BM25, no stemming); the stemming runs used a second collection of the same 145 chunks,
+`fpv_docs_bge_m3_stem`, and the code that stems both sides. Baseline rows come from the code before the change, so the query side is stemmed
+only where the index is.
+
+**1. Stemming Cyrillic runs (`UkrainianStemmer`, a light suffix stripper: the longest of ~60 endings, at least 4 letters of root left; Latin, digit and mixed
+tokens and whole-identifier chains untouched). Not kept.**
+
+| Run | recall@5 | MRR | uk MRR | uk-source recall / MRR | part-number recall / MRR |
+|---|---|---|---|---|---|
+| hybrid, no stemming | 0.94 | 0.87–0.88 | 0.85–0.86 | 0.80 / 0.67 | 1.00 / 0.98–1.00 |
+| hybrid, stemming | 0.94–0.95 | 0.87–0.88 | 0.84–0.86 | 0.80 / 0.68–0.73 | 1.00 / 0.98–1.00 |
+| hybrid + `--expand-sparse`, no stemming | 0.94 | 0.89–0.90 | 0.89–0.90 | 0.80 / 0.67–0.68 | 1.00 / 0.98–1.00 |
+| hybrid + `--expand-sparse`, stemming | 0.94 | 0.89–0.90 | 0.89–0.90 | 0.80 / 0.67–0.73 | 1.00 / 0.98 |
+
+- **No gain beyond the run-to-run range.** 18 cases move between the two hybrid runs, in both directions (`flash-rx433-uk` 0.50 → 0.83, `fw-f405-uk`
+  recall 0.50 → 1.00, but `bind-superd-uk` 1.00 → 0.50, `radius-wind-uk` 0.83 → 0.50). The rule fixed beforehand was "`uk` / `uk-source` MRR above the
+  range with `en` and `part-number` not lower"; it is not met, so the stemmer and the `bm25-2` index version were removed again.
+- **Why it could not do much here:** the corpus has one Ukrainian document (the RX 433 guide). Only a Ukrainian query against a Ukrainian chunk shares
+  words to stem, and that is the 5 `uk-source` cases with a Ukrainian question. Every other `uk` query meets English chunks, where the glossary
+  (`--expand-sparse`) is the only lexical signal. One extra Ukrainian document with several questions would be the test to rerun this on.
+- **A mistake worth keeping:** the first ending list had `ти` (the infinitive), which turned the genitive `частоти` into `часто`. A unit test on
+  inflections of one word caught it; any stemmer on this corpus needs such a test list before the eval.
+
+**2. Routing per query: hybrid when the query names an identifier, dense otherwise (`PartNumberDetector`, `eval-retrieval --mode auto`). Candidate for `search_docs`.**
+
+| Run | recall@5 | MRR | en MRR | uk MRR | part-number recall / MRR | uk-source recall / MRR |
+|---|---|---|---|---|---|---|
+| dense | 0.94 | 0.89 | 0.87 | 0.92 | 0.91 / 0.79 | 0.75 / 0.80 |
+| hybrid (BM25) | 0.94 | 0.87–0.88 | 0.89–0.90 | 0.85–0.86 | 1.00 / 0.98–1.00 | 0.80 / 0.67 |
+| auto, first detector (any letter+digit token) | 0.95 | 0.89–0.90 | 0.88–0.89 | 0.89–0.91 | 1.00 / 0.98–1.00 | 0.75 / 0.80 |
+| **auto** | **0.95** | **0.92** | **0.91–0.92** | **0.93** | **1.00 / 0.98–1.00** | **0.75 / 0.80** |
+
+The last row is the baseline block below (`--report`, three runs identical to two decimals).
+
+- **The detector is a regex plus one catalog check.** A Latin token (hyphen or underscore chains kept whole) is an identifier when it has at least 5
+  letters and digits and either an underscore or two or more digits, and it is not the name of a catalog component (`ComponentRouter.IsName`: the id or name,
+  with or without the manufacturer word, not a model token). Pad and rail names (`F405`, `TX5`, `4V5`, `UART1`, `433`, `2.4`) fall below the bar.
+- **The first detector was wrong and the eval showed it.** Without the catalog check it sent 34 cases to hybrid that are not part-number cases: every
+  question that spells a board name (`F405-WTE`, `M10Q-5883`). A board name is on every page of its documents, so a whole-term match separates nothing:
+  `uarts-f405` MRR 1.00 → 0.33, `gps-f405` 0.50 → 0.33, overall back to 0.89–0.90, no better than dense. With the check the routing against the
+  `part-number` tag is TP 22, FP 0, FN 0 (printed by `--mode auto`). That is a fit to this set: the rule was found by looking at those false positives, and 22 cases
+  are 11 questions. Part numbers outside this set (a connector, a regulator) are what to add before trusting it.
+- **Where the gain is:** only the 6 part-number cases that dense misses or ranks low, nothing else moves: `pn-dlvr-en` 0.00 → 1.00, `pn-ntf-led-en` 0.00 → 1.00,
+  `pn-dlvr-uk` MRR 0.20 → 1.00, `pn-esp8285-en` 0.25 → 1.00, `pn-sam-m10q-en` 0.50 → 1.00, `pn-icm42688-en` 0.50 → 0.83. The 130 other cases are the dense ranking untouched, so
+  the language slices keep dense's `uk` strength (0.93) and take hybrid's `en` strength on identifiers.
+- **Stemmed index gives the same:** `auto` on the stemming collection was 0.95 / 0.92 too (`pn-icm42688-en` the only difference), so routing, not stemming, made the gain.
+- **Decision:** `auto` ties or beats dense on every slice and loses nothing, but `search_docs` stays dense for now: the evidence is 6 cases, and the agent
+  sends the model's own wording, not the eval's. Wiring it in needs the detector run on both the user's words and `englishQuery`, a new `eval --record` and an ADR that
+  supersedes "dense is the default" (ADR-0018). Not done here.
+
+### 2026-12-28 · c508c87-dirty · Ollama bge-m3 · auto · top 5 · 152-case set, BM25 index (`fpv_docs_bge_m3_bm25`) · 145 chunks in collection
+
+| Slice | Cases | recall@5 | MRR |
+|---|---|---|---|
+| all | 152 | 0.95 | 0.92 |
+| en | 76 | 0.95 | 0.91 |
+| uk | 76 | 0.95 | 0.93 |
+| filter: component | 36 | 0.94 | 0.85 |
+| filter: doctype | 4 | 0.83 | 1.00 |
+| filter: none | 112 | 0.96 | 0.94 |
+| tag: multi-doc | 6 | 0.78 | 1.00 |
+| tag: part-number | 22 | 1.00 | 0.98 |
+| tag: uk-source | 10 | 0.75 | 0.80 |
+| tag: vision | 20 | 0.99 | 0.95 |
+
+Not fully found (recall@5 < 1): antenna-gemini-en 0.00, antenna-gemini-uk 0.00, regulator-rx433-en 0.00, gps-wiring-en 0.33, gps-wiring-uk 0.33, flash-rx433-en 0.50, flash-rx433-uk 0.50, regulator-rx433-uk 0.50, inav-gps-en 0.67, inav-gps-uk 0.67, navmodes-inav-uk 0.67, protocol-superd-uk 0.75
+
 ### 2026-12-27: ruled PDF tables as markdown (`ingest --tables`)
 
 `Core/Ingest/Tables` reads tables drawn with rulings: the borders (stroked lines and hair-thin filled rectangles) give a grid,

@@ -1,4 +1,6 @@
 ﻿using FluentAssertions;
+using WingBuildHandbook.Core.Agent;
+using WingBuildHandbook.Core.Catalog;
 using WingBuildHandbook.Core.Eval;
 
 namespace WingBuildHandbook.Tests.Eval;
@@ -119,6 +121,67 @@ public class EvalScorerTests
         missing.Missing.Should().Equal("CRSF");
     }
 
+    private static ToolInvocation Search(string? componentId) =>
+        new(ToolSchemas.SearchDocs, $$"""{"query":"q","englishQuery":"q","docType":null,"componentId":{{(componentId is null ? "null" : $"\"{componentId}\"")}},"topK":null}""", "{}");
+
+    [Fact]
+    public void ScoreCase_ComponentNeverTargetedBySearchDocs_FailsAndNamesIt()
+    {
+        // Arrange
+        var evalCase = new EvalCase("multi", "q", ["UART2"], SearchedComponents: ["matek-f405-wte", "matek-m10q-5883"]);
+        ToolInvocation[] calls = [Search("matek-f405-wte"), Search(null), new("get_component", """{"id":"matek-m10q-5883"}""", "{}")];
+
+        // Act
+        var result = EvalScorer.ScoreCase("Use UART2.", evalCase, calls);
+
+        // Assert
+        result.Pass.Should().BeFalse();
+        result.Missing.Should().BeEmpty();
+        result.NotSearched.Should().Equal("matek-m10q-5883");
+    }
+
+    [Fact]
+    public void ScoreCase_EveryListedComponentSearched_PassesIgnoringCaseAndOrder()
+    {
+        // Arrange
+        var evalCase = new EvalCase("multi", "q", ["UART2"], SearchedComponents: ["matek-f405-wte", "matek-m10q-5883"]);
+        ToolInvocation[] calls = [Search("MATEK-M10Q-5883"), Search("matek-f405-wte")];
+
+        // Act
+        var result = EvalScorer.ScoreCase("Use UART2.", evalCase, calls);
+
+        // Assert
+        result.Pass.Should().BeTrue();
+        result.NotSearched.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ScoreCase_ListedComponentsButNoInvocations_CannotPass()
+    {
+        // Arrange
+        var evalCase = new EvalCase("multi", "q", ["UART2"], SearchedComponents: ["matek-f405-wte"]);
+
+        // Act
+        var result = EvalScorer.ScoreCase("Use UART2.", evalCase);
+
+        // Assert
+        result.Pass.Should().BeFalse();
+        result.NotSearched.Should().Equal("matek-f405-wte");
+    }
+
+    [Fact]
+    public void ParseJsonl_SearchedComponentsInLine_ReadsThem()
+    {
+        // Arrange
+        const string jsonl = """{"id":"multi","question":"q","expectedFacts":["x"],"searchedComponents":["a","b"]}""";
+
+        // Act
+        var cases = EvalCase.ParseJsonl(jsonl);
+
+        // Assert
+        cases.Single().SearchedComponents.Should().Equal("a", "b");
+    }
+
     [Fact]
     public void ParseJsonl_ForbiddenFactsInLine_ReadsForbiddenFacts()
     {
@@ -149,5 +212,8 @@ public class EvalScorerTests
         cases.Should().OnlyContain(c => c.ExpectedFacts.Count > 0 && c.ExpectedFacts.All(f => f.Trim().Length > 0), "a case with no fact to look for always passes");
         cases.Where(c => c.ForbiddenFacts is not null).Should().OnlyContain(c => c.ForbiddenFacts!.All(f => f.Trim().Length > 0));
         cases.Count(c => c.Id.StartsWith("neg-", StringComparison.Ordinal)).Should().BeGreaterThanOrEqualTo(5, "the set needs cases that must be refused");
+
+        var catalog = CatalogStore.Load(dir);
+        cases.SelectMany(c => c.SearchedComponents ?? []).Should().OnlyContain(id => catalog.Get(id) != null, "a case cannot require a search of a part the catalog does not have");
     }
 }

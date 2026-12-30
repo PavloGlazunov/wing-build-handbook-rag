@@ -46,3 +46,4 @@ decision was made; the `Recorded` line marks them as retrospective. Where the hi
 | [0036](0036-pinout-review-page.md) | The pinout review page is a Development-only tool that writes one flag | accepted | 2026-12-23 |
 | [0037](0037-inav-target-cross-check.md) | A pinout is cross-checked against the iNav target files, as a dev-time command | accepted | 2026-12-27 |
 | [0038](0038-pdf-tables-lattice.md) | Ruled PDF tables are read as markdown by a lattice detector, opt-in | accepted | 2026-12-27 |
+| [0039](0039-search-coverage-hint-router-as-hint.md) | search_docs reports coverage gaps; the router is a hint, not a filter | accepted | 2026-12-28 |
